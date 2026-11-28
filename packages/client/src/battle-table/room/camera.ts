@@ -111,6 +111,9 @@ export function shelfPose(out: Pose, open: number, toGame: number, pointerX: num
 /** How long a glide between two places takes, and a fade (with "reduce motion"). */
 const GLIDE_S = 1.25;
 const FADE_S = 0.5;
+/** A quick move: the menu's close angle pulling out to the place it shows, or pushing in again on Back. */
+export const QUICK_S = 0.55;
+const easeOutCubic = (x: number) => 1 - (1 - x) ** 3;
 
 const current = newPose();
 const from = newPose();
@@ -118,6 +121,7 @@ const target = newPose();
 let toward: ((out: Pose) => void) | null = null;
 let k = 1;
 let fading = false;
+let quick = false;
 
 /** Where the camera stands now. */
 export const currentPose = (): Pose => current;
@@ -133,9 +137,10 @@ export const fadeAmount = () => (fading && k < 1 ? 1 - Math.abs(2 * k - 1) : 0);
 
 /**
  * Heads for the pose `view` keeps (it can move while the camera travels: the shelf sways, a box opens), gliding there
- * from wherever the camera is now, or fading through dark with `fade`. With `now`, it is there at once.
+ * from wherever the camera is now (in `QUICK_S` with `quick`), or fading through dark with `fade`. With `now`, it is
+ * there at once.
  */
-export function headTo(view: (out: Pose) => void, options: { fade?: boolean; now?: boolean } = {}) {
+export function headTo(view: (out: Pose) => void, options: { fade?: boolean; now?: boolean; quick?: boolean } = {}) {
   toward = view;
   if (options.now) {
     k = 1;
@@ -144,6 +149,7 @@ export function headTo(view: (out: Pose) => void, options: { fade?: boolean; now
   }
   copyPose(from, current);
   fading = !!options.fade;
+  quick = !!options.quick;
   k = 0;
 }
 
@@ -156,9 +162,10 @@ export function stepCamera(dt: number, fog: THREE.Fog): { readonly blur: number;
   let arrived = false;
   if (toward) toward(target);
   if (k < 1) {
-    k = Math.min(1, k + dt / (fading ? FADE_S : GLIDE_S));
+    k = Math.min(1, k + dt / (fading ? FADE_S : quick ? QUICK_S : GLIDE_S));
     if (fading) copyPose(current, k < 0.5 ? from : target);
-    else lerpPose(current, from, target, ease(k));
+    // A quick move sets off at once and settles: the pull-out from the menu's close angle.
+    else lerpPose(current, from, target, quick ? easeOutCubic(k) : ease(k));
     arrived = k >= 1;
   } else copyPose(current, target);
   camera.position.copy(current.pos);

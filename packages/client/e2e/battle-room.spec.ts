@@ -146,7 +146,7 @@ test.describe("battle table: the room", () => {
       await expect(room(page)).toHaveAttribute("data-view", "doorway");
       await page.keyboard.press("Enter");
       await page.waitForTimeout(400);
-      // Down the menu by keyboard: each highlight goes all the way to that place's view.
+      // Down the menu by keyboard: each highlight goes all the way to that place's close angle.
       for (const [i, place] of ["campaign", "free-play", "decks", "trophies", "settings"].entries()) {
         if (i) await page.keyboard.press("ArrowDown");
         await expect(room(page)).toHaveAttribute("data-view", place);
@@ -158,12 +158,12 @@ test.describe("battle table: the room", () => {
       await page.keyboard.press("ArrowDown");
       await expect(room(page)).toHaveAttribute("data-view", "trophies");
       await expect(room(page)).toHaveAttribute("data-view-settled", "", { timeout: 15_000 });
-      // Choosing it opens the place at once: the camera is already there.
+      // Choosing it pulls out quickly from the close angle to the place itself.
       const chosen = Date.now();
       await page.keyboard.press("Enter");
       await at(page, "trophies");
       expect(Date.now() - chosen).toBeLessThan(1000);
-      // Back: the menu, still at the cabinet.
+      // Back: the menu, pushed in to the cabinet's close angle again.
       await page.keyboard.press("Escape");
       await at(page, "title");
       await expect(room(page)).toHaveAttribute("data-view", "trophies");

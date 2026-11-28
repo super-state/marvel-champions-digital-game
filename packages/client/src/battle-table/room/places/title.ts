@@ -2,9 +2,11 @@
  * The title: the camera stands in the doorway with the whole room in view, under the game's name and the player's
  * (when the test site knows it). "Press any button" (a key, a click, a tap, any button on a pad) brings up the menu:
  * a real button for each place, laid over the picture. Highlighting a choice (the keys, a pad, a tap, or the pointer
- * resting on it) takes the whole camera to that place's own view, the one you get after choosing it, with the menu
- * still over it (Adam, 2026-11-25: "move the whole camera to the positions of the things that we will actually see");
- * choosing it then opens the place's panel without a second move, and Back comes back to the menu at that view.
+ * resting on it) takes the whole camera to that place (Adam, 2026-11-25: "move the whole camera to the positions of the
+ * things that we will actually see"), seen from a close angle of its own, off to one side, with the menu still over it
+ * (Adam, 2026-11-28: "a more of a close up off axis angle of the cabinet ... when you click it, it quickly zooms out
+ * and you can select from them"). Choosing it pulls the camera out quickly to the place's own view, where its panel
+ * opens; Back pushes in to the close angle again, the menu over it.
  *
  * It gets there in a quick cut, not a drag across the room (Adam, 2026-11-28: the glide was "a little bit too slow ...
  * more of a quick cut", in keeping with the game, not comic-book cheesy): the camera leans in as the picture goes soft
@@ -13,7 +15,8 @@
  * small moves (a place's view swaying with the pointer) just follow. With "reduce motion" it is a plain cut. A place
  * that isn't built yet says "Coming soon".
  */
-import { camera, copyPose, lerpPose, newPose, setPose, type Pose } from "../camera.js";
+import * as THREE from "three";
+import { camera, copyPose, lerpPose, newPose, QUICK_S, setPose, type Pose } from "../camera.js";
 import { root } from "../room.js";
 import { fitNarrow, makePanel, type Place, type PlaceId } from "./place.js";
 
@@ -32,6 +35,62 @@ const CUT_LAND = 0.07;
 const CUT_FROM = 1.2;
 /** How quickly the camera follows a view's small moves (the shelf swaying with the pointer). */
 const FOLLOW_RATE = 9;
+/**
+ * Each menu place's close angle, made from the place's own view: `closer` of the way in towards what it looks at,
+ * swung `swing` radians round it (positive: from the right), raised by `rise` (room units, of the camera only), with
+ * the look moved `aside` of the distance to the camera's left so the thing stands right of the menu, through a lens
+ * `lens` times as long (a narrower field of view), the look raised by `lift`.
+ */
+interface CloseAngle {
+  closer: number;
+  swing: number;
+  rise: number;
+  aside: number;
+  lens: number;
+  /** Raises the look (room units): the thing sits lower in the picture, clear of the game's name. */
+  lift?: number;
+}
+const CLOSE_ANGLES: Partial<Record<PlaceId, CloseAngle>> = {
+  campaign: { closer: 0.55, swing: 0.42, rise: -0.6, aside: 0.12, lens: 1.15, lift: 0.6 },
+  "free-play": { closer: 0.4, swing: -0.4, rise: -0.6, aside: 0.04, lens: 1.05, lift: 0.6 },
+  decks: { closer: 0.45, swing: 0.4, rise: -0.8, aside: 0.12, lens: 1.1, lift: 1.2 },
+  trophies: { closer: 0.45, swing: 0.35, rise: -0.3, aside: 0.25, lens: 1.1, lift: 0.4 },
+  settings: { closer: 0.3, swing: 0.5, rise: 0, aside: 0.06, lens: 1, lift: 0.3 },
+};
+// For tuning by eye on the dev table: `__closeAngles.campaign.swing = 0.5` in the console moves it at once.
+if (import.meta.env.DEV) (window as unknown as { __closeAngles: typeof CLOSE_ANGLES }).__closeAngles = CLOSE_ANGLES;
+const UP = new THREE.Vector3(0, 1, 0);
+const reach = new THREE.Vector3();
+const side = new THREE.Vector3();
+
+/** The menu's view of `place`: its close angle (or its own view, for a place without one). */
+export function menuView(place: Place, out: Pose): Pose {
+  place.view(out);
+  const angle = CLOSE_ANGLES[place.id];
+  if (!angle) return out;
+  // Made for a wide screen. Held upright, the menu fills the lower half and nothing beside it: the thing stays in the
+  // middle, seen square on (the camera stands far back to fit it across, and swung round from there it would stand
+  // outside the room), and the camera comes in less.
+  const wide = Math.min(1, Math.max(0, (camera.aspect - 0.6) / 0.9));
+  const closer = angle.closer * (0.4 + 0.6 * wide);
+  reach.subVectors(out.pos, out.at).applyAxisAngle(UP, angle.swing * wide);
+  const distance = reach.length();
+  // The camera's left (back towards the camera, crossed with up): the look moves that way, so the thing sits right of
+  // middle.
+  side.crossVectors(reach, UP).normalize();
+  out.at.addScaledVector(side, angle.aside * wide * distance);
+  out.at.y += (angle.lift ?? 0) * wide;
+  out.pos.copy(out.at).addScaledVector(reach, 1 - closer);
+  out.pos.y += angle.rise;
+  const tan = Math.tan((out.fov / 2) * (Math.PI / 180)) / angle.lens;
+  out.fov = (2 * Math.atan(tan) * 180) / Math.PI;
+  // Nearer, so the fog draws in by as much as the camera did.
+  const nearer = distance * closer;
+  out.fogNear = Math.max(4, out.fogNear - nearer);
+  out.fogFar = Math.max(out.fogNear + 10, out.fogFar - nearer);
+  return out;
+}
+
 /** The pointer rests on a choice this long before the camera goes: brushing across others on the way doesn't swing the room. */
 const HOVER_SETTLE_MS = 140;
 /** A press that brings up the menu can't also choose from it: the menu waits this long after it appears. */
@@ -183,6 +242,10 @@ const wanted = newPose();
 let settled = false;
 /** Seconds into a cut (the cut itself at `CUT_OUT_S`), or null between cuts. */
 let cutAt: number | null = null;
+/** Back from a place: seconds into the push in to the menu's close angle, from `pushFrom`; null when not pushing. */
+let pushAt: number | null = null;
+const pushFrom = newPose();
+const easeInOut = (x: number) => (x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2);
 
 /** How far apart two poses stand: their positions and what they look at. */
 const apart = (a: Pose, b: Pose) => a.pos.distanceTo(b.pos) + a.at.distanceTo(b.at);
@@ -203,6 +266,14 @@ function dolly(pose: Pose, k: number) {
 
 /** Moves the menu's camera on by `dt`: following small moves, cutting to a far view (only when `cutting`). */
 function stepView(dt: number, cutting: boolean) {
+  if (pushAt !== null && cutAt === null) {
+    // Back from a place: pushing in to the close angle, the way choosing it pulled out.
+    pushAt = Math.min(QUICK_S, pushAt + dt);
+    lerpPose(smooth, pushFrom, wanted, easeInOut(pushAt / QUICK_S));
+    copyPose(shown, smooth);
+    if (pushAt >= QUICK_S) pushAt = null;
+    return;
+  }
   const far = cutting && apart(smooth, wanted) > CUT_FROM;
   if (far && cutAt !== null && cutAt >= CUT_OUT_S) {
     // A new far view while landing: lean out again from however soft the picture already is.
@@ -230,9 +301,6 @@ function stepView(dt: number, cutting: boolean) {
   if (p >= 1) cutAt = null;
 }
 
-/** Whether the menu's camera is at `id`'s view or cutting to it (choosing it then opens it where it is). */
-export const leaningTo = (id: PlaceId) => lean?.id === id;
-
 export const titlePlace: Place & { cameFrom(id: PlaceId): void; resumeFrom(pose: Pose): void } = {
   id: "title",
   label: "Marvel Champions",
@@ -257,17 +325,15 @@ export const titlePlace: Place & { cameFrom(id: PlaceId): void; resumeFrom(pose:
   },
   leave() {
     clearTimeout(hoverTimer);
-    // Chosen before the cut (a click, Enter straight after an arrow): cut now, the picture clearing on the place.
+    pushAt = null;
+    // Chosen before the cut (a click, Enter straight after an arrow): the picture clears as the camera pulls out.
     if (
       lean &&
       !panel.hidden &&
       !lessMotion.matches &&
       (cutAt === null ? apart(smooth, wanted) > CUT_FROM : cutAt < CUT_OUT_S)
-    ) {
-      lean.view(smooth);
-      copyPose(shown, smooth);
+    )
       cutAt = CUT_OUT_S;
-    }
   },
   back() {
     // At "press any button", Back is a press like any other; at the menu there is nowhere further back to go.
@@ -276,7 +342,7 @@ export const titlePlace: Place & { cameFrom(id: PlaceId): void; resumeFrom(pose:
   },
   step(dt) {
     // The highlighted choice's place, seen as it is seen once chosen; the doorway before anything is highlighted.
-    if (lean) lean.view(wanted);
+    if (lean) menuView(lean, wanted);
     else doorway(wanted, camera.aspect);
     if (!settled || lessMotion.matches) {
       copyPose(smooth, wanted);
@@ -289,7 +355,7 @@ export const titlePlace: Place & { cameFrom(id: PlaceId): void; resumeFrom(pose:
     if (!panel.hidden) {
       const view = lean?.id ?? "doorway";
       if (root.dataset.view !== view) root.dataset.view = view;
-      const there = cutAt === null && apart(shown, wanted) < 0.05;
+      const there = cutAt === null && pushAt === null && apart(shown, wanted) < 0.05;
       if (root.hasAttribute("data-view-settled") !== there) root.toggleAttribute("data-view-settled", there);
     }
   },
@@ -299,6 +365,9 @@ export const titlePlace: Place & { cameFrom(id: PlaceId): void; resumeFrom(pose:
     copyPose(shown, pose);
     cutAt = null;
     settled = true;
+    // Then it pushes in to the close angle of the place it came from (with "reduce motion", it is simply there).
+    copyPose(pushFrom, pose);
+    pushAt = lessMotion.matches ? null : 0;
   },
   cameFrom(id) {
     cameFrom = id;
