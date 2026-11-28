@@ -1,6 +1,6 @@
 /**
  * The room over the 3D table page, the table's front door. There is no menu screen: every menu choice is a place in
- * one room (`docs/project/room-plan.md`, `docs/project/room-map.svg`), and choosing it glides the camera there.
+ * one room (`docs/project/room-plan.md`, `docs/project/room-map.svg`), and choosing it takes the camera there.
  *
  *   title       the doorway, the whole room in view: the game's name, "press any button", then the menu
  *   campaign    the villain boxes on the table (Play deals the game and hands over to the table)
@@ -11,8 +11,10 @@
  *
  * Back (Escape, B on a pad, a place's Back button) goes one step back towards the doorway. With "reduce motion" the
  * camera fades between places instead of gliding. The room lies over the table page (`main.ts` loads it when the page
- * opens, and again for New game, which starts at the boxes), with its own renderer. A place's things are built the
- * first time the camera heads there; the boxes, seen from the doorway too, just after the title first shows.
+ * opens, and again for New game, which starts at the boxes), with its own renderer. The title menu's highlight cuts
+ * the camera to each place's view through a moment of soft dark (`places/title.ts`), not a glide. A place's things
+ * are built the first time the camera heads there; the boxes, seen from the doorway too, just after the title first
+ * shows.
  *
  * For checks and screenshots: `?room=settings` (any place) starts there; `?open=klaw` jumps straight to an opened box,
  * `&play` presses Play, `&at=1.8` freezes the opening and `&hold=2.4` the move onto the table. `#shelf` carries
@@ -21,7 +23,7 @@
  * The room itself is `room.ts`, the camera `camera.ts`, and each place has its own file in `places/`.
  */
 import type { Fog } from "three";
-import { closeTo, currentPose, fadeAmount, headTo, moving, newPose, stepCamera } from "./camera.js";
+import { camera, closeTo, currentPose, fadeAmount, headTo, moving, newPose, stepCamera } from "./camera.js";
 import { boxesBuilt, campaignPlace, openFromAddress, reset as resetCampaign } from "./places/campaign.js";
 import { play, stepOutro, type ShelfHost } from "./places/campaign-play.js";
 import { decks } from "./places/decks.js";
@@ -30,6 +32,10 @@ import type { Place, PlaceId } from "./places/place.js";
 import { furnishSettings, offerSettings, settingsPlace } from "./places/settings.js";
 import {
   configureTitle,
+  CUT_BLUR_PX,
+  CUT_DIM,
+  cutVeil,
+  leaningTo,
   menuKey,
   resetTitle,
   showMenu,
@@ -67,7 +73,7 @@ const MENU: readonly PlaceId[] = ["campaign", "free-play", "decks", "trophies", 
 /**
  * Menu choices held back for release (Adam, 2026-11-28: "lock down achievements, heroes index, and free play to just be
  * coming soon ... campaign and settings will be the only things you can click on"). They stay on the menu and the
- * camera still glides to them when highlighted, but choosing one only says it is coming soon. Only the menu is locked:
+ * camera still cuts to them when highlighted, but choosing one only says it is coming soon. Only the menu is locked:
  * Campaign still walks to the hero shelf to pick a hero, and `?room=` still opens any place. `?unlock` lifts it (the
  * browser tests of these places use it). Empty this list to open them again.
  */
@@ -78,6 +84,11 @@ const lessMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 /** A spare pose: where the camera is heading. */
 const ahead = newPose();
+/**
+ * The menu's places still to be drawn once, unseen, while the title waits: the first frame from a corner of the room
+ * uploads its pictures and builds its shaders, up to a second's stall, which would otherwise land in the menu's cut.
+ */
+let warmUp: PlaceId[] = [];
 /** Where the camera is (or, while `heading` is set, where it was). */
 let here: PlaceId = "title";
 let heading: PlaceId | null = null;
@@ -131,9 +142,10 @@ async function go(id: PlaceId, options: { force?: boolean; now?: boolean } = {})
     titlePlace.cameFrom(here);
     titlePlace.resumeFrom(currentPose());
   }
-  // The menu has usually brought the camera to the place's view already: then it opens at once, with no second move.
+  // The menu has usually brought the camera to the place's view already (or is cutting to it): then it opens at once,
+  // with no second move.
   place.view(ahead);
-  const now = !!options.now || closeTo(ahead);
+  const now = !!options.now || closeTo(ahead) || (from === titlePlace && leaningTo(id));
   headTo((out) => place.view(out), { fade: lessMotion.matches, now });
   if (now) arrive();
 }
@@ -223,15 +235,30 @@ function frame(now: number) {
   }
   // The hero shelf stands behind the table: the camera there would look past the lamp (`showLamp`).
   showLamp(here !== "decks" && heading !== "decks");
+  // One place's view a frame, drawn and then drawn over by the real frame below (only the last draw is seen).
+  const warm = here === "title" && !heading ? warmUp.shift() : undefined;
+  if (warm) {
+    places[warm].view(ahead);
+    camera.position.copy(ahead.pos);
+    camera.lookAt(ahead.at);
+    camera.fov = ahead.fov;
+    camera.updateProjectionMatrix();
+    renderFrame(ahead.blur);
+  }
   const { blur, arrived } = stepCamera(dt, scene.fog as Fog);
   if (arrived) arrive();
-  fade.style.opacity = String(fadeAmount());
+  // The menu's cut: the picture soft and dim for a moment (the menu's words, over it, stay sharp).
+  const veil = cutVeil();
+  fade.style.opacity = String(Math.max(fadeAmount(), veil * CUT_DIM));
+  const soft = veil > 0.01 ? `blur(${(veil * CUT_BLUR_PX).toFixed(1)}px)` : "";
+  if (stage.style.filter !== soft) stage.style.filter = soft;
   // While the camera moves, the place it is leaving keeps its own softness (a box picked on the scenario shelf leaves
   // with the cabinet behind it still soft, never sharpening first).
   renderFrame(Math.max(blur, places[here].blur?.() ?? 0));
   requestAnimationFrame(frame);
 }
 const fade = root.querySelector<HTMLElement>(".room-fade")!;
+const stage = root.querySelector<HTMLElement>(".shelf-stage")!;
 
 let built: Promise<void> | null = null;
 function buildShell() {
@@ -282,6 +309,8 @@ export async function openShelf(over: ShelfHost, start?: PlaceId): Promise<void>
     if (!boxesBuilt()) setTimeout(() => void campaignPlace.build(), 0);
     // The hero shelf stands behind the table, seen from the doorway too: its boxes once the title has settled.
     setTimeout(() => void decks.build().catch(() => undefined), 1500);
+    // Then each menu place is drawn once, unseen, so the menu's first cut to it doesn't stall.
+    setTimeout(() => (warmUp = [...MENU]), 2500);
   }
   renderFrame(stepCamera(0, scene.fog as Fog).blur);
   play.stopped = false;
