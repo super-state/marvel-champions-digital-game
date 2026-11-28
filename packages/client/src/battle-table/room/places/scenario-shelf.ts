@@ -26,7 +26,7 @@ import { CAMPAIGN_ART } from "../../../art/campaign-art.js";
 import { canvas, loadImage, texture } from "../canvas.js";
 import { BACKDROP, ROOM, pointer, raycaster, renderer, say, scene } from "../room.js";
 import { spatialPick, type FocusDirection } from "../../pad/spatial.js";
-import { closeSpot, type Facing } from "./close-up.js";
+import { closeSpot } from "./close-up.js";
 import { VILLAIN_SEAT, seatGroup, seatPoint, seatPose, unseatPoint } from "./seats.js";
 import { CAMPAIGNS, bandPrint, frontPrint as campaignFront, spinePrint } from "./campaign-prints.js";
 import { SHELF_PRODUCTS, type ShelfProduct, type ShelfScenario } from "./scenario-catalogue.js";
@@ -38,8 +38,6 @@ const CARDS = "/card-art/bundles/cards/";
 const BACK = ROOM.BACK + 0.02;
 const FOOT = 0.6;
 const layout = layoutScenarios(SHELF_PRODUCTS, { back: BACK, bottom: FOOT });
-/** The shelf faces the room (+z); the reader's left is -x. */
-const FACING: Facing = { out: new THREE.Vector3(0, 0, 1), left: new THREE.Vector3(-1, 0, 0) };
 /** On the shelf a box stands face-out, its front to the room: not turned. */
 const SHELF_TURN = 0;
 
@@ -657,6 +655,9 @@ interface Box {
   out: number;
   fly: number;
   swayed: number;
+  /** Where it was, and how far tipped, when it began to come out. */
+  readonly from: THREE.Vector3;
+  fromTilt: number;
   /** How far its lid is off and its scenarios up (0 to 1). */
   open: number;
   wasUp: boolean;
@@ -1423,8 +1424,13 @@ function softenCabinet(on: boolean) {
  * no spin, no swoop, no sway (Adam, 2026-11-27: "simpler and faster, and smoother, just come out the shelf and on the
  * left hand side"). Seconds to come out, and for its lid to lift and its scenarios to step out once it is there.
  */
-const COME_OUT = 0.42;
-const OPEN_UP = 0.8;
+const COME_OUT = 0.5;
+const OPEN_UP = 0.9;
+/**
+ * How much bigger a box up close looks than it did on the shelf (Adam, 2026-11-28: "it needs to enlarge a little bit
+ * ... coming forwards in a 3D kind of way").
+ */
+const BOX_GROW = 1.3;
 /** The glide off the shelf: quick off the mark, then settling (Adam, 2026-11-28: "bring it to the front a bit quicker"). */
 const easeOutQuart = (x: number) => 1 - (1 - x) ** 4;
 const easeInOut = (x: number) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2);
@@ -1441,13 +1447,26 @@ const landAt = new THREE.Vector3();
  * to be smooth and simple like the scenarios"): one straight glide that slows as it lands, lifted a little off the
  * shelf on the way so it clears its neighbours, no turn out of the slot first.
  */
+const eye = new THREE.Vector3();
+const toFrom = new THREE.Vector3();
+const toLand = new THREE.Vector3();
 function comeOut(box: Box, t: number) {
-  const k = easeOutQuart(t);
+  // Towards you first, quick off the mark, then across to its place, so it reads as pulled off the shelf. Nearer means
+  // along the line from your eye, so it grows where it stood on the screen; straight out of the cabinet it slid off the
+  // screen's edge as it neared you.
+  const near = easeOutQuart(span(t, 0, 0.6));
+  const across = easeInOut(span(t, 0.2, 1));
   landAt.copy(closeAt).setY(closeAt.y - box.size.tall * CLOSE_NEAR * BOX_DROP);
-  box.mesh.position.lerpVectors(box.home, landAt, k).addScaledVector(FACING.out, Math.sin(Math.PI * k) * box.size.deep);
-  box.mesh.rotation.set(0, SHELF_TURN, 0);
-  // Shrinks as it comes, to its size nearer the camera (it looks the same size, only nearer).
-  box.mesh.scale.setScalar(1 + (CLOSE_NEAR - 1) * k);
+  unseatPoint(eye.copy(camera.position), VILLAIN_SEAT);
+  toFrom.copy(box.from).sub(eye);
+  toLand.copy(landAt).sub(eye);
+  const distance = toFrom.length() + (toLand.length() - toFrom.length()) * near;
+  toFrom.normalize().lerp(toLand.normalize(), across).normalize();
+  box.mesh.position.copy(eye).addScaledVector(toFrom, distance);
+  // Square to you as it comes, turning a little towards where its scenarios will stand, so it lands ready to open.
+  box.mesh.rotation.set(box.fromTilt * (1 - near), SHELF_TURN + OPEN_TURN * across, 0);
+  // It grows on the screen as it nears you, to a little bigger than it stood on the shelf (`BOX_GROW`).
+  box.mesh.scale.setScalar(1 + (CLOSE_NEAR * BOX_GROW - 1) * near);
 }
 /**
  * The lid `slide` of the way off the tray's front and `swing` of the way open: its back left edge (the hinge) comes to
@@ -1502,14 +1521,19 @@ function step(dt: number) {
     if (up) {
       // Held where it stood while the camera leaves: never placed against the camera on its way.
       if (!departing) closeFor(box);
+      // It leaves from wherever it is (pointed at, it is already part way out and tipped), never from its slot: starting
+      // back in the slot jerked it in before it came out (Adam, 2026-11-28: "it isn't smooth").
+      if (box.fly === 0) {
+        box.from.copy(box.mesh.position);
+        box.fromTilt = box.mesh.rotation.x;
+      }
       box.fly = Math.min(1, box.fly + dt / COME_OUT);
       comeOut(box, box.fly);
+      // It stops, then opens.
       if (box.fly >= 1) {
         box.swayed += dt;
         box.open = Math.min(1, box.open + dt / OPEN_UP);
       }
-      // Turns a little towards its scenarios as its lid swings, so its cover still faces you.
-      box.mesh.rotation.y = SHELF_TURN + OPEN_TURN * easeInOut(span(box.open, 0, 0.55));
       box.wasUp = true;
     } else if (box.wasUp) {
       box.mesh.position.copy(box.home);
@@ -1527,11 +1551,13 @@ function step(dt: number) {
       box.mesh.rotation.set(-box.out * 0.18, SHELF_TURN, 0);
     }
     // The lid slides off the tray's front, then swings open about its back left edge like a door (`LID_SWING`).
-    placeLid(box, easeOut(span(box.open, 0, 0.22)), easeInOut(span(box.open, 0.18, 0.58)));
+    // One movement, not steps: the slide and the swing run off the same eased progress, the slide done early.
+    const opening = easeInOut(span(box.open, 0, 0.5));
+    placeLid(box, Math.min(1, opening * 3), opening);
     // The scenarios come straight out of the open front, past the swung lid, then glide right to stand still in a row
     // beside the box, each turned a little; the one picked out wears its gold frame.
-    const forward = easeInOut(span(box.open, 0.45, 0.68));
-    const out = easeOut(span(box.open, 0.62, 1));
+    const forward = easeInOut(span(box.open, 0.42, 0.62));
+    const out = easeOut(span(box.open, 0.58, 1));
     if (box.cards) box.mesh.updateMatrixWorld();
     let stand = box.cards ? floatLayout(box) : null;
     if (departing && box === opened && box.cards) stand = departing.stand ??= stand;
@@ -1737,6 +1763,8 @@ export async function buildScenarioShelf(panel: HTMLElement, given: ScenarioShel
       out: 0,
       fly: 0,
       swayed: 0,
+      from: new THREE.Vector3(),
+      fromTilt: 0,
       open: 0,
       wasUp: false,
     });
