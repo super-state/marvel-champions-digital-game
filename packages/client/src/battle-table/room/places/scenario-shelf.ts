@@ -1566,8 +1566,12 @@ function step(dt: number) {
       // A small lift as it leaves the tray, then still; the one picked out rises a little, like a card pointed at.
       each.position.z += Math.sin(Math.PI * out) * tall * 0.35;
       const lift = (each.userData.lift as number | undefined) ?? 0;
-      each.userData.lift = lift + (pointed - lift) * Math.min(1, dt * 10);
+      // Picked, it is out in front at once, before its pop swells it.
+      each.userData.lift = k === chosen ? 1 : lift + (pointed - lift) * Math.min(1, dt * 10);
       each.position.y += (each.userData.lift as number) * tall * 0.1;
+      // And towards you, clear of its neighbours: the pop and the gold outline round it went through the box beside
+      // it, turned as they stand (Adam, 2026-11-28: "the highlight needs to be in front of the other box").
+      each.position.z += (each.userData.lift as number) * stand!.width * CLOSE_NEAR * 0.5;
       each.quaternion.slerpQuaternions(box.mesh.quaternion, STANDING, out);
       // From the box's own scale in its tray to its full size beside it.
       const from = box.mesh.scale.x;
