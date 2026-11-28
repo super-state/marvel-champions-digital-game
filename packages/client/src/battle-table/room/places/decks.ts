@@ -168,6 +168,8 @@ let picks: HTMLElement | null = null;
 let card: HTMLElement | null = null;
 let tag: HTMLElement | null = null;
 let hint: HTMLElement | null = null;
+/** A soft shadow under "Pick your hero" and the sort bar, shown once the shelf scrolls (decks.css `.bench-fade`). */
+let fade: HTMLElement | null = null;
 let tools: HTMLElement | null = null;
 /** Back to the shelf, top left while a box is up close: apart from its card, so it is plain to find. */
 let backBar: HTMLElement | null = null;
@@ -634,10 +636,13 @@ function placeTag() {
     tag.hidden = true;
     return;
   }
-  const { hero } = box;
-  const text = box.id
-    ? `${hero.name} · ${hero.alterEgo}`
-    : `${hero.name}${hero.alterEgo !== hero.name ? ` · ${hero.alterEgo}` : ""} · not on the table yet`;
+  // The box's front already says who it is (Adam, 2026-11-28: no "Iron Man · Tony Stark" over Iron Man's box), so a
+  // box the table plays gets no tag; one it doesn't says only that.
+  if (box.id) {
+    tag.hidden = true;
+    return;
+  }
+  const text = "Not on the table yet";
   if (text !== tagText || tag.hidden) {
     tag.textContent = tagText = text;
     tag.hidden = false;
@@ -759,7 +764,9 @@ export function mountBench(source?: { games(): Promise<readonly FinishedGame[] |
       back.dataset.bench = "back";
       back.onclick = () => closeCard();
       backBar.append(back);
-      panel.append(tools, picks, card, tag, hint, backBar);
+      fade = el("div", "bench-fade");
+      fade.setAttribute("aria-hidden", "true");
+      panel.append(fade, tools, picks, card, tag, hint, backBar);
       await document.fonts.load("900 34px 'Public Sans'");
       await standBoxes(group);
       veil = new THREE.Mesh(
@@ -813,6 +820,11 @@ export function mountBench(source?: { games(): Promise<readonly FinishedGame[] |
     key,
     step(dt) {
       scroll += (scrollTo - scroll) * Math.min(1, dt * 10);
+      // At the shelf's top nothing changes; scrolled down, the shadow under the header eases in so it stays readable.
+      if (fade) {
+        const shade = Math.min(1, scroll / 0.6).toFixed(2);
+        if (fade.style.opacity !== shade) fade.style.opacity = shade;
+      }
       const glide = Math.min(1, dt * 8);
       for (const [i, box] of boxes.entries()) {
         // The open card's box stands right out; the one pointed at comes out a little. A box the search leaves off
