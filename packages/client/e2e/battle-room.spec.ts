@@ -134,7 +134,7 @@ test.describe("battle table: the room", () => {
   });
 
   test.describe("the menu's camera", () => {
-    // The camera glides here (the other specs fade, with reduced motion).
+    // The camera cuts here (the other specs fade, with reduced motion).
     test.use({ reducedMotion: "no-preference" });
 
     test("highlighting each choice takes the camera to its place's own view; choosing it opens there, Back stays", async ({
