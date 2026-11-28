@@ -137,13 +137,14 @@ function drawSoft(blur: number) {
  * Draws `things` once soft, unseen, as the room draws a place's furniture behind a box up close: put on the backdrop
  * layer, drawn into the backdrop, blurred and laid behind, and then the real frame is drawn over it. The soft picture
  * has shaders of its own, which this kind of graphics card only really builds the first time something is drawn with
- * them: left to the first box opened on the scenario shelf, they froze that frame for a second as the box came out
- * (Adam, 2026-11-28: "it flashes between animations"). Drawn here, they are built while the place is built (usually
- * while the title waits). Its own lights shine on both layers while it is drawn, as they do once it has gone soft
+ * them: left to the first box opened on the scenario shelf, they froze that frame for one to two seconds as the box
+ * came out (measured 2026-11-28, looking into Adam's "it flashes between animations"). Drawn here, they are built while
+ * the place is built (usually while the title waits). Its own lights shine on both layers while it is drawn, as they do once it has gone soft
  * (`softenCabinet`): the soft picture's shaders depend on how many lights it has.
  *
- * Resolves once drawn, or after `WARM_WAIT_MS` whatever happens, so a place that waits for it before the camera moves
- * never waits long: a stall comes before the move, not in the middle of it.
+ * Resolves once drawn, so a place that waits for it before the camera moves has the stall before the move, not in the
+ * middle of it; or after `WARM_WAIT_MS` whatever happens, as when the room isn't drawing frames yet (a first load
+ * straight into a place), when it is drawn with the first frame instead.
  */
 export function warmSoft(things: THREE.Object3D): Promise<void> {
   return Promise.race([
@@ -152,8 +153,8 @@ export function warmSoft(things: THREE.Object3D): Promise<void> {
   ]);
 }
 
-/** The longest `warmSoft` keeps a place waiting. */
-const WARM_WAIT_MS = 1500;
+/** The longest `warmSoft` keeps a place waiting: a few frames. */
+const WARM_WAIT_MS = 250;
 
 /** Things to draw once soft, unseen, one lot at the start of each frame (`warmSoft`). */
 const warming: { things: THREE.Object3D; done(): void }[] = [];
