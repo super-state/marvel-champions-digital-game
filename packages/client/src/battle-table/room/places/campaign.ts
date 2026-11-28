@@ -349,10 +349,15 @@ function rowsOf(product: ShelfProduct): readonly ShelfRow[] {
   });
 }
 
+/** A box with a scenario Play can deal: the Core Set, or any box with a villain built here. */
+const onTable = (product: ShelfProduct) => product.code === "core" || product.scenarios.some((each) => dealt(each.id));
+
 const shelfHooks = {
   rows: rowsOf,
-  boxLock: (product: ShelfProduct) => boxLock(product, road),
-  onTable: (product: ShelfProduct) => product.code === "core" || product.scenarios.some((each) => dealt(each.id)),
+  // A box the table can't deal yet is padlocked too, even where the road has reached it (Adam, 2026-11-28: The
+  // Wrecking Crew, reached with the Core Set but not on the table, stood barely dimmed and without a padlock).
+  boxLock: (product: ShelfProduct) => boxLock(product, road) ?? (onTable(product) ? null : "Not on the table yet"),
+  onTable,
   pick: (row: ShelfRow) => scenarioPicked(row),
 };
 
