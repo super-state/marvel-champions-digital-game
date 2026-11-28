@@ -71,7 +71,7 @@ async function padTo(page: Page, name: RegExp, slot?: string): Promise<void> {
 test.describe("battle table: Free Play", () => {
   test("built by keyboard: Klaw, Legions of Hydra, Expert, then Play deals it", async ({ page }) => {
     test.setTimeout(150_000);
-    await page.goto("/battle/");
+    await page.goto("/battle/?unlock");
     await at(page, "title");
     await page.keyboard.press("x");
     await expect.poll(() => focused(page)).toMatch(/^Campaign/);
@@ -144,7 +144,7 @@ test.describe("battle table: Free Play", () => {
     test("the D-pad moves through the tray, A picks, Play deals it, B goes back", async ({ page }) => {
       test.setTimeout(150_000);
       await installPad(page);
-      await page.goto("/battle/");
+      await page.goto("/battle/?unlock");
       await at(page, "title");
       await nudge(page, PAD.a);
       await expect.poll(() => focused(page)).toMatch(/^Campaign/);

@@ -40,7 +40,7 @@ async function padTo(page: Page, direction: number, name: RegExp, max = 8): Prom
 test.describe("battle table: Heroes & Decks at the bench", () => {
   test("by keyboard: bring Captain Marvel up close, choose her, and deal a game with her", async ({ page }) => {
     test.setTimeout(180_000);
-    await page.goto("/battle/");
+    await page.goto("/battle/?unlock");
     await at(page, "title");
     await page.keyboard.press("x");
     await expect(page.getByRole("navigation", { name: "Main menu" })).toBeVisible();
@@ -137,7 +137,7 @@ test.describe("battle table: Heroes & Decks at the bench", () => {
   }) => {
     test.setTimeout(120_000);
     await installPad(page);
-    await page.goto("/battle/");
+    await page.goto("/battle/?unlock");
     await at(page, "title");
     await nudge(page, PAD.a);
     await expect(page.getByRole("navigation", { name: "Main menu" })).toBeVisible();
