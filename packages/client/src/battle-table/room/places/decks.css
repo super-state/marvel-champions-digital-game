@@ -224,11 +224,16 @@
 .bench-back-bar[hidden] {
   display: none;
 }
-.room-panel .bench-back {
-  min-height: 48px;
-  padding: 0 22px 0 16px;
-  font: 800 17px var(--font-ui);
-  box-shadow: var(--shadow-2);
+/* The card and Back wait, unseen, while the box comes off the shelf, then fade in once it has landed (decks.ts
+   `showCard`). */
+.room-panel .bench-card,
+.room-panel .bench-back-bar {
+  transition: opacity 180ms var(--ease-out);
+}
+.room-panel .bench-waiting {
+  visibility: hidden;
+  opacity: 0;
+  transition: none;
 }
 .bench-line {
   margin: 2px 0 0;

@@ -62,10 +62,11 @@ test.describe("battle table: Heroes & Decks at the bench", () => {
     await page.keyboard.press("ArrowRight");
     await expect.poll(() => focused(page)).toBe("Captain Marvel");
 
-    // Picked: up close, her starter deck, Play as her, and Add to favourites under it (nothing chosen until Play).
+    // Picked: up close, once landed, just who she is, Play as her and Add to favourites (nothing chosen until Play; no
+    // deck lines while each hero has only the one, Adam 2026-11-28).
     await page.keyboard.press("Enter");
     await expect(bench.locator(".bench-card")).toBeVisible();
-    await expect(bench.locator(".bench-deck-line")).toHaveText("Starter deck · Leadership");
+    await expect(bench.locator(".bench-card p")).toHaveText(["Carol Danvers"]);
     await expect.poll(() => focused(page)).toBe("Play as Captain Marvel");
     await bench.getByRole("button", { name: "Favourite", exact: true }).click();
     await expect(bench.getByRole("button", { name: "Favourite", exact: true })).toHaveAttribute("aria-pressed", "true");
