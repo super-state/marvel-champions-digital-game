@@ -19,8 +19,13 @@ import { parseReport, REPORT_LIMIT, type ReportRecord } from "./src/battle-table
 const here = dirname(fileURLToPath(import.meta.url));
 const FOLDER = join(here, ".battle-reports");
 const SCRIPT = resolve(here, "../../scripts/file-table-reports.mjs");
+/**
+ * Drifts the dev table caught (a number shown during a move that the game's final state disagrees with, `main.ts`
+ * `keepDrift`): kept here whole, the moment plus the engine's state before the move, not filed anywhere.
+ */
+const DRIFT_FOLDER = join(here, ".table-drift");
 
-function readBody(req: IncomingMessage): Promise<string | null> {
+function readBody(req: IncomingMessage, limit = REPORT_LIMIT): Promise<string | null> {
   return new Promise((done) => {
     let text = "";
     let tooBig = false;
@@ -28,7 +33,7 @@ function readBody(req: IncomingMessage): Promise<string | null> {
     req.on("data", (chunk: string) => {
       if (tooBig) return;
       text += chunk;
-      if (text.length > REPORT_LIMIT) tooBig = true;
+      if (text.length > limit) tooBig = true;
     });
     req.on("end", () => done(tooBig ? null : text));
     req.on("error", () => done(null));
@@ -46,6 +51,24 @@ export function battleReportPlugin(): Plugin {
     name: "mc-battle-report",
     apply: "serve",
     configureServer(server) {
+      server.middlewares.use("/api/table-drift", async (req: IncomingMessage, res: ServerResponse) => {
+        if (req.method !== "POST") return answer(res, 405, { error: "Send a drift with POST." });
+        // Two engine states (before and after the move): a long game's can pass a report's limit.
+        const text = await readBody(req, 64_000_000);
+        let drift: { text?: unknown } | null = null;
+        try {
+          drift = text ? (JSON.parse(text) as { text?: unknown }) : null;
+        } catch {
+          drift = null;
+        }
+        if (!drift || typeof drift.text !== "string") return answer(res, 400, { error: "No drift in that." });
+        mkdirSync(DRIFT_FOLDER, { recursive: true });
+        const file = join(DRIFT_FOLDER, `drift-${Date.now().toString(36)}.json`);
+        writeFileSync(file, text!);
+        server.config.logger.warn(`${drift.text.slice(0, 300)}
+  kept ${file}`);
+        answer(res, 200, { saved: true });
+      });
       server.middlewares.use("/api/reports", async (req: IncomingMessage, res: ServerResponse) => {
         if (req.method !== "POST") return answer(res, 405, { error: "Send a report with POST." });
         const text = await readBody(req);
