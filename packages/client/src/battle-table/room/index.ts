@@ -35,8 +35,8 @@ import {
   CUT_BLUR_PX,
   CUT_DIM,
   cutVeil,
-  leaningTo,
   menuKey,
+  menuView,
   resetTitle,
   showMenu,
   showPlayer,
@@ -142,11 +142,11 @@ async function go(id: PlaceId, options: { force?: boolean; now?: boolean } = {})
     titlePlace.cameFrom(here);
     titlePlace.resumeFrom(currentPose());
   }
-  // The menu has usually brought the camera to the place's view already (or is cutting to it): then it opens at once,
-  // with no second move.
+  // From the menu's close angle the camera pulls out quickly to the place's own view (and Back, from a place, comes
+  // straight back to the menu, which pushes in to its close angle itself).
   place.view(ahead);
-  const now = !!options.now || closeTo(ahead) || (from === titlePlace && leaningTo(id));
-  headTo((out) => place.view(out), { fade: lessMotion.matches, now });
+  const now = !!options.now || closeTo(ahead);
+  headTo((out) => place.view(out), { fade: lessMotion.matches, now, quick: from === titlePlace });
   if (now) arrive();
 }
 
@@ -237,14 +237,17 @@ function frame(now: number) {
   showLamp(here !== "decks" && heading !== "decks");
   // One place's view a frame, drawn and then drawn over by the real frame below (only the last draw is seen).
   const warm = here === "title" && !heading ? warmUp.shift() : undefined;
-  if (warm) {
-    places[warm].view(ahead);
-    camera.position.copy(ahead.pos);
-    camera.lookAt(ahead.at);
-    camera.fov = ahead.fov;
-    camera.updateProjectionMatrix();
-    renderFrame(ahead.blur);
-  }
+  // Both the menu's close angle and the place's own view, which choosing it pulls out to.
+  if (warm)
+    for (const close of [true, false]) {
+      if (close) menuView(places[warm], ahead);
+      else places[warm].view(ahead);
+      camera.position.copy(ahead.pos);
+      camera.lookAt(ahead.at);
+      camera.fov = ahead.fov;
+      camera.updateProjectionMatrix();
+      renderFrame(ahead.blur);
+    }
   const { blur, arrived } = stepCamera(dt, scene.fog as Fog);
   if (arrived) arrive();
   // The menu's cut: the picture soft and dim for a moment (the menu's words, over it, stay sharp).
