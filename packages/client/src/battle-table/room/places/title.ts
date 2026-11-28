@@ -37,6 +37,8 @@ const playerLine = panel.querySelector<HTMLElement>(".room-player")!;
 interface TitleHooks {
   /** The menu's places, in order. */
   choices(): readonly Place[];
+  /** Held back for release: on the menu, "Coming soon", and choosing it goes nowhere (`index.ts`). */
+  heldBack(id: PlaceId): boolean;
   /** Go there (the room checks it is ready). */
   go(id: PlaceId): void;
 }
@@ -93,7 +95,8 @@ function paintMenu() {
     button.type = "button";
     button.className = "room-choice";
     button.dataset.go = place.id;
-    const ready = place.ready();
+    const held = hooks?.heldBack(place.id) ?? false;
+    const ready = place.ready() && !held;
     if (!ready) button.setAttribute("aria-disabled", "true");
     const name = document.createElement("span");
     name.className = "room-choice-name";

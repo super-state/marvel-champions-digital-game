@@ -108,7 +108,7 @@ test.describe("battle table: trophies and mats", () => {
   }) => {
     test.setTimeout(240_000);
     await seedRecord(page);
-    await page.goto("/battle/?friend=1");
+    await page.goto("/battle/?friend=1&unlock");
     await openMenu(page);
     const trophiesChoice = room(page).getByRole("button", { name: /^Trophies & Stats/ });
     await expect(trophiesChoice).not.toHaveAttribute("aria-disabled", "true");
@@ -171,7 +171,7 @@ test.describe("battle table: trophies and mats", () => {
   }) => {
     test.setTimeout(150_000);
     await seedRecord(page);
-    await page.goto("/battle/?room=trophies");
+    await page.goto("/battle/?room=trophies&unlock");
     await at(page, "trophies");
     await expect(room(page).getByText("4 of 32 earned")).toBeVisible();
     await expect(room(page).getByRole("button", { name: "Beat Klaw, not earned yet" })).toHaveCount(1);
@@ -219,7 +219,7 @@ test.describe("battle table: trophies and mats", () => {
       test.setTimeout(150_000);
       await seedRecord(page);
       await installPad(page);
-      await page.goto("/battle/?friend=1");
+      await page.goto("/battle/?friend=1&unlock");
       await at(page, "title");
       await nudge(page, PAD.a);
       await expect(page.getByRole("navigation", { name: "Main menu" })).toBeVisible();

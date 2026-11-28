@@ -64,6 +64,15 @@ const places: Record<PlaceId, Place> = {
 const allPlaces: readonly Place[] = Object.values(places);
 /** The title menu, in order. */
 const MENU: readonly PlaceId[] = ["campaign", "free-play", "decks", "trophies", "settings"];
+/**
+ * Menu choices held back for release (Adam, 2026-11-28: "lock down achievements, heroes index, and free play to just be
+ * coming soon ... campaign and settings will be the only things you can click on"). They stay on the menu and the
+ * camera still glides to them when highlighted, but choosing one only says it is coming soon. Only the menu is locked:
+ * Campaign still walks to the hero shelf to pick a hero, and `?room=` still opens any place. `?unlock` lifts it (the
+ * browser tests of these places use it). Empty this list to open them again.
+ */
+const HELD_BACK: readonly PlaceId[] = ["free-play", "decks", "trophies"];
+const heldBack = (id: PlaceId) => HELD_BACK.includes(id) && !new URLSearchParams(location.search).has("unlock");
 const isPlace = (id: string | null): id is PlaceId => !!id && id in places;
 const lessMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -73,7 +82,14 @@ const ahead = newPose();
 let here: PlaceId = "title";
 let heading: PlaceId | null = null;
 
-configureTitle({ choices: () => MENU.map((id) => places[id]), go: (id) => void go(id) });
+configureTitle({
+  choices: () => MENU.map((id) => places[id]),
+  heldBack,
+  go: (id) => {
+    if (heldBack(id)) say(`${places[id].label} is coming soon.`);
+    else void go(id);
+  },
+});
 setGo((id) => void go(id));
 
 function showPanel(id: PlaceId | null) {

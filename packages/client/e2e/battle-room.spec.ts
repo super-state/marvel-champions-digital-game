@@ -79,9 +79,17 @@ test.describe("battle table: the room", () => {
     await page.keyboard.press("Escape");
     await expect(page.locator("#menu")).not.toHaveJSProperty("open", true);
 
-    // Every place in the room is filled now: no menu choice is held back as "Coming soon", and each says what is there.
-    await expect(menu.locator('[aria-disabled="true"]')).toHaveCount(0);
-    await expect(menu.getByText("Coming soon")).toHaveCount(0);
+    // Held back for release (Adam, 2026-11-28): Free Play, Heroes & Decks and Trophies & Stats stay on the menu as
+    // "Coming soon", and choosing one goes nowhere. Campaign and Settings are the only ways in.
+    await expect(menu.locator('[aria-disabled="true"]')).toHaveCount(3);
+    for (const name of [/^Free Play/, /^Heroes & Decks/, /^Trophies & Stats/])
+      await expect(menu.getByRole("button", { name })).toContainText("Coming soon");
+    await page.keyboard.press("ArrowUp");
+    await expect.poll(() => focused(page)).toMatch(/^Trophies & Stats/);
+    await page.keyboard.press("Enter");
+    await expect(room(page)).toContainText("Trophies & Stats is coming soon.");
+    await expect(room(page)).toHaveAttribute("data-place", "title");
+    await expect(menu).toBeVisible();
 
     // Campaign: the scenario shelf. The Core Set up close, Rhino; the hero shelf asks for a hero, and Play as goes on to
     // the table. Escape goes back one step at a time: to the heroes, to the Core Set up close, to the shelf, to the
@@ -133,7 +141,7 @@ test.describe("battle table: the room", () => {
       page,
     }) => {
       test.setTimeout(150_000);
-      await page.goto("/battle/");
+      await page.goto("/battle/?unlock");
       await at(page, "title");
       await expect(room(page)).toHaveAttribute("data-view", "doorway");
       await page.keyboard.press("Enter");
