@@ -27,6 +27,20 @@
   outline: none !important;
   box-shadow: none !important;
 }
+/* Scrolled down the shelf, a soft dark blend behind "Pick your hero" and the sort bar so the boxes passing under them
+   don't swallow them (Adam, 2026-11-28). decks.ts fades it in with the scroll; at the top it is not there. */
+.bench-fade {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: clamp(120px, 19vh, 190px);
+  background: linear-gradient(to bottom, #000000d9 0%, #000000a6 45%, #00000000 100%);
+  opacity: 0;
+  pointer-events: none;
+}
+/* The heading comes before the bench in the page, so without this the shadow would dim it too. */
+.room-panel:has(.bench-fade) .room-place-head {
+  z-index: 1;
+}
 .bench-tag {
   position: absolute;
   margin: 0;
