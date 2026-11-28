@@ -2763,6 +2763,23 @@ const orderBadges = new Map<string, HTMLElement>();
 // path makes a stacking context of its own, which would sink them under the shade if it were outside.
 const orderHost = orderLayer.appendChild(make("div", "label-clip"));
 const orderClips = [orderHost];
+// The card lifted under the pointer wears its badge on its own raised corner: that badge sits in a second stack of
+// clips, cut out by everything in front but the lifted card itself (Adam, 2026-11-28: hovering a character while
+// dividing damage hid half its count).
+const liftedHost = orderLayer.appendChild(make("div", "label-clip"));
+const liftedClips = [liftedHost];
+function setClips(stack: HTMLElement[], clips: readonly string[]) {
+  while (stack.length < clips.length) {
+    const inner = stack[stack.length - 1]!;
+    const outer = make("div", "label-clip");
+    inner.before(outer);
+    outer.append(inner);
+    stack.push(outer);
+  }
+  stack.forEach((layer, i) => {
+    layer.style.clipPath = clips[i] ?? "";
+  });
+}
 function placeOrderBadges(projected: ReturnType<BattleTable["anchors"]>, clips: readonly string[]) {
   // The discard pile's fan covers the table: its cards wear no numbers.
   // Dividing indirect damage, each character wears the damage placed on it instead (`indirect-split.ts`).
@@ -2773,16 +2790,10 @@ function placeOrderBadges(projected: ReturnType<BattleTable["anchors"]>, clips: 
       ? indirectShares(state.choice, choicePicks)
       : cardPlaces(state.choice, choicePicks);
   // Cut out under the cards held in front (the hand, a card being read), as the plates are (`placeLabels`).
-  while (orderClips.length < clips.length) {
-    const inner = orderClips[orderClips.length - 1]!;
-    const outer = make("div", "label-clip");
-    inner.before(outer);
-    outer.append(inner);
-    orderClips.push(outer);
-  }
-  orderClips.forEach((layer, i) => {
-    layer.style.clipPath = clips[i] ?? "";
-  });
+  setClips(orderClips, clips);
+  const lifted = table?.liftedCard ?? null;
+  if (lifted && order.has(lifted))
+    setClips(liftedClips, table!.foregroundCardClips([readingCard, heldEncounter, revealFocus], lifted));
   for (const [id, badge] of orderBadges)
     if (!order.has(id)) {
       badge.remove();
@@ -2799,9 +2810,10 @@ function placeOrderBadges(projected: ReturnType<BattleTable["anchors"]>, clips: 
     if (!badge) {
       badge = orderBadge(place);
       badge.dataset.card = id;
-      orderHost.append(badge);
       orderBadges.set(id, badge);
     }
+    const host = id === lifted ? liftedHost : orderHost;
+    if (badge.parentElement !== host) host.append(badge);
     badge.textContent = String(place);
     badge.toggleAttribute("data-damage", damage);
     badge.style.setProperty("--size", `${Math.round(Math.min(44, Math.max(24, card.width * 0.26)))}px`);

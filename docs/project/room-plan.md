@@ -171,8 +171,25 @@ and names, not a plan we are bound to.
 
 ## The order to build it, and the versions
 
-Ordered by what depends on what. The room, Free Play and trophies need only Spider-Man. The deck builder needs every
-Core Set player card on the table first, so the heroes come before it.
+**Changed by Adam on 2026-11-28.** Our one friend player had finished everything on the friend site, so the next
+version is more to play (heroes and a new villain) rather than the room's extras. The friend site is on 0.2.10. Adam
+counts these as 3, 4, 5 (the leading 0 is dropped in conversation; the version file keeps it):
+
+| Version | What goes in                                                                                                                                                               |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.3.0   | **All five Core Set heroes, and the Green Goblin as a new villain** (his box on the shelf), with the flow that comes with it: choose your hero, then choose your scenario. |
+| 0.4.0   | **Deck customization** (the deck builder and saved decks).                                                                                                                 |
+| 0.5.0   | **Free Play and achievements** (the setup tray, the trophy cabinet and record board).                                                                                      |
+
+- Between those, bug-fix versions go up on the side and bump the last number (0.3.1, 0.3.2 ...).
+- Free Play, the trophies and the deck builder are already built on the main line (see "Where it has got to"). A
+  version that reaches friends before their turn must keep them out of a friend's reach.
+- Every friend's game is kept on the test site from 0.2.0 on, and the achievements and stamps (each hero against each
+  villain) are worked out from those saved games, so achievements in 0.5.0 count games played long before it. The
+  fuller facts per game (difficulty, modules, hit points, allies, Undo, the last blow) and the whole-game replay are
+  kept only from the first version shipped after 0.2.10.
+
+The order this plan first had (kept for the record, replaced by the table above):
 
 | Version | What goes in                                                                                                                                                                                                    | Needs |
 | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
