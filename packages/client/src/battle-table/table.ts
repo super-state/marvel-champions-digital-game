@@ -2579,8 +2579,16 @@ export class BattleTable {
     });
   }
 
-  /** `extra`: cards the caller knows are held up in front (a revealed card being read). */
-  foregroundCardClips(extra: readonly (string | null)[] = []): string[] {
+  /** The table card lifted under the pointer (or by its open menu), if any. */
+  get liftedCard(): string | null {
+    return this.#hovered;
+  }
+
+  /**
+   * `extra`: cards the caller knows are held up in front (a revealed card being read). `except`: a card left out, for a
+   * mark that sits on that card's own corner (its share of divided damage), so the card it belongs to never cuts it.
+   */
+  foregroundCardClips(extra: readonly (string | null)[] = [], except: string | null = null): string[] {
     if (!this.#state) return [];
     const ids = new Set(this.#state.hand.map((card) => card.id));
     for (const id of extra) if (id) ids.add(id);
@@ -2599,6 +2607,7 @@ export class BattleTable {
     if (this.#interrupt) ids.add(this.#interrupt.piece.card.id);
     for (const card of this.#deckReveal) ids.add(card.id);
     if (this.#state.discardOpen) for (const card of this.#viewedPile(this.#state)) ids.add(card.id);
+    if (except) ids.delete(except);
     const clips: string[] = [];
     for (const id of ids) {
       const piece = this.#pieces.get(id);
