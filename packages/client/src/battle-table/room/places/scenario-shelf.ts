@@ -664,6 +664,20 @@ interface Box {
 
 /** The lid runs nearly the box's whole depth, so a box spine-out shows its printed side, not its tray. */
 const LID_SHARE = 0.94;
+/**
+ * A box up close opens like a door hinged down its left edge (Adam, 2026-11-28: "opens up from the side, like almost
+ * like a hinge to the left ... still be able to see the box when it's open and make out the front cover"): the lid
+ * slides off the tray's front, then swings this far (radians) about its back left edge, ajar enough to show it is open,
+ * not so far its cover turns away. The box turns this far towards its scenarios as it opens, so its cover faces you.
+ */
+const LID_SWING = 1.0;
+const OPEN_TURN = 0.45;
+/**
+ * The share of a box's width left empty in its tray on the hinge side: its scenarios lie to the right of it, so each
+ * comes straight out of the open front clear of the swung lid (Adam, 2026-11-28: "come out of the side and not collide
+ * with ... the box itself ... at the moment they kind of come through the box front").
+ */
+const HINGE_ROOM = 0.22;
 
 /** A box's two prints, its front and its side (the spine on the shelf). */
 function boxPrints(
@@ -726,7 +740,7 @@ function buildBox(
   trayWall(tw - 0.06, 0.03, 0, -th / 2 + 0.015);
   const floor = new THREE.Mesh(
     new THREE.BoxGeometry(tw, th, 0.03),
-    new THREE.MeshStandardMaterial({ color: 0x15110c, roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({ color: 0x4a3f33, roughness: 0.9 }),
   );
   floor.position.z = -deep / 2 + 0.015;
   tray.add(floor);
@@ -884,8 +898,11 @@ async function buildCards(box: Box, road: readonly ShelfRow[]): Promise<THREE.Me
   const rows = Math.ceil(n / perRow);
   const gap = 0.04;
   const aspect = printAspect(box.product.scenarios[0]!);
+  // They lie in the tray to the right of the lid's hinge, so each comes straight out past the open lid, never through
+  // it (`HINGE_ROOM`).
+  const room = across * HINGE_ROOM;
   const cardW = Math.min(
-    (across - 0.12 - gap * (perRow - 1)) / perRow,
+    (across - 0.12 - room - gap * (perRow - 1)) / perRow,
     ((tall - 0.12 - gap * (rows - 1)) / rows) * aspect,
   );
   const cardH = cardW / aspect;
@@ -934,13 +951,15 @@ async function buildCards(box: Box, road: readonly ShelfRow[]): Promise<THREE.Me
     card.userData.box = box.mesh.userData.box;
     card.userData.scenario = i;
     card.userData.rest = new THREE.Vector3(
-      (col - (inRow - 1) / 2) * (cardW + gap),
+      room / 2 + (col - (inRow - 1) / 2) * (cardW + gap),
       ((rows - 1) / 2 - row) * (cardH + gap),
       -deep / 2 + 0.032 + (campaign ? (cardW * BOX_DEEP) / 2 : 0.004),
     );
     // Where it stands and how big comes from `floatLayout` each frame, so a window resized while it is out keeps it
     // on the screen; `cardW` is its size in the tray.
     card.userData.cardW = cardW;
+    // How deep it is front to back, to clear the tray's rim before it turns for its place.
+    card.userData.cardD = campaign ? cardW * BOX_DEEP : 0;
     // The gold frame round the one picked out (pointed at, or the arrows' and a pad's), outside the box's front, never
     // over it (Adam, 2026-11-27: "the yellow border ... should be outside the box not inside").
     const frame = campaign ? selectShell(cardW, cardH, cardW * BOX_DEEP) : selectFrame(cardW, cardH);
@@ -1404,8 +1423,13 @@ function softenCabinet(on: boolean) {
  * no spin, no swoop, no sway (Adam, 2026-11-27: "simpler and faster, and smoother, just come out the shelf and on the
  * left hand side"). Seconds to come out, and for its lid to lift and its scenarios to step out once it is there.
  */
-const COME_OUT = 0.7;
-const OPEN_UP = 0.5;
+const COME_OUT = 0.42;
+const OPEN_UP = 0.8;
+/** The glide off the shelf: quick off the mark, then settling (Adam, 2026-11-28: "bring it to the front a bit quicker"). */
+const easeOutQuart = (x: number) => 1 - (1 - x) ** 4;
+const easeInOut = (x: number) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2);
+/** `t`'s progress through the share of the opening from `from` to `to`, 0 to 1. */
+const span = (t: number, from: number, to: number) => Math.min(1, Math.max(0, (t - from) / (to - from)));
 /**
  * How far below its scenarios' middle the box lands, as a share of its height: room above it for its name plate,
  * which overlapped the box's top (Adam, 2026-11-27: "core set text shouldn't overlap the image").
@@ -1418,12 +1442,29 @@ const landAt = new THREE.Vector3();
  * shelf on the way so it clears its neighbours, no turn out of the slot first.
  */
 function comeOut(box: Box, t: number) {
-  const k = easeOut(t);
+  const k = easeOutQuart(t);
   landAt.copy(closeAt).setY(closeAt.y - box.size.tall * CLOSE_NEAR * BOX_DROP);
   box.mesh.position.lerpVectors(box.home, landAt, k).addScaledVector(FACING.out, Math.sin(Math.PI * k) * box.size.deep);
   box.mesh.rotation.set(0, SHELF_TURN, 0);
   // Shrinks as it comes, to its size nearer the camera (it looks the same size, only nearer).
   box.mesh.scale.setScalar(1 + (CLOSE_NEAR - 1) * k);
+}
+/**
+ * The lid `slide` of the way off the tray's front and `swing` of the way open: its back left edge (the hinge) comes to
+ * rest on the tray's front left corner, and it turns about that edge, its free side towards you.
+ */
+function placeLid(box: Box, slide: number, swing: number) {
+  const { across, deep } = box.size;
+  const lidDeep = deep * LID_SHARE;
+  // The hinge, in the lid's own terms: its back left edge.
+  const px = -across / 2;
+  const pz = deep / 2 - lidDeep;
+  const angle = -LID_SWING * swing;
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+  // Turned about the hinge, then slid clear of the tray's walls.
+  box.lid.rotation.set(0, angle, 0);
+  box.lid.position.set(px - (px * cos + pz * sin), 0, pz - (-px * sin + pz * cos) + (lidDeep + 0.01) * slide);
+  box.lid.visible = true;
 }
 const restAt = new THREE.Vector3();
 const floatAt = new THREE.Vector3();
@@ -1467,6 +1508,8 @@ function step(dt: number) {
         box.swayed += dt;
         box.open = Math.min(1, box.open + dt / OPEN_UP);
       }
+      // Turns a little towards its scenarios as its lid swings, so its cover still faces you.
+      box.mesh.rotation.y = SHELF_TURN + OPEN_TURN * easeInOut(span(box.open, 0, 0.55));
       box.wasUp = true;
     } else if (box.wasUp) {
       box.mesh.position.copy(box.home);
@@ -1483,14 +1526,12 @@ function step(dt: number) {
       );
       box.mesh.rotation.set(-box.out * 0.18, SHELF_TURN, 0);
     }
-    // The lid opens a little: lifted off the tray and tipped back, still over the box.
-    const lift = easeOut(Math.min(1, box.open / 0.5));
-    box.lid.position.set(0, box.size.tall * 0.22 * lift, box.size.deep * 0.35 * lift);
-    box.lid.rotation.x = -0.42 * lift;
-    box.lid.visible = true;
-    // The scenarios come out from under the lid and stand still in a row beside the box, each turned a little; the one
-    // picked out wears its gold frame.
-    const out = easeOut(Math.max(0, (box.open - 0.3) / 0.7));
+    // The lid slides off the tray's front, then swings open about its back left edge like a door (`LID_SWING`).
+    placeLid(box, easeOut(span(box.open, 0, 0.22)), easeInOut(span(box.open, 0.18, 0.58)));
+    // The scenarios come straight out of the open front, past the swung lid, then glide right to stand still in a row
+    // beside the box, each turned a little; the one picked out wears its gold frame.
+    const forward = easeInOut(span(box.open, 0.45, 0.68));
+    const out = easeOut(span(box.open, 0.62, 1));
     if (box.cards) box.mesh.updateMatrixWorld();
     let stand = box.cards ? floatLayout(box) : null;
     if (departing && box === opened && box.cards) stand = departing.stand ??= stand;
@@ -1503,7 +1544,13 @@ function step(dt: number) {
       const pointed = box === opened && k === (chosen >= 0 ? chosen : hoveredCard) ? 1 : 0;
       const frame = each.userData.frame as THREE.Mesh | undefined;
       if (frame) frame.visible = pointed > 0 && out > 0.95;
-      restAt.copy(each.userData.rest as THREE.Vector3).applyMatrix4(box.mesh.matrix);
+      // From its place in the tray, out past the rim (in the box's own terms, so square to it as it turns), then on.
+      const rest = each.userData.rest as THREE.Vector3;
+      const clear = box.size.deep / 2 + ((each.userData.cardD as number) ?? 0) / 2 + 0.04;
+      restAt
+        .copy(rest)
+        .setZ(rest.z + (clear - rest.z) * forward)
+        .applyMatrix4(box.mesh.matrix);
       floatAt.copy(stand!.spots[k]!).multiplyScalar(CLOSE_NEAR).add(closeAt);
       each.position.lerpVectors(restAt, floatAt, out);
       // A small lift as it leaves the tray, then still; the one picked out rises a little, like a card pointed at.
