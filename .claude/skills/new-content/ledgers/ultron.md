@@ -56,11 +56,21 @@ gets it: any villain a rule keeps from damage, every character with Retaliate, e
 
 Also: a villain's rules text is read from its stage (the play hook and the card facts had none for any villain).
 
-## Open: not yet looked at in the browser
+## Checked on 2026-11-28 (Adam plays Standard, so these were checked for him)
 
-Ultron (III)'s When Revealed (search for Ultron's Imperative, shuffle: the Core ledger has "a deck shuffled" as
-silent for it), Repair Sequence's heal, and an expert game played whole. `ultron-scenes.test.ts` is still not run
-under the watcher.
+- **Ultron (III)'s reveal**, driven in an expert game (`deck-audit-ultron-expert.test.ts`): he turns to stage III,
+  Ultron's Imperative is found and revealed, its two Drones come off the deck, every Drone gets its +1 / +1, and his
+  plate says he can't be hurt. All existing treatments; the stage turn is the one stage II uses, which the browser
+  tests cover. Not watched in a browser at stage III itself.
+- **Repair Sequence's heal**, in the browser (`?scene=ultronrepair`): "+6 healed" floats green off Ultron with
+  Repair Sequence held up beside him, and his health goes from 9 to 15.
+
+## Open
+
+- The encounter deck's shuffle after Ultron (III)'s search shows nothing. Known across the Core Set (Rhino, Klaw,
+  Black Panther's own searches: "a deck shuffled" on the Core ledger) and recorded in this file's baseline: a
+  facedown deck looks the same shuffled. One treatment for every shuffle would close all of them.
+- A whole expert game has not been played. `ultron-scenes.test.ts` is still not run under the watcher.
 
 ## The watcher's lists
 
@@ -98,4 +108,4 @@ under the watcher.
 - [x] Each failure pattern asked.
 - [ ] A debug scene and a browser test for each new mechanic (scenes: all, `ultronthree` new; browser: the standard
       game only).
-- [ ] One whole expert game played.
+- [ ] One whole expert game played (its two new moments are driven and checked; see above).
