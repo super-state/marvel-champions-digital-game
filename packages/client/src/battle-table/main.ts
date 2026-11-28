@@ -57,6 +57,7 @@ import { installReport } from "./report/report.js";
 import { installPatchNotesButton, offerPatchNotes } from "./patch-notes/patch-notes.js";
 import { takeNewVersion } from "./test-site/update-check.js";
 import { momentOf } from "./report/capture.js";
+import type { ReportMoment } from "./report/moment.js";
 import { eventLook, offerDoes, spotOf, waitsOnDock, type GlowTone, type Spot } from "./spotlight.js";
 import {
   BattleTable,
@@ -2040,20 +2041,51 @@ function throwConfetti() {
  * the beats played (the Ultron report of 2026-11-25: 8/10 shown, 5/10 real). Logged as "[table drift]", which fails
  * every 3D table browser test (`e2e/battle-test.ts`).
  */
-function checkShownNumbers() {
+function checkShownNumbers(game: Snapshot = state, when = "as the move ended") {
   if (!import.meta.env.DEV || discardOpen || studioPlaying) return;
   const wrong: string[] = [];
-  for (const card of [state.hero, state.villain, ...state.enemyCards, ...state.inPlay]) {
+  for (const card of [game.hero, game.villain, ...game.enemyCards, ...game.inPlay]) {
     const label = labels.get(card.id);
     if (!label?.isConnected) continue;
     const pill = label.querySelector<HTMLElement>(".scheme-threat");
     if (pill && card.threat !== null && Number(pill.dataset.count) !== card.threat)
       wrong.push(`${card.name} shows ${pill.dataset.count} threat, the game has ${card.threat}`);
-    const hp = card.id === state.hero.id ? state.heroHp : card.id === state.villain.id ? state.villainHp : card.hp;
+    const hp = card.id === game.hero.id ? game.heroHp : card.id === game.villain.id ? game.villainHp : card.hp;
     if (label.dataset.hp !== undefined && hp !== undefined && Number(label.dataset.hp) !== hp)
       wrong.push(`${card.name} shows ${label.dataset.hp} HP, the game has ${hp}`);
   }
-  if (wrong.length) console.error(`[table drift] ${wrong.join("; ")}`);
+  if (!wrong.length) return;
+  const message = `[table drift] ${when}: ${wrong.join("; ")}`;
+  console.error(message);
+  keepDrift(message);
+}
+
+/**
+ * The engine's state before its latest change (`render` keeps it), so a drift kept below can be dealt again from the
+ * moment before the move that went wrong, not only after it.
+ */
+let engineSettled: unknown = null;
+let engineBefore: unknown = null;
+const driftsKept = new Set<string>();
+/**
+ * A drift on Adam's dev table is kept whole on this PC (`.table-drift/`, `vite-battle-report.ts`): the moment as Report a
+ * bug reads it, plus the engine's state before the move. A console line alone left nothing to chase when Norman
+ * Osborn's Shock Therapy heal went back from 6 to 8 damage as the hero phase began (Adam, 2026-11-28), and it didn't
+ * happen again. Each drift is kept once per page load.
+ */
+function keepDrift(message: string) {
+  if (driftsKept.has(message)) return;
+  driftsKept.add(message);
+  // Whole, not trimmed as a report is (`reportBody`): the dev server takes both engine states, however long the game.
+  let body: string;
+  try {
+    body = JSON.stringify({ text: message, moment: captureMoment(), before: engineBefore });
+  } catch {
+    return;
+  }
+  void fetch("/api/table-drift", { method: "POST", headers: { "content-type": "application/json" }, body }).catch(
+    () => undefined,
+  );
 }
 
 function synchronizeLabels() {
@@ -4474,6 +4506,10 @@ async function present(beats: Snapshot["beats"]) {
   announcement.hidden = true;
   setSpot(null);
   checkShownNumbers();
+  // The redraw that follows reads the game afresh: a number it would change after the hero phase banner (the heal
+  // put back, above) is a drift too.
+  const fresh = model.snapshot();
+  if (fresh !== state) checkShownNumbers(fresh, "on the redraw after the move");
   beatsToCome = [];
   delete stage.dataset.resolving;
   anchors.inert = false;
@@ -4490,6 +4526,10 @@ function letGoOfEncounter(id: string, upcoming: readonly Beat[]) {
 
 function render() {
   if (presenting) return;
+  if (model.engineState !== engineSettled) {
+    engineBefore = engineSettled;
+    engineSettled = model.engineState;
+  }
   state = model.snapshot();
   if (!formHint.hidden) clearFormHint();
   if (state.payment || state.choice || state.turn !== "player") element("play-refusal").hidden = true;
@@ -5222,28 +5262,31 @@ element<HTMLButtonElement>("menu-resume").onclick = () => gameMenu.close();
 // Report a bug, in the menu: the player's words and the moment on the table (report/).
 installReport({
   menu: gameMenu,
-  capture: () =>
-    momentOf(
-      {
-        snapshot: model.snapshot(),
-        state: model.engineState,
-        inGame: !shelfUp,
-        hero: heroName(heroDealt),
-        villain: villainName(villainDealt),
-        difficulty: model.encounter.difficulty,
-        modules: model.encounter.modules.map(moduleName),
-        seed: model.seed,
-        story,
-        asking: [dockTitle.textContent, instruction.textContent]
-          .map((text) => text?.trim())
-          .filter(Boolean)
-          .join(" · "),
-        version: import.meta.env.VITE_TABLE_VERSION ?? null,
-      },
-      window,
-      document.documentElement.dataset.input ?? "mouse",
-    ),
+  capture: () => captureMoment(),
 });
+/** The moment on the table, as Report a bug sends it (and a kept drift, above). */
+function captureMoment(): ReportMoment {
+  return momentOf(
+    {
+      snapshot: model.snapshot(),
+      state: model.engineState,
+      inGame: !shelfUp,
+      hero: heroName(heroDealt),
+      villain: villainName(villainDealt),
+      difficulty: model.encounter.difficulty,
+      modules: model.encounter.modules.map(moduleName),
+      seed: model.seed,
+      story,
+      asking: [dockTitle.textContent, instruction.textContent]
+        .map((text) => text?.trim())
+        .filter(Boolean)
+        .join(" · "),
+      version: import.meta.env.VITE_TABLE_VERSION ?? null,
+    },
+    window,
+    document.documentElement.dataset.input ?? "mouse",
+  );
+}
 // What's new, at the foot of the menu beside Report a bug (patch-notes/).
 installPatchNotesButton(gameMenu);
 // Which side the card reader and log sit on, remembered on this device.

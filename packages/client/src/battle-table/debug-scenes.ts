@@ -805,7 +805,7 @@ const SCENES: Record<string, Scene> = {
   },
   /**
    * Adam's Shock Therapy game (2026-11-28): Risky Business mid-game, Norman Osborn on 8 damage, Peter Parker in
-   * alter-ego form on 5 damage with Aunt May and Web-Shooter out, Hostile Takeover on 4. End the turn: Norman schemes
+   * alter-ego form on 5 damage with Aunt May and Web-Shooter out, Hostile Takeover on 1. End the turn: Norman schemes
    * (a quiet boost card), then Shock Therapy is revealed, discards Hired Gun (2 boost icons) and heals him 2: 8
    * becomes 6, and should stay 6 into the hero turn.
    */
@@ -814,7 +814,8 @@ const SCENES: Record<string, Scene> = {
     modules: ["power_drain"],
     hero: { form: "alterEgo", damage: 5 },
     villain: { damage: 8 },
-    mainThreat: 4,
+    // Low enough that his scheme doesn't complete Hostile Takeover first (whose When Completed discards and reshuffles).
+    mainThreat: 1,
     play: [{ code: "01006" }, { code: "01008", counters: { web: 2 } }],
     encounterTop: ["01186", "02045", "02007"],
   },
