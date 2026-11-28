@@ -18,12 +18,12 @@
 import * as THREE from "three";
 import { HEROES, type HeroId } from "../../model.js";
 import { STARTER, chooseDeck } from "../../decks/chosen-deck.js";
-import { ASPECT_NAMES, BUILDER_HEROES, type HeroChoice } from "../../decks/deck-model.js";
+import { BUILDER_HEROES, type HeroChoice } from "../../decks/deck-model.js";
 import type { FinishedGame } from "../../record/game.js";
 import { spatialPick, type FocusDirection } from "../../pad/spatial.js";
 import { camera, setPose } from "../camera.js";
 import { ROOM, pointer, raycaster, renderer, say } from "../room.js";
-import { FLY, closeSpot, flyUp, sway, type Facing } from "./close-up.js";
+import { PULL, closeSpot, pullForward, sway } from "./close-up.js";
 import { followHero } from "./free-play.js";
 import { SHELF_RELEASES } from "./hero-catalogue.js";
 import { CASE, SHELF_LOOK, buildBoxes, buildCase, type ShelfBox } from "./hero-shelf.js";
@@ -48,6 +48,9 @@ let halfSeen = 1;
 let aimTop = 0;
 /** How many boxes the search and the playable cut leave on the shelf. */
 let shownCount = 0;
+
+/** How much lower the shelf sits in the view than flush with its top, in the room's units (`view`). */
+const HEADROOM = 0.45;
 
 export const decks = furniturePlace({
   id: "decks",
@@ -75,11 +78,13 @@ export const decks = furniturePlace({
     const tanV = half / distance / aspect;
     const fov = (2 * Math.atan(tanV) * 180) / Math.PI;
     const seen = distance * tanV * (upDown[1] - upDown[0]);
-    scrollRange = Math.max(0, top + 0.4 - (bottom - 0.4) - seen);
+    // HEADROOM: the shelf sits this much lower than its top at the view's top, as the scenario shelf does, so "Pick
+    // your hero" over its top-left has room (Adam, 2026-11-28: "the title has more room to breathe").
+    scrollRange = Math.max(0, top + 0.4 + HEADROOM - (bottom - 0.4) - seen);
     scroll = Math.min(scrollRange, Math.max(0, scroll));
     // The aim: the shelf's top at the top of the view, less how far down it has scrolled.
     halfSeen = distance * tanV;
-    aimTop = top + 0.4 - upDown[1] * halfSeen;
+    aimTop = top + 0.4 + HEADROOM - upDown[1] * halfSeen;
     const y = aimTop - scroll;
     // High enough to see the shelf over the games table's near edge (its back edge, the room's z = TABLE_Z -
     // TABLE_DEPTH / 2, its top at 0).
@@ -197,6 +202,8 @@ interface Box extends ShelfBox {
   fly: number;
   /** Seconds it has been up close, for its slow turn from side to side. */
   sway: number;
+  /** Where it was when it began to come off the shelf (pointed at, it is already part way out). */
+  readonly from: THREE.Vector3;
 }
 const boxes: Box[] = [];
 /** The box whose card is open (or was last). */
@@ -405,6 +412,7 @@ async function standBoxes(group: THREE.Group) {
       wasUp: false,
       fly: 0,
       sway: 0,
+      from: new THREE.Vector3(),
     });
   }
 }
@@ -445,8 +453,6 @@ function pick(box: Box) {
 
 // ── Up close ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
-
 /**
  * The card beside a box up close: who, the deck they play (the starter deck, out of the box: no deck building at the
  * bench yet, Adam 2026-11-26), Play as for a hero the table deals, and Add to favourites under it.
@@ -474,8 +480,9 @@ function paint(focusKey?: string) {
     paint("favourite");
   };
 
-  const aspect = bench ? ASPECT_NAMES[bench.card.starterAspect] : hero.aspect ? capital(hero.aspect) : null;
-  const parts: HTMLElement[] = [head, el("p", "bench-deck-line", `Starter deck${aspect ? ` · ${aspect}` : ""}`)];
+  // Who and Play as, nothing about decks while each hero has only the one (Adam, 2026-11-28: "simply Captain Marvel,
+  // Carol Danvers, Play as Captain Marvel, Add to favourites. And that's it").
+  const parts: HTMLElement[] = [head];
   if (bench) {
     const chosen = current?.id === bench.id;
     const choose = el(
@@ -491,19 +498,7 @@ function paint(focusKey?: string) {
       // In Campaign's play flow, on to the table with this hero.
       request?.picked(bench.id);
     };
-    parts.push(
-      choose,
-      star,
-      el(
-        "p",
-        "bench-line",
-        request
-          ? `${bench.name} plays ${request.forName} with the starter deck.`
-          : chosen
-            ? `Campaign and Free Play deal ${bench.name} with the starter deck.`
-            : `Play as ${bench.name} in Campaign and Free Play.`,
-      ),
-    );
+    parts.push(choose, star);
   } else {
     const release = SHELF_RELEASES.find((each) => each.id === hero.release)?.name;
     parts.push(el("p", "bench-line", `Not on the table yet${release ? `: from ${release}` : ""}.`), star);
@@ -514,9 +509,21 @@ function paint(focusKey?: string) {
   if (picks) picks.inert = true;
   if (backBar) backBar.hidden = false;
   if (hint) hint.hidden = true;
-  card
-    .querySelector<HTMLElement>(`[data-bench="${CSS.escape(focusKey ?? (bench ? "choose" : "favourite"))}"]`)
-    ?.focus({ preventScroll: true });
+  focusWanted = focusKey ?? (bench ? "choose" : "favourite");
+  // The card and Back wait until the box has landed, rather than riding along with it off the shelf (Adam, 2026-11-28).
+  showCard(box.fly >= 1);
+}
+
+/** The bench button to focus once the card shows. */
+let focusWanted = "";
+/** The card and Back shown (the box has landed) or still waiting for it; shown, the wanted button takes the focus. */
+function showCard(on: boolean) {
+  const waiting = !on;
+  card?.classList.toggle("bench-waiting", waiting);
+  backBar?.classList.toggle("bench-waiting", waiting);
+  if (waiting || !card || !focusWanted) return;
+  card.querySelector<HTMLElement>(`[data-bench="${CSS.escape(focusWanted)}"]`)?.focus({ preventScroll: true });
+  focusWanted = "";
 }
 
 /** Play as confirmed: the hero (and their starter deck) for Campaign and Free Play; the box goes back on the shelf. */
@@ -542,9 +549,8 @@ function closeCard(refocus = true) {
 
 /** Where a box up close stands, and the veil that dims the shelf behind it. */
 const closeAt = new THREE.Vector3();
+const eye = new THREE.Vector3();
 let veil: THREE.Mesh | null = null;
-/** The hero shelf stands against the left wall: its boxes come out towards +x; the reader's left is +z. */
-const FACING: Facing = { out: new THREE.Vector3(1, 0, 0), left: new THREE.Vector3(0, 0, 1) };
 
 // ── The pointer ───────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -671,13 +677,13 @@ function placeCard() {
     ? r.right + 32
     : Math.min(innerWidth - width - 16, Math.max(16, (r.left + r.right) / 2 - width / 2));
   const top = right ? (r.top + r.bottom) / 2 - height / 2 : r.bottom + 14;
-  // Back sits just above the card, lined up with its left edge; the card leaves room for it.
   const cardTop = Math.min(innerHeight - height - 16, Math.max(72, top));
   card.style.left = `${left}px`;
   card.style.top = `${cardTop}px`;
+  // Back under it all, in the middle, where the scenario shelf has it, so both shelves work alike (Adam, 2026-11-28).
   if (backBar) {
-    backBar.style.left = `${left}px`;
-    backBar.style.top = `${cardTop - 58}px`;
+    backBar.style.left = `${Math.max(16, innerWidth / 2 - backBar.offsetWidth / 2)}px`;
+    backBar.style.top = `${innerHeight - backBar.offsetHeight - 22}px`;
   }
 }
 
@@ -759,7 +765,7 @@ export function mountBench(source?: { games(): Promise<readonly FinishedGame[] |
       showAsk();
       backBar = el("div", "bench-back-bar");
       backBar.hidden = true;
-      const back = el("button", "btn btn-secondary bench-back", "‹ Back to the shelf");
+      const back = el("button", "btn btn-secondary bench-back", "Back to the shelf");
       back.type = "button";
       back.dataset.bench = "back";
       back.onclick = () => closeCard();
@@ -839,12 +845,19 @@ export function mountBench(source?: { games(): Promise<readonly FinishedGame[] |
         box.mesh.scale.setScalar(Math.max(0.001, box.size01));
         if (up) {
           unseatPoint(closeSpot(box.size, closeAt), HERO_SEAT);
-          box.fly = Math.min(1, box.fly + dt / FLY);
-          flyUp(box.mesh, box.home, closeAt, box.fly, FACING);
-          // Once there, it turns slowly from side to side, so it reads as a box in the hand.
+          // Off the shelf the way a scenario box comes (`pullForward`): from wherever it is, towards you, then across
+          // to its place, square to you; no swoop over the top, no spin.
+          if (box.fly === 0) box.from.copy(box.mesh.position);
+          box.fly = Math.min(1, box.fly + dt / PULL);
+          unseatPoint(eye.copy(camera.position), HERO_SEAT);
+          pullForward(box.mesh.position, box.from, closeAt, eye, box.fly);
+          box.mesh.rotation.set(0, 0, 0);
+          box.mesh.scale.setScalar(1);
+          // Once there, it turns slowly from side to side, so it reads as a box in the hand; its card shows.
           if (box.fly >= 1) {
             box.sway += dt;
             sway(box.mesh, box.sway);
+            if (card?.classList.contains("bench-waiting")) showCard(true);
           }
           box.wasUp = true;
         } else if (box.wasUp) {

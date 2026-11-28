@@ -1,24 +1,15 @@
 /**
  * A box taken off a shelf and brought up close, the same on every shelf in the room (the hero shelf, `decks.ts`; the
- * scenario shelf, `scenario-shelf.ts`), so they all feel alike (Adam, 2026-11-26: "more juice, a slightly different
- * path"; turn "slower"). First it slides straight out of its slot, leaning back as if pulled by its top; then it swoops
- * up and over towards the camera on a curve, spinning once round, and lands up close a touch past its place and
- * settles back, with a small pop. Once there it turns slowly from side to side. Let go, it goes straight back.
+ * scenario shelf, `scenario-shelf.ts`), so they all feel alike: it pulls straight towards you off the shelf, growing,
+ * glides to its place and stops (`pullForward`; Adam, 2026-11-28, replacing the swoop over the top and the spin). Up
+ * close a hero's box turns slowly from side to side. Let go, it goes straight back.
  */
 import * as THREE from "three";
 import { camera } from "../camera.js";
 
-/** How long a box takes to come up close, in seconds, and how fast it then turns side to side (radians a second). */
-export const FLY = 0.62;
+/** How fast a box up close turns side to side (radians a second), and how far it turns either way. */
 export const SWAY = 0.35;
-/** How far it turns either way up close. */
 export const SWAY_ANGLE = 0.42;
-
-/** Which way a shelf faces: `out` from its slots into the room, `left` the reader's left as they face it. */
-export interface Facing {
-  readonly out: THREE.Vector3;
-  readonly left: THREE.Vector3;
-}
 
 export interface Measure {
   readonly across: number;
@@ -26,50 +17,7 @@ export interface Measure {
   readonly deep: number;
 }
 
-const easeOut = (x: number) => 1 - (1 - x) ** 3;
-/** Past the end and back: the landing's overshoot. */
-const easeOutBack = (x: number) => 1 + 2.4 * (x - 1) ** 3 + 1.4 * (x - 1) ** 2;
 const UP = new THREE.Vector3(0, 1, 0);
-const pulled = new THREE.Vector3();
-const over = new THREE.Vector3();
-const spin = new THREE.Quaternion();
-const lean = new THREE.Quaternion();
-
-/** Stands a box `t` (0 to 1) of the way through coming up close from `home` to `to`. */
-export function flyUp(
-  mesh: THREE.Object3D,
-  home: THREE.Vector3,
-  to: THREE.Vector3,
-  t: number,
-  facing: Facing,
-  turn = 0,
-) {
-  const slide = 0.24;
-  pulled.copy(home).addScaledVector(facing.out, 1.3);
-  if (t < slide) {
-    const a = easeOut(t / slide);
-    mesh.position.lerpVectors(home, pulled, a);
-    // `turn`: how it stands on its shelf (a box spine-out is turned a quarter round).
-    mesh.quaternion.setFromAxisAngle(UP, turn).multiply(lean.setFromAxisAngle(facing.left, 0.22 * a));
-    mesh.scale.setScalar(1);
-    return;
-  }
-  const b = (t - slide) / (1 - slide);
-  const k = easeOutBack(b);
-  // A curve over the top: from the slot's mouth, up past the shelf above, to up close.
-  over.copy(pulled).lerp(to, 0.35);
-  over.y = Math.max(pulled.y, to.y) + 2.6;
-  const u = 1 - k;
-  mesh.position.set(
-    u * u * pulled.x + 2 * u * k * over.x + k * k * to.x,
-    u * u * pulled.y + 2 * u * k * over.y + k * k * to.y,
-    u * u * pulled.z + 2 * u * k * over.z + k * k * to.z,
-  );
-  spin.setFromAxisAngle(UP, turn + (Math.PI * 2 - turn) * easeOut(b));
-  lean.setFromAxisAngle(facing.left, 0.22 * (1 - b) - Math.sin(Math.PI * b) * 0.18);
-  mesh.quaternion.copy(spin).multiply(lean);
-  mesh.scale.setScalar(1 + Math.sin(Math.PI * Math.min(1, b * 1.25)) * 0.08);
-}
 
 /** Up close, `seconds` after landing: turning slowly from side to side. */
 export function sway(mesh: THREE.Object3D, seconds: number) {
@@ -93,4 +41,39 @@ export function closeSpot(size: Measure, out: THREE.Vector3, left = 0.42): THREE
   out.y += front * tan * 0.06;
   screenLeft.setFromMatrixColumn(camera.matrixWorld, 0).negate();
   return out.addScaledVector(screenLeft, distance * tan * camera.aspect * left);
+}
+
+/**
+ * How long a box takes to come off its shelf up close, on every shelf (Adam, 2026-11-28: "pull forwards off the shelf
+ * towards us, stop"; the hero shelf "in the same way").
+ */
+export const PULL = 0.5;
+export const easeOutQuart = (x: number) => 1 - (1 - x) ** 4;
+export const easeInOut = (x: number) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2);
+/** `t`'s progress through the share from `from` to `to`, 0 to 1. */
+export const span = (t: number, from: number, to: number) => Math.min(1, Math.max(0, (t - from) / (to - from)));
+
+const toFrom = new THREE.Vector3();
+const toLand = new THREE.Vector3();
+/**
+ * Where a box `t` (0 to 1) of the way off its shelf stands, from `from` to `to` (all in the shelf's own coordinates,
+ * `eye` the camera's there): towards you first, along the line from your eye, so it grows where it stood on the
+ * screen, then across to its place a beat behind, so it reads as pulled off the shelf (straight out of a cabinet it
+ * slid off the screen's edge as it neared you). Returns how far it has come nearer, for its size.
+ */
+export function pullForward(
+  out: THREE.Vector3,
+  from: THREE.Vector3,
+  to: THREE.Vector3,
+  eye: THREE.Vector3,
+  t: number,
+): { near: number; across: number } {
+  const near = easeOutQuart(span(t, 0, 0.6));
+  const across = easeInOut(span(t, 0.2, 1));
+  toFrom.copy(from).sub(eye);
+  toLand.copy(to).sub(eye);
+  const distance = toFrom.length() + (toLand.length() - toFrom.length()) * near;
+  toFrom.normalize().lerp(toLand.normalize(), across).normalize();
+  out.copy(eye).addScaledVector(toFrom, distance);
+  return { near, across };
 }

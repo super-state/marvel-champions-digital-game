@@ -26,7 +26,7 @@ import { CAMPAIGN_ART } from "../../../art/campaign-art.js";
 import { canvas, loadImage, texture } from "../canvas.js";
 import { BACKDROP, ROOM, pointer, raycaster, renderer, say, scene } from "../room.js";
 import { spatialPick, type FocusDirection } from "../../pad/spatial.js";
-import { closeSpot } from "./close-up.js";
+import { PULL, closeSpot, easeInOut, pullForward, span } from "./close-up.js";
 import { VILLAIN_SEAT, seatGroup, seatPoint, seatPose, unseatPoint } from "./seats.js";
 import { CAMPAIGNS, bandPrint, frontPrint as campaignFront, spinePrint } from "./campaign-prints.js";
 import { SHELF_PRODUCTS, type ShelfProduct, type ShelfScenario } from "./scenario-catalogue.js";
@@ -1424,18 +1424,13 @@ function softenCabinet(on: boolean) {
  * no spin, no swoop, no sway (Adam, 2026-11-27: "simpler and faster, and smoother, just come out the shelf and on the
  * left hand side"). Seconds to come out, and for its lid to lift and its scenarios to step out once it is there.
  */
-const COME_OUT = 0.5;
+const COME_OUT = PULL;
 const OPEN_UP = 0.9;
 /**
  * How much bigger a box up close looks than it did on the shelf (Adam, 2026-11-28: "it needs to enlarge a little bit
  * ... coming forwards in a 3D kind of way").
  */
 const BOX_GROW = 1.3;
-/** The glide off the shelf: quick off the mark, then settling (Adam, 2026-11-28: "bring it to the front a bit quicker"). */
-const easeOutQuart = (x: number) => 1 - (1 - x) ** 4;
-const easeInOut = (x: number) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2);
-/** `t`'s progress through the share of the opening from `from` to `to`, 0 to 1. */
-const span = (t: number, from: number, to: number) => Math.min(1, Math.max(0, (t - from) / (to - from)));
 /**
  * How far below its scenarios' middle the box lands, as a share of its height: room above it for its name plate,
  * which overlapped the box's top (Adam, 2026-11-27: "core set text shouldn't overlap the image").
@@ -1448,21 +1443,10 @@ const landAt = new THREE.Vector3();
  * shelf on the way so it clears its neighbours, no turn out of the slot first.
  */
 const eye = new THREE.Vector3();
-const toFrom = new THREE.Vector3();
-const toLand = new THREE.Vector3();
 function comeOut(box: Box, t: number) {
-  // Towards you first, quick off the mark, then across to its place, so it reads as pulled off the shelf. Nearer means
-  // along the line from your eye, so it grows where it stood on the screen; straight out of the cabinet it slid off the
-  // screen's edge as it neared you.
-  const near = easeOutQuart(span(t, 0, 0.6));
-  const across = easeInOut(span(t, 0.2, 1));
   landAt.copy(closeAt).setY(closeAt.y - box.size.tall * CLOSE_NEAR * BOX_DROP);
   unseatPoint(eye.copy(camera.position), VILLAIN_SEAT);
-  toFrom.copy(box.from).sub(eye);
-  toLand.copy(landAt).sub(eye);
-  const distance = toFrom.length() + (toLand.length() - toFrom.length()) * near;
-  toFrom.normalize().lerp(toLand.normalize(), across).normalize();
-  box.mesh.position.copy(eye).addScaledVector(toFrom, distance);
+  const { near, across } = pullForward(box.mesh.position, box.from, landAt, eye, t);
   // Square to you as it comes, turning a little towards where its scenarios will stand, so it lands ready to open.
   box.mesh.rotation.set(box.fromTilt * (1 - near), SHELF_TURN + OPEN_TURN * across, 0);
   // It grows on the screen as it nears you, to a little bigger than it stood on the shelf (`BOX_GROW`).
