@@ -23,8 +23,8 @@
 import * as THREE from "three";
 import { camera, setPose, type Pose } from "../camera.js";
 import { CAMPAIGN_ART } from "../../../art/campaign-art.js";
-import { canvas, loadImage, texture } from "../canvas.js";
-import { BACKDROP, ROOM, pointer, raycaster, renderer, say, scene } from "../room.js";
+import { canvas, loadImage, nextFrame, texture } from "../canvas.js";
+import { BACKDROP, ROOM, pointer, raycaster, renderer, say, scene, warmSoft } from "../room.js";
 import { spatialPick, type FocusDirection } from "../../pad/spatial.js";
 import { PULL, closeSpot, easeInOut, pullForward, span } from "./close-up.js";
 import { VILLAIN_SEAT, seatGroup, seatPoint, seatPose, unseatPoint } from "./seats.js";
@@ -1658,6 +1658,9 @@ export function scenarioView(out: Pose, aspect: number): Pose {
   return seatPose(out, VILLAIN_SEAT);
 }
 
+/** How long the shelf's build may hold the page before it lets a frame be drawn (milliseconds). */
+const BUILD_SLICE_MS = 8;
+
 /** Fills the panel with the shelf's buttons and builds the bookcase and its boxes (once). */
 export async function buildScenarioShelf(panel: HTMLElement, given: ScenarioShelfHooks): Promise<void> {
   hooks = given;
@@ -1700,14 +1703,16 @@ export async function buildScenarioShelf(panel: HTMLElement, given: ScenarioShel
       return own && image ? { image, titled: own.titled, cut: own.cut } : null;
     }),
   );
-  // One box at a time, while the page is idle between frames: greying a print and sending it to the graphics card all at once stalled the title's frames
-  // (a pad's press then read as held, and repeated).
+  // A few boxes a frame, after it is drawn, never all at once: greying a print and sending it to the graphics card all
+  // at once stalled the title's frames (a pad's press then read as held, and repeated). It used to wait for the page to
+  // be idle, but the room draws every frame, so it hardly ever was: each box waited out its second and a half, and the
+  // shelf could take half a minute to be ready (Adam, 2026-11-28: "make the choose scenario page load quicker").
+  let sliceStart = performance.now();
   for (const [i, slot] of layout.slots.entries()) {
-    await new Promise<void>((done) =>
-      typeof requestIdleCallback === "function"
-        ? requestIdleCallback(() => done(), { timeout: 1500 })
-        : setTimeout(done, 16),
-    );
+    if (performance.now() - sliceStart > BUILD_SLICE_MS) {
+      await nextFrame();
+      sliceStart = performance.now();
+    }
     const lit = given.onTable(slot.product);
     const lock = given.boxLock(slot.product);
     const art = arts[i] ?? null;
@@ -1764,6 +1769,9 @@ export async function buildScenarioShelf(panel: HTMLElement, given: ScenarioShel
   veil.position.set(SCENARIO_CASE.x, (layout.top + layout.bottom) / 2, BACK + SCENARIO_CASE.depth + 1.6);
   veil.visible = false;
   group.add(veil);
+  // Its soft look drawn once now, unseen, not on the first frame a box comes up close with the cabinet soft behind it
+  // (`warmSoft`). Waited for, so a stall comes before the camera moves here, not halfway.
+  await warmSoft(group);
 }
 
 export const scenarioShelf = {

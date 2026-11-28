@@ -5,7 +5,7 @@
  */
 import * as THREE from "three";
 import { CARD_ART_ROUTE } from "../../decks/card-art.js";
-import { canvas, greyOut, loadImage, texture } from "../canvas.js";
+import { canvas, greyOut, loadImage, nextFrame, texture } from "../canvas.js";
 import { ROOM } from "../room.js";
 import { SHELF_HEROES, type ShelfHero } from "./hero-catalogue.js";
 import { BOARD, CASE_SPAN, boxSize, type BoxSize, type ShelfFrame, type ShelfLook } from "./hero-shelf-layout.js";
@@ -285,7 +285,20 @@ export async function buildBoxes(group: THREE.Group, look: ShelfLook, lit: Reado
   const stockGrey = new THREE.MeshStandardMaterial({ color: 0x1a1816, roughness: 0.8 });
   const starMaterial = new THREE.MeshStandardMaterial({ map: texture(starPrint()), transparent: true, roughness: 0.4 });
   const starGeometry = new THREE.CircleGeometry(face ? 0.22 : 0.17, 28);
-  return SHELF_HEROES.map((hero, i) => {
+  // A few boxes a frame, never all at once: greying the locked heroes' prints in one go held the page for a second and a
+  // half while the title waited (Adam, 2026-11-28: "make ... pick your hero load quicker").
+  const built: ShelfBox[] = [];
+  let sliceStart = performance.now();
+  for (const [i, hero] of SHELF_HEROES.entries()) {
+    if (performance.now() - sliceStart > BUILD_SLICE_MS) {
+      await nextFrame();
+      sliceStart = performance.now();
+    }
+    built.push(buildOne(hero, i));
+  }
+  return built;
+
+  function buildOne(hero: ShelfHero, i: number): ShelfBox {
     const isLit = lit.has(hero.code);
     let parts: THREE.Mesh[];
     if (face) {
@@ -332,8 +345,11 @@ export async function buildBoxes(group: THREE.Group, look: ShelfLook, lit: Reado
     mesh.visible = false;
     group.add(mesh);
     return { hero, lit: isLit, size, mesh, star };
-  });
+  }
 }
+
+/** How long the shelf's build may hold the page before it lets a frame be drawn (milliseconds). */
+const BUILD_SLICE_MS = 8;
 
 /** One hero's deck box, on its own: for Campaign's table (`campaign.ts`), where it opens beside the scenario's box. */
 export interface HeroDeckBox {

@@ -101,6 +101,11 @@ function blurPass(from: THREE.WebGLRenderTarget, to: THREE.WebGLRenderTarget, x:
  * blurred and laid behind the table); near 0 the whole room is drawn sharp in one pass, as the doorway sees it.
  */
 export function renderFrame(blur = 1) {
+  const warm = warming.shift();
+  if (warm) {
+    drawSoftUnseen(warm.things);
+    warm.done();
+  }
   if (blur < 0.04) {
     renderer.setRenderTarget(null);
     camera.layers.set(0);
@@ -109,6 +114,11 @@ export function renderFrame(blur = 1) {
     renderer.render(scene, camera);
     return;
   }
+  drawSoft(blur);
+}
+
+/** A frame with the back wall and the shelf soft: drawn small into the backdrop, blurred, and laid behind. */
+function drawSoft(blur: number) {
   camera.layers.set(BACKDROP);
   scene.background = backdropColour;
   renderer.setRenderTarget(backdrop.a);
@@ -121,6 +131,58 @@ export function renderFrame(blur = 1) {
   camera.layers.set(0);
   scene.background = backdrop.a.texture;
   renderer.render(scene, camera);
+}
+
+/**
+ * Draws `things` once soft, unseen, as the room draws a place's furniture behind a box up close: put on the backdrop
+ * layer, drawn into the backdrop, blurred and laid behind, and then the real frame is drawn over it. The soft picture
+ * has shaders of its own, which this kind of graphics card only really builds the first time something is drawn with
+ * them: left to the first box opened on the scenario shelf, they froze that frame for a second as the box came out
+ * (Adam, 2026-11-28: "it flashes between animations"). Drawn here, they are built while the place is built (usually
+ * while the title waits). Its own lights shine on both layers while it is drawn, as they do once it has gone soft
+ * (`softenCabinet`): the soft picture's shaders depend on how many lights it has.
+ *
+ * Resolves once drawn, or after `WARM_WAIT_MS` whatever happens, so a place that waits for it before the camera moves
+ * never waits long: a stall comes before the move, not in the middle of it.
+ */
+export function warmSoft(things: THREE.Object3D): Promise<void> {
+  return Promise.race([
+    new Promise<void>((done) => warming.push({ things, done })),
+    new Promise<void>((done) => setTimeout(done, WARM_WAIT_MS)),
+  ]);
+}
+
+/** The longest `warmSoft` keeps a place waiting. */
+const WARM_WAIT_MS = 1500;
+
+/** Things to draw once soft, unseen, one lot at the start of each frame (`warmSoft`). */
+const warming: { things: THREE.Object3D; done(): void }[] = [];
+const moved: { o: THREE.Object3D; mask: number; culled: boolean }[] = [];
+
+function drawSoftUnseen(things: THREE.Object3D) {
+  // Taken away since: nothing to draw.
+  let up: THREE.Object3D | null = things;
+  while (up && up !== scene) up = up.parent;
+  if (!up) return;
+  things.traverse((o) => {
+    moved.push({ o, mask: o.layers.mask, culled: o.frustumCulled });
+    if ((o as THREE.Light).isLight) {
+      o.layers.enableAll();
+      return;
+    }
+    o.layers.set(BACKDROP);
+    // Drawn even where the camera isn't looking yet: it is the shaders that are wanted, not the picture.
+    o.frustumCulled = false;
+  });
+  try {
+    drawSoft(1);
+  } finally {
+    for (const { o, mask, culled } of moved) {
+      o.layers.mask = mask;
+      o.frustumCulled = culled;
+    }
+    moved.length = 0;
+  }
 }
 
 /**
