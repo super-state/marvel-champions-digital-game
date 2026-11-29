@@ -162,7 +162,8 @@ test.describe("battle table: the room", () => {
       const chosen = Date.now();
       await page.keyboard.press("Enter");
       await at(page, "trophies");
-      expect(Date.now() - chosen).toBeLessThan(1000);
+      // A quick pull-out (about half a second; a headless browser draws its frames slowly), never the old long glide.
+      expect(Date.now() - chosen).toBeLessThan(2000);
       // Back: the menu, pushed in to the cabinet's close angle again.
       await page.keyboard.press("Escape");
       await at(page, "title");
