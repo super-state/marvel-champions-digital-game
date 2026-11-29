@@ -25,6 +25,44 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "0.3.0",
+    title: "Five heroes and the Green Goblin",
+    changes: [
+      {
+        kind: "new",
+        text: "Four more heroes join Spider-Man: Captain Marvel, She-Hulk, Black Panther and Iron Man, each with their own deck.",
+      },
+      {
+        kind: "new",
+        text: "The Green Goblin is here, in his own box on the shelf, with both his scenarios: Risky Business and Mutagen Formula.",
+      },
+      {
+        kind: "new",
+        text: "The game now opens in a room. Choose Campaign, take a scenario box off the shelf, then pick your hero from the shelf of deck boxes.",
+      },
+      {
+        kind: "better",
+        text: "More of what happens is shown on the table: cards that turn over really turn over, counters coming off are seen leaving, an interrupt names the card that stops something, and cards discarded one by one land on their pile.",
+      },
+      {
+        kind: "better",
+        text: "Costs show the printed resource symbols, both in the bar and on the cards that can pay them, and a boost card says “Boost effect” as it fires.",
+      },
+      {
+        kind: "better",
+        text: "The scenario and hero shelves load faster, and opening a scenario box no longer freezes for a moment.",
+      },
+      {
+        kind: "fixed",
+        text: "Cards discarded off the encounter deck now turn over showing the orange encounter back, upright, instead of a blue player back lying sideways.",
+      },
+      {
+        kind: "new",
+        text: "Free Play, Heroes & Decks and Trophies & Stats are on the menu as “Coming soon”.",
+      },
+    ],
+  },
+  {
     version: "0.2.10",
     title: "Read before you choose",
     changes: [
