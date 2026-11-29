@@ -25,6 +25,27 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "0.3.2",
+    title: "A quicker start",
+    changes: [
+      {
+        // PR 314.
+        kind: "better",
+        text: "The room is ready a little sooner: the hero boxes on the shelf are lighter to load, and a box you pick still comes up close as sharp as ever.",
+      },
+      {
+        // PR 315.
+        kind: "fixed",
+        text: "When a card raises or lowers a character's hit points (Mark V Armor, Rocket Boots, The “Immortal” Klaw), the health number under the card changes as the token lands, not later.",
+      },
+      {
+        // PR 316.
+        kind: "fixed",
+        text: "Iron Man's Futurist discards only the cards Tony looked at: when the deck runs out and is shuffled, nothing is discarded from the new deck.",
+      },
+    ],
+  },
+  {
     version: "0.3.1",
     title: "The room, ready when you are",
     changes: [
