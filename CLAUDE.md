@@ -111,6 +111,9 @@ type check, a whole test run) through `bash scripts/heavy-turn.sh <command>` so 
   out as the player saw them). Replay on the code of the game's version (`git checkout table-v<version>`): a later fix
   can change what a move does. Adam can open one from `/admin` (Latest games, "Whole game"). A game is saved only when
   it ends; one left mid-way isn't kept.
+- **The Windows app** (Adam, 2026-11-29, for his ROG Xbox Ally): `apps/table-desktop`, the test site in a full-screen
+  window of its own, so one build serves every later version. `pnpm table:app` builds the installer; it sits on the
+  `table-v0.3.0` GitHub release. Rebuild only when that folder changes (its README).
 - Claude can play the table itself (Adam watching in Surf) through the dev-only play hook `__battlePlay`
   (`src/battle-table/play.ts`): follow the `claude-player` skill, which starts every game from what earlier games
   taught (`.claude/skills/claude-player/lessons.md`) and condenses each game back into it.

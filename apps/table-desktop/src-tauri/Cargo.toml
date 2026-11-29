@@ -1,0 +1,24 @@
+[package]
+name = "champions-table"
+version = "0.3.0"
+description = "Marvel Champions 3D table: the Windows app (opens the test site in its own full-screen window)"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "champions-table"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2.7.2", features = [] }
+
+[dependencies]
+tauri = { version = "2.12.4", features = [] }
+tauri-plugin-opener = "2"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
