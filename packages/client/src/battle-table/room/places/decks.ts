@@ -446,6 +446,8 @@ const heroButton = (id: HeroId | undefined) => boxes.find((box) => box.id && box
 
 /** A box picked: it comes off the shelf and up close, its card beside it. Nothing is chosen until Play as. */
 function pick(box: Box) {
+  // The shelf's prints are small (`SHELF_PRINT`): up close it wears full-size ones.
+  box.sharpen();
   opened = box;
   hovered = -1;
   paint();

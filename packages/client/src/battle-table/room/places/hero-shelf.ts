@@ -118,8 +118,9 @@ const ASPECT_LABEL: Record<string, string> = {
  * A deck box's front, printed as a box is: a frame in the aspect's colour, "Hero deck" across the lid, the hero's art in
  * a window (cut from their card), their name on a banner, and the deck along the foot.
  */
-function frontPrint(hero: ShelfHero, scan: HTMLImageElement | null, lit: boolean): HTMLCanvasElement {
-  const [cv, g] = canvas(400, 560);
+function frontPrint(hero: ShelfHero, scan: HTMLImageElement | null, lit: boolean, scale = 1): HTMLCanvasElement {
+  const [cv, g] = canvas(Math.round(400 * scale), Math.round(560 * scale));
+  g.scale(scale, scale);
   const colour = hex(aspectColour(hero));
   g.fillStyle = colour;
   g.fillRect(0, 0, 400, 560);
@@ -169,8 +170,9 @@ function frontPrint(hero: ShelfHero, scan: HTMLImageElement | null, lit: boolean
 }
 
 /** A deck box's side: the aspect's colour, the hero's name running up it. */
-function sidePrint(hero: ShelfHero, lit: boolean): HTMLCanvasElement {
-  const [cv, g] = canvas(140, 416);
+function sidePrint(hero: ShelfHero, lit: boolean, scale = 1): HTMLCanvasElement {
+  const [cv, g] = canvas(Math.round(140 * scale), Math.round(416 * scale));
+  g.scale(scale, scale);
   g.fillStyle = hex(aspectColour(hero));
   g.fillRect(0, 0, 140, 416);
   g.fillStyle = "#120d08";
@@ -191,6 +193,14 @@ function sidePrint(hero: ShelfHero, lit: boolean): HTMLCanvasElement {
 }
 
 /** The hero's card, as `cardArtUrl` finds an identity's scan (the catalogue holds the code, not the card). */
+/**
+ * The prints of the boxes standing on the shelf, at this share of full size: small on screen from the doorway and the
+ * bench, they look the same, and the room's first frame (every print handed to the graphics card at once) is about half
+ * a second quicker (measured 2026-11-29, Adam: "nothing you can do to reduce loading?"). A box picked to come up close
+ * is printed again at full size first (`ShelfBox.sharpen`).
+ */
+const SHELF_PRINT = 0.5;
+
 const scanOf = (hero: ShelfHero) => `${CARD_ART_ROUTE}bundles/cards/${hero.code}.png`;
 
 /** The pictures the hero shelf's boxes are printed from, to start loading before it is built. */
@@ -223,6 +233,8 @@ export interface ShelfBox {
   readonly mesh: THREE.Group;
   /** The favourite's sticker, shown on a favourite's box. */
   readonly star: THREE.Mesh;
+  /** Prints the box at full size, for coming up close (the shelf's are smaller, `SHELF_PRINT`). Once; later calls do nothing. */
+  readonly sharpen: () => void;
 }
 
 /**
@@ -230,6 +242,34 @@ export interface ShelfBox {
  * runs just above the art window (`frontPrint`: the window starts 92 of the print's 560 down), never through it.
  */
 const LID = 0.44;
+
+/** The top of a print, for the lid that sits over it. */
+function lidCrop(map: THREE.Texture, size: BoxSize): THREE.Texture {
+  const part = map.clone();
+  part.repeat.set(1, LID / size.tall);
+  part.offset.set(0, 1 - LID / size.tall);
+  part.needsUpdate = true;
+  return part;
+}
+
+/** Puts new prints on a face-out deck box made by `deckBox` (its front and sides, and the lid's), freeing the old. */
+function reprint(body: THREE.Mesh, lid: THREE.Mesh, size: BoxSize, front: THREE.Texture, side: THREE.Texture) {
+  const swap = (material: THREE.Material | undefined, map: THREE.Texture) => {
+    const printed = material as THREE.MeshStandardMaterial | undefined;
+    if (!printed?.map) return;
+    const old = printed.map;
+    printed.map = map;
+    if (printed.emissiveMap) printed.emissiveMap = map;
+    printed.needsUpdate = true;
+    old.dispose();
+  };
+  const bodyFaces = body.material as THREE.Material[];
+  const lidFaces = lid.material as THREE.Material[];
+  swap(bodyFaces[0], front);
+  swap(bodyFaces[4], side);
+  swap(lidFaces[0], lidCrop(front, size));
+  swap(lidFaces[4], lidCrop(side, size));
+}
 
 /** A face-out deck box: the box, and its lid over the top, both printed. Every part answers the pointer as box `i`. */
 function deckBox(size: BoxSize, front: THREE.Texture, side: THREE.Texture, lit: boolean, colour: number, i: number) {
@@ -251,13 +291,7 @@ function deckBox(size: BoxSize, front: THREE.Texture, side: THREE.Texture, lit: 
     sides,
   ]);
   // The lid shows the top of the same front and sides.
-  const crop = (map: THREE.Texture) => {
-    const part = map.clone();
-    part.repeat.set(1, LID / size.tall);
-    part.offset.set(0, 1 - LID / size.tall);
-    part.needsUpdate = true;
-    return part;
-  };
+  const crop = (map: THREE.Texture) => lidCrop(map, size);
   const lidSides = print(crop(side));
   const lid = new THREE.Mesh(new THREE.BoxGeometry(size.deep + 0.05, LID, size.across + 0.05), [
     print(crop(front)),
@@ -307,8 +341,8 @@ export async function buildBoxes(group: THREE.Group, look: ShelfLook, lit: Reado
     if (face) {
       parts = deckBox(
         size,
-        texture(frontPrint(hero, scans[i] ?? null, isLit)),
-        texture(sidePrint(hero, isLit)),
+        texture(frontPrint(hero, scans[i] ?? null, isLit, SHELF_PRINT)),
+        texture(sidePrint(hero, isLit, SHELF_PRINT)),
         isLit,
         aspectColour(hero),
         i,
@@ -347,7 +381,14 @@ export async function buildBoxes(group: THREE.Group, look: ShelfLook, lit: Reado
     mesh.add(...parts, star);
     mesh.visible = false;
     group.add(mesh);
-    return { hero, lit: isLit, size, mesh, star };
+    let sharp = !face;
+    const sharpen = () => {
+      if (sharp) return;
+      sharp = true;
+      const [body, lid] = parts;
+      reprint(body!, lid!, size, texture(frontPrint(hero, scans[i] ?? null, isLit)), texture(sidePrint(hero, isLit)));
+    };
+    return { hero, lit: isLit, size, mesh, star, sharpen };
   }
 }
 
