@@ -118,6 +118,13 @@ function boxArtUrl(product: ShelfProduct): { url: string; titled: boolean; cut: 
   return cover ? { url: cover.url, titled: false, cut: 0 } : null;
 }
 
+/** The pictures the scenario shelf's boxes are printed from, to start loading before it is built. */
+export const scenarioShelfPictures = (): string[] =>
+  SHELF_PRODUCTS.flatMap((product) => {
+    const art = boxArtUrl(product);
+    return art ? [art.url] : [];
+  });
+
 /** Cover-fits a picture into a rectangle, cropping what overflows (around its middle, or `focusY` down). */
 function coverFit(
   g: CanvasRenderingContext2D,
