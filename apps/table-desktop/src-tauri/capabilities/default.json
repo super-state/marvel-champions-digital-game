@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "None. The window shows the test site, a remote page, which needs nothing from the app: the link box and the keys are plain page script (main.rs INIT), and leaving the site is decided in Rust (on_navigation).",
+  "windows": [],
+  "permissions": []
+}

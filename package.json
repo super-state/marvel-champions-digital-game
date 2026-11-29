@@ -36,6 +36,7 @@
     "table:check": "node scripts/table-check.mjs",
     "table:reports": "node scripts/file-table-reports.mjs",
     "table:game": "node scripts/table-game.mjs",
+    "table:app": "bash scripts/build-table-app.sh",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "fmt": "oxfmt",
