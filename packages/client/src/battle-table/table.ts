@@ -1476,6 +1476,24 @@ export class BattleTable {
     this.#requestFrame();
   }
 
+  /** Places the smoke, which rides on the card's root, where it lay before it rose `lift` off the table. */
+  #puffOnTable(root: THREE.Object3D, lift: number): void {
+    const at = this.#puffAt.set(0, 0, 0.035);
+    if (lift && root.parent) {
+      root.updateMatrixWorld();
+      root.localToWorld(at);
+      // The rise in the world, as the card's parent turns and scales it.
+      const up = root.parent.localToWorld(this.#puffRise.copy(root.position));
+      const down = root.parent.localToWorld(this.#puffDrop.copy(root.position).setY(root.position.y - lift));
+      at.add(down.sub(up));
+      root.worldToLocal(at);
+    }
+    this.#interruptPuff.position.copy(at);
+  }
+  readonly #puffAt = new THREE.Vector3();
+  readonly #puffRise = new THREE.Vector3();
+  readonly #puffDrop = new THREE.Vector3();
+
   pulseInterrupt(id: string): void {
     const piece = this.#pieces.get(id);
     if (!piece) return;
@@ -4780,6 +4798,9 @@ export class BattleTable {
         this.#burst(at, 0xffe9a8, 12, 0.9, 1.8);
       }
       this.#interruptPuff.material.uniforms.progress!.value = t;
+      // The smoke stays on the table where the card lay as it jumps up off it, never carried up with the card (Adam,
+      // 2026-11-29: "the clouds of smoke should remain under the card when it activates and jumps up").
+      if (this.#interruptPuff.parent === pulse.piece.root) this.#puffOnTable(pulse.piece.root, pulse.lift);
       this.#interruptSheen.material.uniforms.sweep!.value = -0.25 + 2 * t;
       if (t === 1) {
         this.#interruptPuff.removeFromParent();
