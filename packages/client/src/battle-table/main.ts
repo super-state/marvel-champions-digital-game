@@ -4229,7 +4229,11 @@ async function present(beats: Snapshot["beats"]) {
       const trait = readTraitMarker(marker)?.trait ?? marker;
       activationRing(id);
       await sleep(reducedMotion() ? 0 : 200);
-      table?.changeStatus(id, marker, gained ? 1 : -1);
+      // Gained, it is set (not added to): a card turning over in the same move (Captain Marvel back from Carol Danvers,
+      // Cosmic Flight out) already wears it, and the tab waits for the flip to land (`setModifier`). Ended, it lifts off.
+      const card = [state.hero, state.villain, ...state.inPlay, ...state.enemyCards].find((c) => c.id === id);
+      if (gained && card) table?.setModifier(card, marker, 1);
+      else if (!gained) table?.changeStatus(id, marker, -1);
       stampCard(id, gained ? trait : `No longer ${trait}`, "trait", (by && by !== id ? nameOf(by) : "") || undefined);
       sfx.play("status");
       await sleep(reducedMotion() ? 300 : 900);

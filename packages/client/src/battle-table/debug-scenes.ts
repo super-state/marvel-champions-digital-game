@@ -862,6 +862,16 @@ const SCENES: Record<string, Scene> = {
     hand: ["01089", "01088", "01032"],
     minions: [{ code: "01101" }],
   },
+  /**
+   * Captain Marvel (`?scene=cosmicflight&hero=captain-marvel`) with Cosmic Flight out: she wears the Aerial tab; change
+   * to Carol Danvers and it lifts off, change back next round and it drops on again as she turns over.
+   */
+  cosmicflight: {
+    anyHero: true,
+    hero: { form: "hero" },
+    play: [{ code: "01017" }],
+    hand: ["01089", "01088"],
+  },
   /** Nick Fury in hand with the resources to pay for him: his "Choose one" waits in the dock, the table blurred behind. */
   fury: {
     hero: { form: "hero" },

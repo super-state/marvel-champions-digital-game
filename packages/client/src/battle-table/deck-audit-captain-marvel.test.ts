@@ -289,6 +289,26 @@ test.each([true, false])(
   },
 );
 
+test("01017 Cosmic Flight: changing form brings her Aerial tab with the face, no stamp on the face she leaves", () => {
+  const p = scenario(inPlay("01017"));
+  expect(p.snap.hero.name).toBe("Carol Danvers");
+  expect(p.snap.hero.markers.some((m) => m.name.startsWith("trait:"))).toBe(false);
+  // The card turns over at the end of the move: the face it lands on wears the tab, and nothing is stamped on the face
+  // it is leaving.
+  p.mark();
+  p.form();
+  expect(p.snap.hero.name).toBe("Captain Marvel");
+  expect(p.beats.filter((b) => b.traitChange)).toEqual([]);
+  expect(p.snap.hero.markers).toContainEqual({ name: "trait:Aerial", count: 1 });
+  p.end();
+  p.drive();
+  p.mark();
+  p.form();
+  expect(p.snap.hero.name).toBe("Carol Danvers");
+  expect(p.beats.filter((b) => b.traitChange)).toEqual([]);
+  expect(p.snap.hero.markers.some((m) => m.name.startsWith("trait:"))).toBe(false);
+});
+
 test("01018 Energy Channel: spend any number of energy (only energy pays), a counter each; discard it for 2 a counter", () => {
   const p = scenario(handOf("01018", "01088", "01014", "01090", "01089"));
   p.form();

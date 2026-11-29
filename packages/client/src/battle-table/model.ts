@@ -1797,12 +1797,22 @@ export class BattleModel {
     const traitsBefore = new Map(traitHolders(this.#game).map((id) => [id, gainedTraits(this.#game, id)] as const));
     const traitsAfter = new Map(traitHolders(result.state).map((id) => [id, gainedTraits(result.state, id)] as const));
     const addedTraitGrants = new Map<string, GameState["lastingEffects"][number]>();
+    // An identity changing form in this move turns over at its end: the face it lands on wears its traits' tabs or
+    // not (Captain Marvel back from Carol Danvers, Cosmic Flight out), dropped on after it lands. No stamp of its own,
+    // which would be on the face it is leaving.
+    const turnsForm = new Set(
+      events.flatMap((e) =>
+        e.type === "formChanged"
+          ? [result.state.players.find((p) => p.playerId === e.playerId)?.identity.instanceId ?? ""]
+          : [],
+      ),
+    );
     const traitsShown = new Set<string>();
     const traitBeats = (gained: boolean, by: InstanceId | null, phaseEnded = false): BattleBeat[] => {
       const beats: BattleBeat[] = [];
       for (const [id, before] of traitsBefore) {
         const after = traitsAfter.get(id);
-        if (!after) continue;
+        if (!after || turnsForm.has(id)) continue;
         const [from, to] = gained ? [before, after] : [after, before];
         for (const change of to) {
           if (from.some((other) => other.marker === change.marker)) continue;
