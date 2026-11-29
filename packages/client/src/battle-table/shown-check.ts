@@ -91,6 +91,7 @@ export const BEAT_FIELDS: Record<string, { cls: "table" | "meta"; where: string 
   },
   deflection: { cls: "table", where: "the attack is knocked away by the card, Blocked floats up" },
   modifier: { cls: "table", where: "a stat token on the card, with a ring" },
+  traitChange: { cls: "table", where: "a gained trait's tab drops on the card or lifts off, a ring and a stamp" },
   attackAim: { cls: "table", where: "the attacker aims at its target" },
   stunnedAttempt: { cls: "table", where: "the stunned enemy strains, its stun goes" },
   turned: { cls: "table", where: "the card turns (exhausts or readies)" },
@@ -902,13 +903,30 @@ export function judge(
     if (!was || !is) continue;
     for (const part of ["stats", "keywords", "traits"] as const) {
       if (was[part] === is[part]) continue;
-      const modifierBeat = classed.find((c) => c.beat.modifier?.id === id);
+      // A stat change is shown by its token, a trait gained or lost by its tab (`traitChange`): never the other's.
+      const ownBeat =
+        part === "traits"
+          ? classed.find((c) => c.beat.traitChange?.id === id) && "traitChange"
+          : classed.find((c) => c.beat.modifier?.id === id) && "modifier";
       const marker = markersOf(cardIn(snapBefore, id)) !== markersOf(cardIn(snapAfter, id));
-      const shown = modifierBeat
-        ? { cls: "table" as const, how: "beat: modifier" }
-        : marker && part === "stats"
-          ? { cls: "table" as const, how: `standing: ${STANDING.stats}` }
-          : byBeat(id);
+      // A trait is never credited to another beat on the card (Cosmic Flight's Aerial going as it is discarded counted
+      // as shown by the hit it stopped): words naming the trait are words only, else it went unseen.
+      const changedTraits = () => {
+        const had = new Set(was.traits.split(","));
+        const has = new Set(is.traits.split(","));
+        return [...had, ...has].filter((t) => t && had.has(t) !== has.has(t)).map((t) => t.toLowerCase());
+      };
+      const traitWords = () => {
+        const said = classed.find((c) => changedTraits().some((t) => c.beat.text?.toLowerCase().includes(t)));
+        return said ? { cls: "log" as const, how: `words: ${said.beat.text}` } : null;
+      };
+      const shown = ownBeat
+        ? { cls: "table" as const, how: `beat: ${ownBeat}` }
+        : part === "traits"
+          ? traitWords()
+          : marker && part === "stats"
+            ? { cls: "table" as const, how: `standing: ${STANDING.stats}` }
+            : byBeat(id);
       results.push({ row: rowFor(id), kind: `${part} changed`, cls: shown?.cls ?? "silent", how: shown?.how ?? "" });
     }
   }

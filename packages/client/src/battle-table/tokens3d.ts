@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { paintIcon, type IconName } from "./icons.js";
+import { isTraitMarker, readTraitMarker } from "./trait-marker.js";
 
 /**
  * The physical tokens on the table: enamel damage discs, counter discs, status tiles and stat pills. Each is a small
@@ -7,7 +8,7 @@ import { paintIcon, type IconName } from "./icons.js";
  * one big number, one symbol, one colour per meaning.
  */
 
-export type TokenShape = "damage" | "counter" | "status" | "modifier";
+export type TokenShape = "damage" | "counter" | "status" | "modifier" | "trait";
 
 const STATUS: Record<string, { color: string; deep: string; ink: string; icon: IconName; label: string }> = {
   stunned: { color: "#ffc53d", deep: "#b97a06", ink: "#2f1d00", icon: "stunned", label: "Stunned" },
@@ -34,6 +35,7 @@ const STAT_COLOR: Record<string, string> = {
 
 export function shapeOf(name: string): TokenShape {
   if (name === "damage") return "damage";
+  if (isTraitMarker(name)) return "trait";
   if (name in STATUS) return "status";
   if (/^(THW|ATK|DEF|SCH|REC|HP)$/.test(name)) return "modifier";
   return "counter";
@@ -187,6 +189,51 @@ function paintModifier(ctx: CanvasRenderingContext2D, w: number, h: number, name
   ctx.fillText(name, w * 0.76, h * 0.54);
 }
 
+/**
+ * A gained trait's tab (`trait-marker.ts`): white card stock with the trait in the printed traits' bold italic capitals
+ * and a full stop, as a card prints "AVENGER.", a "+" in sky blue before it (gained, not printed) and how long it lasts
+ * under it. The words carry it, never the colour alone.
+ */
+function paintTrait(ctx: CanvasRenderingContext2D, w: number, h: number, name: string) {
+  const read = readTraitMarker(name)!;
+  const ground = ctx.createLinearGradient(0, 0, 0, h);
+  ground.addColorStop(0, "#fbf8ef");
+  ground.addColorStop(1, "#dcd6c6");
+  ctx.fillStyle = ground;
+  roundRect(ctx, 0, 0, w, h, h * 0.2);
+  ctx.fill();
+  ctx.lineWidth = h * 0.05;
+  ctx.strokeStyle = "#1b2a3a";
+  roundRect(ctx, h * 0.05, h * 0.05, w - h * 0.1, h - h * 0.1, h * 0.16);
+  ctx.stroke();
+  // The "+": gained.
+  const badge = h * 0.62;
+  ctx.fillStyle = "#2f8fd6";
+  ctx.beginPath();
+  ctx.arc(h * 0.5, h / 2, badge / 2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.font = `900 ${Math.round(badge * 0.9)}px ${FONT}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("+", h * 0.5, h * 0.53);
+  const left = h * 0.95;
+  const room = w - left - h * 0.16;
+  const label = `${read.trait.toUpperCase()}.`;
+  ctx.fillStyle = "#14161c";
+  ctx.textAlign = "left";
+  if (read.span) {
+    fitText(ctx, label, "italic 900", h * 0.52, room);
+    ctx.fillText(label, left, h * 0.38);
+    fitText(ctx, `THIS ${read.span.toUpperCase()}`, "800", h * 0.3, room);
+    ctx.fillStyle = "#33414f";
+    ctx.fillText(`THIS ${read.span.toUpperCase()}`, left, h * 0.77);
+  } else {
+    fitText(ctx, label, "italic 900", h * 0.56, room);
+    ctx.fillText(label, left, h * 0.54);
+  }
+}
+
 interface Face {
   canvas: HTMLCanvasElement;
   texture: THREE.CanvasTexture;
@@ -206,6 +253,8 @@ export class TokenKit {
   readonly #statusFace = new THREE.PlaneGeometry(0.4, 0.17);
   readonly #modifierBody: THREE.ExtrudeGeometry;
   readonly #modifierFace = new THREE.PlaneGeometry(0.33, 0.12);
+  readonly #traitBody: THREE.ExtrudeGeometry;
+  readonly #traitFace = new THREE.PlaneGeometry(TRAIT_TAB.width - 0.01, (TRAIT_TAB.width - 0.01) * (150 / 480));
   readonly #chipBody = new THREE.CylinderGeometry(0.12, 0.127, 0.045, 6);
   readonly #chipFace = new THREE.CircleGeometry(0.112, 6);
   readonly #materials = {
@@ -213,6 +262,7 @@ export class TokenKit {
     gold: new THREE.MeshStandardMaterial({ color: 0xf2c25a, metalness: 0.85, roughness: 0.28 }),
     counter: new THREE.MeshStandardMaterial({ color: 0x1a2733, metalness: 0.5, roughness: 0.4 }),
     pill: new THREE.MeshStandardMaterial({ color: 0x0b131b, metalness: 0.2, roughness: 0.6 }),
+    trait: new THREE.MeshStandardMaterial({ color: 0xcfc8b6, metalness: 0.1, roughness: 0.7 }),
     chip: new THREE.MeshStandardMaterial({ color: 0xd9861c, metalness: 0.55, roughness: 0.32 }),
   };
   readonly #statusMaterials = new Map<string, THREE.MeshStandardMaterial>();
@@ -231,6 +281,11 @@ export class TokenKit {
       depth: 0.02,
       bevelEnabled: false,
       curveSegments: 8,
+    });
+    this.#traitBody = new THREE.ExtrudeGeometry(roundedShape(TRAIT_TAB.width, TRAIT_TAB.height, 0.025), {
+      depth: 0.018,
+      bevelEnabled: false,
+      curveSegments: 6,
     });
     this.#damageBody.rotateX(Math.PI / 2);
     this.#counterBody.rotateX(Math.PI / 2);
@@ -339,6 +394,18 @@ export class TokenKit {
       );
       face.position.z = 0.036;
       piece.add(body, face);
+    } else if (shape === "trait") {
+      const body = new THREE.Mesh(this.#traitBody, this.#materials.trait);
+      body.castShadow = true;
+      const face = new THREE.Mesh(
+        this.#traitFace,
+        this.#faceMaterial(
+          name,
+          this.#face(name, 480, 150, (ctx) => paintTrait(ctx, 480, 150, name)),
+        ),
+      );
+      face.position.z = 0.0195;
+      piece.add(body, face);
     } else {
       const body = new THREE.Mesh(this.#modifierBody, this.#materials.pill);
       body.castShadow = true;
@@ -397,6 +464,8 @@ export class TokenKit {
       this.#statusFace,
       this.#modifierBody,
       this.#modifierFace,
+      this.#traitBody,
+      this.#traitFace,
       this.#chipBody,
       this.#chipFace,
     ])
@@ -421,18 +490,122 @@ function roundedShape(width: number, height: number, radius: number): THREE.Shap
   return shape;
 }
 
+/** A gained trait's tab (`paintTrait`), in card units: one card is 1 wide and 1.407 tall. */
+export const TRAIT_TAB = { width: 0.48, height: 0.15 } as const;
+
+/** A stat change's pill (`#modifierBody`, 0.34 by 0.13) as it lies on a character: a little smaller than in the kit. */
+const BADGE_SCALE = 0.9;
+export const BADGE = { width: 0.34 * BADGE_SCALE, height: 0.13 * BADGE_SCALE } as const;
+
+/** A box on a card, in card units from its centre (x to the right, y up). */
+export interface CardBox {
+  name: string;
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+}
+
+const box = (name: string, x0: number, x1: number, y0: number, y1: number): CardBox => ({ name, x0, x1, y0, y1 });
+
+/**
+ * What a character card prints that a token must never cover, measured off the core set's scans (Iron Man 01029a/b,
+ * Shuri 01041, Rhino 01094, Hydra Mercenary 01101; every pack prints its characters the same way, and the Ultron
+ * Drone stand-in matches the minion's): the stat column down the left, the traits line at the top of the text box,
+ * the hit points (the foot of an identity or villain, a disc on an ally or minion) and the title.
+ */
+export const PRINTED: Record<string, readonly CardBox[]> = {
+  hero_identity: [
+    box("title", -0.45, 0.45, 0.55, 0.645),
+    // Hero side: THW, ATK, DEF; alter-ego side: REC where THW is.
+    box("THW", -0.5, -0.29, 0.328, 0.493),
+    box("ATK", -0.5, -0.29, 0.133, 0.294),
+    box("DEF", -0.5, -0.29, -0.063, 0.086),
+    box("traits", -0.4, 0.4, -0.225, -0.175),
+    box("HP", -0.5, -0.045, -0.655, -0.605),
+  ],
+  ally: [
+    box("title", -0.3, 0.45, 0.55, 0.645),
+    box("cost", -0.5, -0.34, 0.547, 0.68),
+    box("THW", -0.5, -0.276, 0.203, 0.438),
+    box("ATK", -0.5, -0.276, -0.086, 0.134),
+    box("HP", 0.267, 0.4, -0.18, -0.06),
+    box("traits", -0.4, 0.25, -0.18, -0.15),
+  ],
+  villain: [
+    box("title", -0.45, 0.45, 0.56, 0.645),
+    box("SCH", -0.5, -0.3, 0.305, 0.469),
+    box("ATK", -0.5, -0.3, 0.133, 0.289),
+    box("traits", -0.4, 0.4, -0.165, -0.13),
+    box("HP", -0.5, 0.26, -0.66, -0.61),
+  ],
+  minion: [
+    box("title", -0.45, 0.45, 0.56, 0.645),
+    box("SCH", -0.5, -0.3, 0.305, 0.461),
+    box("ATK", -0.5, -0.3, 0.125, 0.281),
+    box("HP", 0.267, 0.395, -0.109, 0.016),
+    box("traits", -0.4, 0.4, -0.165, -0.13),
+  ],
+};
+
+/**
+ * Where a stat change sits on each kind of character: on the row of the stat it changes, just to the right of the
+ * printed column, so the printed number is never covered and the two read together ("1 ATK", "+1 ATK"). Hit points
+ * are printed at the foot of an identity or a villain, and as a disc low on the art of an ally or minion: the change to
+ * them sits on the foot's bar beside the printed number, or in the stat column's free row. (Playtest 2026-11-29: Iron
+ * Man's "+1 ATK" and "+1 HP" lay over his printed DEF.)
+ */
+const BADGE_X = -0.11;
+const BADGE_ROWS: Record<string, Record<string, { x: number; y: number }>> = {
+  hero_identity: {
+    THW: { x: BADGE_X, y: 0.41 },
+    REC: { x: BADGE_X, y: 0.41 },
+    ATK: { x: BADGE_X, y: 0.214 },
+    DEF: { x: BADGE_X, y: 0.012 },
+    HP: { x: 0.135, y: -0.64 },
+  },
+  ally: {
+    THW: { x: BADGE_X, y: 0.36 },
+    HP: { x: BADGE_X, y: 0.215 },
+    ATK: { x: BADGE_X, y: 0.07 },
+  },
+  villain: {
+    SCH: { x: BADGE_X, y: 0.385 },
+    ATK: { x: BADGE_X, y: 0.205 },
+    HP: { x: BADGE_X, y: 0.025 },
+  },
+  minion: {
+    SCH: { x: BADGE_X, y: 0.385 },
+    ATK: { x: BADGE_X, y: 0.205 },
+    HP: { x: BADGE_X, y: 0.025 },
+  },
+};
+
 /**
  * Where each token sits on a card, in card units. Damage takes the art's open right side; counters line up under
- * it; statuses peek out from the right edge like status cards tucked under; stat changes sit beside the printed
- * stats on the left.
+ * it; statuses peek out from the right edge like status cards tucked under; stat changes sit beside the printed stat
+ * they change (`BADGE_ROWS`); a gained trait is a tab peeking over the top edge, above the title (the printed traits
+ * line is in the text box, where a tab would cover the card's words).
  */
 export function placeTokens(
   markers: readonly { name: string; count: number }[],
   landscape: boolean,
+  kind = "",
 ): { name: string; x: number; y: number; rotation: number; scale: number }[] {
   const placed: { name: string; x: number; y: number; rotation: number; scale: number }[] = [];
   let counters = 0;
   let statuses = 0;
+  let traits = 0;
+  const rows = landscape ? undefined : BADGE_ROWS[kind];
+  const taken = new Set<number>();
+  // A stat this kind of card doesn't print (a THW change on a villain): the next row down the column.
+  let spare = rows
+    ? Math.min(
+        ...Object.values(rows)
+          .filter((row) => row.x === BADGE_X)
+          .map((row) => row.y),
+      )
+    : 0;
   let modifiers = 0;
   for (const { name } of markers) {
     const shape = shapeOf(name);
@@ -454,6 +627,24 @@ export function placeTokens(
         rotation: -0.05 + i * 0.03,
         scale: 1,
       });
+    } else if (shape === "trait") {
+      const i = traits++;
+      const top = landscape ? 0.5 : 0.7035;
+      placed.push({
+        name,
+        x: [0.02, 0.52, -0.48][i % 3]!,
+        y: top + 0.03 + Math.floor(i / 3) * (TRAIT_TAB.height + 0.01),
+        rotation: 0,
+        scale: 1,
+      });
+    } else if (rows) {
+      let spot = rows[name];
+      if (!spot || taken.has(spot.y)) {
+        spare -= 0.19;
+        spot = { x: BADGE_X, y: spare };
+      }
+      taken.add(spot.y);
+      placed.push({ name, x: spot.x, y: spot.y, rotation: 0, scale: BADGE_SCALE });
     } else {
       const i = modifiers++;
       placed.push({

@@ -2443,7 +2443,7 @@ export class BattleTable {
     );
     for (const token of group.children) this.#drops.delete(token as THREE.Group);
     group.clear();
-    const places = placeTokens(markers, piece.card.landscape);
+    const places = placeTokens(markers, piece.card.landscape, piece.card.type);
     markers.forEach(({ name, count }, i) => {
       const token = this.#kit.build(name, count);
       const old = prior.get(name);

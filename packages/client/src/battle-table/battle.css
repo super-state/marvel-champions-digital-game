@@ -377,6 +377,20 @@ button:focus-visible {
   color: var(--text);
   font-weight: 800;
 }
+/* A gained trait (Rocket Boots' Aerial): the card stock of its tab on the card, the trait in printed-trait italics. */
+.live-facts .stat-pill[data-kind="trait"] {
+  padding: 2px 9px;
+  background: linear-gradient(180deg, #fbf8ef, #dcd6c6);
+  color: #3d4a58;
+  box-shadow: inset 0 0 0 1px #1b2a3a;
+  font-weight: 700;
+}
+.live-facts .stat-pill[data-kind="trait"] b {
+  color: #14161c;
+  font-style: italic;
+  font-weight: 900;
+  text-transform: uppercase;
+}
 /* In the panel the picture takes what height the notes leave, so they always show under it. */
 .reader:has(.status-notes:not([hidden])) {
   grid-template-rows: minmax(0, 1fr) auto;

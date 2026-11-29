@@ -251,8 +251,14 @@ test("01016 Captain Marvel's Helmet: +1 DEF shown on her; +2 with Cosmic Flight'
   p.play("Captain Marvel's Helmet", { pay: ["Strength"] });
   expect(def()).toBe(1);
   expect(beat(p, (b) => b.modifier?.id === p.snap.hero.id && b.modifier.name === "DEF")).toBeGreaterThanOrEqual(0);
-  p.play("Cosmic Flight", { pay: ["Genius"] });
+  p.mark();
+  const flight = p.play("Cosmic Flight", { pay: ["Genius"] });
   expect(def()).toBe(2);
+  // She gains Aerial while Cosmic Flight is in play: its tab drops onto her card, named for Cosmic Flight.
+  const gained = p.beats.find((b) => b.traitChange);
+  expect(gained?.traitChange).toEqual({ id: p.snap.hero.id, marker: "trait:Aerial", gained: true, by: flight.id });
+  expect(gained?.text).toBe("Captain Marvel gains the Aerial trait (Cosmic Flight)");
+  expect(p.snap.hero.markers).toContainEqual({ name: "trait:Aerial", count: 1 });
 });
 
 test.each([true, false])(
@@ -276,6 +282,10 @@ test.each([true, false])(
     expect(p.snap.heroHp).toBe(hp - (accept ? Math.max(0, coming - 3) : coming));
     expect(p.has("Cosmic Flight", "inPlay")).toBe(!accept);
     if (accept) expect(p.has("Cosmic Flight", "discard")).toBe(true);
+    // Discarded, it takes her Aerial with it: the tab lifts off her card.
+    const lost = p.beats.filter((b) => b.traitChange && !b.traitChange.gained);
+    expect(lost.map((b) => b.text)).toEqual(accept ? ["Captain Marvel is no longer Aerial (Cosmic Flight)"] : []);
+    expect(p.snap.hero.markers.some((m) => m.name === "trait:Aerial")).toBe(!accept);
   },
 );
 

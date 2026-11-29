@@ -11,6 +11,7 @@
  */
 import { expect, test } from "vitest";
 import {
+  beat,
   deckTop,
   discardTop,
   engageMinion,
@@ -125,10 +126,32 @@ test("01039 Rocket Boots: +1 HP shown; its action makes Iron Man Aerial for the 
   suitUp(p);
   expect(p.snap.hero.markers).toContainEqual({ name: "HP", count: 1 });
   expect(fieldLabel(p, "Rocket Boots")).toEqual(["Gain the Aerial trait until the end of the phase"]);
+  const boots = p.card("Rocket Boots", "inPlay");
   p.mark();
   takeOff(p);
-  expect(texts(p)).toContain("Iron Man gains the Aerial trait until the end of the phase");
+  // The Aerial tab drops onto his card as he gains it, Rocket Boots named under the stamp (playtest 2026-11-29: his
+  // card showed only +1 ATK and +1 HP).
+  const gained = p.beats.find((b) => b.traitChange?.gained);
+  expect(gained?.traitChange).toEqual({ id: p.snap.hero.id, marker: "trait:Aerial:phase", gained: true, by: boots.id });
+  expect(gained?.text).toBe("Iron Man gains the Aerial trait until the end of the phase (Rocket Boots)");
+  expect(p.beats.filter((b) => b.traitChange)).toHaveLength(1);
+  expect(p.snap.hero.markers).toContainEqual({ name: "trait:Aerial:phase", count: 1 });
   expect(p.battle.cardFacts(p.snap.hero.id)).toMatch(/Now Aerial/);
+  // It lifts off as the player phase ends, before the villain phase plays out on a hero no longer Aerial.
+  p.mark();
+  p.end();
+  p.drive();
+  const lost = beat(p, (b) => b.traitChange?.gained === false);
+  expect(p.beats[lost]?.traitChange).toEqual({
+    id: p.snap.hero.id,
+    marker: "trait:Aerial:phase",
+    gained: false,
+    by: boots.id,
+  });
+  expect(p.beats[lost]?.text).toBe("Iron Man is no longer Aerial: the phase is over");
+  const villainStarts = beat(p, (b) => b.phase === "villain");
+  expect(villainStarts).toBeGreaterThan(lost);
+  expect(p.snap.hero.markers.filter((m) => m.name.startsWith("trait:"))).toEqual([]);
 });
 
 test("01032 Supersonic Punch: 4 damage, or 8 while Iron Man is Aerial", () => {
