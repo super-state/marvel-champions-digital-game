@@ -25,6 +25,17 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "0.3.1",
+    title: "The room, ready when you are",
+    changes: [
+      {
+        // PR 312 (Adam on the ROG Ally: the shelf boxes appeared seconds after the room).
+        kind: "fixed",
+        text: "The room no longer fills in after it appears: it waits behind a short “Loading…” until every box is on its shelf.",
+      },
+    ],
+  },
+  {
     version: "0.3.0",
     title: "Five heroes and the Green Goblin",
     changes: [
