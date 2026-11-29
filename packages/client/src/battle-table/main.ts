@@ -2801,12 +2801,19 @@ const orderClips = [orderHost];
 const liftedHost = orderLayer.appendChild(make("div", "label-clip"));
 const liftedClips = [liftedHost];
 function setClips(stack: HTMLElement[], clips: readonly string[]) {
-  while (stack.length < clips.length) {
-    const inner = stack[stack.length - 1]!;
-    const outer = make("div", "label-clip");
-    inner.before(outer);
-    outer.append(inner);
-    stack.push(outer);
+  if (stack.length < clips.length) {
+    // Wrapping moves the layer, and a moved element loses the focus: a card's own button kept by the keys or a pad
+    // (RB up to the hero lifts it, which adds a clip) would drop it and the ring would fall back to the hand.
+    const focused = document.activeElement;
+    const keep = focused instanceof HTMLElement && stack[stack.length - 1]!.contains(focused) ? focused : null;
+    while (stack.length < clips.length) {
+      const inner = stack[stack.length - 1]!;
+      const outer = make("div", "label-clip");
+      inner.before(outer);
+      outer.append(inner);
+      stack.push(outer);
+    }
+    if (keep && document.activeElement !== keep) keep.focus({ preventScroll: true });
   }
   stack.forEach((layer, i) => {
     layer.style.clipPath = clips[i] ?? "";
@@ -2889,16 +2896,7 @@ function placeLabels() {
   anchors.toggleAttribute("data-entering", table.entering);
   // Intersect the cutouts so even overlapping hand cards hide the label beneath them.
   const clips = table.foregroundCardClips([readingCard, heldEncounter, revealFocus]);
-  while (labelClips.length < clips.length) {
-    const inner = labelClips[labelClips.length - 1]!;
-    const outer = make("div", "label-clip");
-    inner.before(outer);
-    outer.append(inner);
-    labelClips.push(outer);
-  }
-  labelClips.forEach((layer, i) => {
-    layer.style.clipPath = clips[i] ?? "";
-  });
+  setClips(labelClips, clips);
   const discard = table.discardAnchor();
   const deck = table.deckAnchor();
   const encounter = table.encounterAnchor();
