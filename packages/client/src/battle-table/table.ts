@@ -1729,14 +1729,31 @@ export class BattleTable {
     const slot = from === "deck" ? this.#deckSlot : this.#encounterSlot;
     const lift = from === "deck" ? this.#deckBack.position.z * this.#deckSlot.scale.x + 0.03 : 0.15;
     cards.forEach((card, index) => {
-      const root = this.#pieces.get(card.id)?.root;
-      if (!root) return;
-      root.position.copy(slot.position);
-      root.position.y += lift;
-      root.scale.copy(slot.scale);
-      root.rotation.set(-Math.PI / 2, Math.PI, 0);
+      const piece = this.#pieces.get(card.id);
+      if (!piece) return;
+      this.#offDeck(piece, card, from === "deck" ? "player" : "encounter");
+      piece.root.position.copy(slot.position);
+      piece.root.position.y += lift;
+      piece.root.scale.copy(slot.scale);
       this.#startFlight(card.id, "draw", start + index * 180);
     });
+  }
+
+  /**
+   * A card about to turn up off the top of a deck shows that deck's back, lying square on it. Cards off the encounter
+   * deck showed the player's blue back (only cards dealt from it were made with the orange one), and a side scheme lay
+   * across the deck, its back sideways, until it landed (Adam, 2026-11-29: "they go sideways and they aren't orange,
+   * they are player cards"). A card with its own printed back keeps it.
+   */
+  #offDeck(piece: Piece, card: TableCard, deck: "encounter" | "player"): void {
+    if (!this.#ownsBack(piece)) {
+      piece.back.material = deck === "encounter" ? this.#encounterBack.material : this.#deckBack.material;
+      // Turned with the card (below), the deck's back reads the right way up, as on the deck itself.
+      if (card.landscape) piece.back.rotation.z = -Math.PI / 2;
+    }
+    // A landscape card turns a quarter to sit square on the deck. It lands on the pile still upright, the way that pile
+    // holds side schemes, or turns to lie wide as it comes up into the row.
+    piece.root.rotation.set(-Math.PI / 2, Math.PI, card.landscape ? -Math.PI / 2 : 0);
   }
 
   /**
@@ -1760,12 +1777,12 @@ export class BattleTable {
     const lift = deck === "encounter" ? 0.15 : this.#deckBack.position.z * this.#deckSlot.scale.x + 0.03;
     const start = performance.now();
     cards.forEach((card, index) => {
-      const root = this.#pieces.get(card.id)?.root;
-      if (!root) return;
-      root.position.copy(slot.position);
-      root.position.y += lift;
-      root.scale.copy(slot.scale);
-      root.rotation.set(slot.rotation.x, Math.PI, slot.rotation.z);
+      const piece = this.#pieces.get(card.id);
+      if (!piece) return;
+      this.#offDeck(piece, card, deck);
+      piece.root.position.copy(slot.position);
+      piece.root.position.y += lift;
+      piece.root.scale.copy(slot.scale);
       this.#startFlight(card.id, "draw", start + index * gap);
     });
     this.#requestFrame();

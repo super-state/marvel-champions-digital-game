@@ -160,6 +160,10 @@ fits none, it is a new pattern, so write it in. A fix that only fixes its one ca
   table. The fix (flip each onto the discard pile, hold up only the card found) was first built for the encounter deck
   only; the player's own deck ("discard until you discard an ally", Piotr's Studio, Bulldozer's top 10) kept the old
   row until Adam asked "have we applied it to a similar situation, i.e. maybe our deck needs to do it".
+- **Seen again** (2026-11-29): that shared flip, built from the player's deck, turned encounter cards up showing the
+  player's blue back, and a side scheme lay across the deck with its back sideways (Adam: "they go sideways and they
+  aren't orange, they are player cards"). A card's back was picked once, when it was first made, and only cards dealt
+  from the encounter deck got the orange one. Now `#offDeck` gives every card leaving a deck that deck's back, upright.
 - **Root cause:** a treatment was built for the one question that prompted it (`eitherOr === "spend"`), not for the
   kind of thing it is (paying resources of a type). The next card to do the same thing by another route got the old
   look.
