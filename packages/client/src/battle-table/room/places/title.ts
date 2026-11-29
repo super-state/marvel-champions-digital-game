@@ -6,7 +6,9 @@
  * things that we will actually see"), seen from a close angle of its own, off to one side, with the menu still over it
  * (Adam, 2026-11-28: "a more of a close up off axis angle of the cabinet ... when you click it, it quickly zooms out
  * and you can select from them"). Choosing it pulls the camera out quickly to the place's own view, where its panel
- * opens; Back pushes in to the close angle again, the menu over it.
+ * opens; Back pushes in to the close angle again, the menu over it. With the mouse off the menu for a few seconds, the
+ * camera pans slowly back out to the doorway and nothing is highlighted (Adam, 2026-11-29: "if you aren't hovering
+ * over the menu item after a few seconds the camera should pan back out"); the keys and a pad keep their highlight.
  *
  * It gets there in a quick cut, not a drag across the room (Adam, 2026-11-28: the glide was "a little bit too slow ...
  * more of a quick cut", in keeping with the game, not comic-book cheesy): the camera leans in as the picture goes soft
@@ -91,6 +93,10 @@ export function menuView(place: Place, out: Pose): Pose {
   return out;
 }
 
+/** The mouse off the menu this long, and the camera pans back out to the doorway, taking `RETURN_S` over it. */
+const IDLE_RETURN_MS = 3000;
+const RETURN_S = 1.6;
+
 /** The pointer rests on a choice this long before the camera goes: brushing across others on the way doesn't swing the room. */
 const HOVER_SETTLE_MS = 140;
 /** A press that brings up the menu can't also choose from it: the menu waits this long after it appears. */
@@ -124,6 +130,9 @@ let shownAt = 0;
 /** The highlighted choice, whose place's view the camera is at or on its way to; null in the doorway. */
 let lean: Place | null = null;
 let hoverTimer = 0;
+let idleTimer = 0;
+/** Whether the mouse was used last (rather than the keys or a pad): only then does the menu pan out when left alone. */
+let mouseLast = false;
 /** The place the camera last came back from: its choice takes the focus. */
 let cameFrom: PlaceId | null = null;
 let atPress = true;
@@ -146,6 +155,7 @@ export function resetTitle() {
   menu.hidden = true;
   lean = null;
   clearTimeout(hoverTimer);
+  clearTimeout(idleTimer);
   cameFrom = null;
   panel.dataset.stage = "press";
 }
@@ -163,7 +173,44 @@ export function showMenu() {
   for (const place of hooks?.choices() ?? [])
     if (place.ready() && !hooks?.heldBack(place.id)) void place.build().catch(() => {});
   focusChoice();
+  idleIfAway();
 }
+
+/** With the mouse in use and not over the menu, the camera pans back out after a few seconds. */
+function idleIfAway() {
+  clearTimeout(idleTimer);
+  if (mouseLast && !menu.matches(":hover")) idleTimer = window.setTimeout(panOut, IDLE_RETURN_MS);
+}
+
+/** Back out to the doorway, slowly, the highlight let go (the room keeps the keys: an arrow lights a choice again). */
+function panOut() {
+  if (panel.hidden || menu.hidden || !lean) return;
+  lean = null;
+  root.focus({ preventScroll: true });
+  if (lessMotion.matches) return;
+  copyPose(pushFrom, shown);
+  pushAt = 0;
+  pushS = RETURN_S;
+  pushFor = null;
+  cutAt = null;
+}
+
+menu.addEventListener("pointerenter", () => clearTimeout(idleTimer));
+menu.addEventListener("pointerleave", (event) => {
+  if (event.pointerType === "mouse") idleIfAway();
+});
+for (const kind of ["pointermove", "pointerdown"] as const)
+  addEventListener(kind, (event) => {
+    if (event.pointerType === "mouse") mouseLast = true;
+  });
+addEventListener(
+  "keydown",
+  () => {
+    mouseLast = false;
+    clearTimeout(idleTimer);
+  },
+  { capture: true },
+);
 
 /** Whether the title is still waiting for its first press. */
 export const waitingForPress = () => atPress && !panel.hidden;
@@ -192,6 +239,9 @@ function paintMenu() {
     // The highlight is the focus: the keys, a pad and a tap move it at once, and the camera goes with it. The pointer
     // takes the focus once it has rested a moment, so one choice is lit at a time and Enter takes the one pointed at.
     button.addEventListener("focus", () => {
+      clearTimeout(idleTimer);
+      // A push under way to somewhere else (out to the doorway, say) gives way: the camera cuts to this one instead.
+      if (pushAt !== null && pushFor !== place.id) pushAt = null;
       lean = place;
       // Its things are built now, so the camera arrives at them (the bench's deck boxes), not at bare furniture.
       if (ready) void place.build().catch(() => {});
@@ -242,8 +292,13 @@ const wanted = newPose();
 let settled = false;
 /** Seconds into a cut (the cut itself at `CUT_OUT_S`), or null between cuts. */
 let cutAt: number | null = null;
-/** Back from a place: seconds into the push in to the menu's close angle, from `pushFrom`; null when not pushing. */
+/**
+ * A glide from `pushFrom`, rather than a cut: in to the close angle, Back from a place, or slowly out to the doorway when
+ * the menu is left alone. Seconds into it, or null; it takes `pushS`, and heads for `pushFor`'s view (null: the doorway).
+ */
 let pushAt: number | null = null;
+let pushS = QUICK_S;
+let pushFor: PlaceId | null = null;
 const pushFrom = newPose();
 const easeInOut = (x: number) => (x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2);
 
@@ -266,12 +321,21 @@ function dolly(pose: Pose, k: number) {
 
 /** Moves the menu's camera on by `dt`: following small moves, cutting to a far view (only when `cutting`). */
 function stepView(dt: number, cutting: boolean) {
+  // A view worked out before the room had a size (no width: an endless pull-back) leaves the camera nowhere, and no
+  // move from nowhere ever arrives: start again from where it should be.
+  if (!Number.isFinite(apart(smooth, wanted)) || !Number.isFinite(apart(shown, wanted))) {
+    copyPose(smooth, wanted);
+    copyPose(shown, wanted);
+    cutAt = null;
+    pushAt = null;
+    return;
+  }
   if (pushAt !== null && cutAt === null) {
-    // Back from a place: pushing in to the close angle, the way choosing it pulled out.
-    pushAt = Math.min(QUICK_S, pushAt + dt);
-    lerpPose(smooth, pushFrom, wanted, easeInOut(pushAt / QUICK_S));
+    // Back from a place, pushing in to the close angle the way choosing it pulled out; or panning out, left alone.
+    pushAt = Math.min(pushS, pushAt + dt);
+    lerpPose(smooth, pushFrom, wanted, easeInOut(pushAt / pushS));
     copyPose(shown, smooth);
-    if (pushAt >= QUICK_S) pushAt = null;
+    if (pushAt >= pushS) pushAt = null;
     return;
   }
   const far = cutting && apart(smooth, wanted) > CUT_FROM;
@@ -321,10 +385,12 @@ export const titlePlace: Place & { cameFrom(id: PlaceId): void; resumeFrom(pose:
     else {
       paintMenu();
       focusChoice();
+      idleIfAway();
     }
   },
   leave() {
     clearTimeout(hoverTimer);
+    clearTimeout(idleTimer);
     pushAt = null;
     // Chosen before the cut (a click, Enter straight after an arrow): the picture clears as the camera pulls out.
     if (
@@ -368,6 +434,8 @@ export const titlePlace: Place & { cameFrom(id: PlaceId): void; resumeFrom(pose:
     // Then it pushes in to the close angle of the place it came from (with "reduce motion", it is simply there).
     copyPose(pushFrom, pose);
     pushAt = lessMotion.matches ? null : 0;
+    pushS = QUICK_S;
+    pushFor = cameFrom;
   },
   cameFrom(id) {
     cameFrom = id;
