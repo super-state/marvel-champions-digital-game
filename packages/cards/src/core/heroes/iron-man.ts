@@ -39,6 +39,7 @@ import {
   ready,
   resource,
   scaled,
+  selectCards,
   self,
   spend,
   takeDamage,
@@ -52,6 +53,7 @@ import {
   whenRevealed,
   YOUR_IDENTITY,
   yourIdentity,
+  you,
   youHaveTrait,
   zone,
 } from "../../dsl/index.js";
@@ -68,11 +70,16 @@ export const IRON_MAN_KIT = defineAbilities({
     }),
   ),
   // Futurist — Action: Look at the top 3 cards of your deck. Add 1 to your hand and discard the others. (Limit once per round.)
+  // "The others" are the looked-at cards not taken, fixed as he looks: taking the last card reshuffles the deck, and
+  // nothing comes off the new one. RRG 1.8 "Player Deck" (p. 33): once the deck empties and reshuffles while
+  // discarding, no further cards are discarded from the newly shuffled deck. FFG ruling (Iron Man, RRG 1.0-1.4 era,
+  // docs/rulings/rrg-1-0-to-1-4/08-iron-man.md): with fewer than 3 cards he looks at just those.
   "01029b.futurist": action(
     { limit: oncePerRound },
-    chooseCards("pick", topOfDeck(3), { min: 1, max: 1 }),
+    selectCards("looked", topOfDeck(3)),
+    chooseCards("pick", cards(chosen("looked")), { min: 1, max: 1 }),
     moveCards(cards(chosen("pick")), "hand"),
-    moveCards(topOfDeck(2), "discard"),
+    moveCards(zone("deck", you, { filter: { inSlot: "looked", excludeSlots: ["pick"] } }), "discard"),
   ),
   // War Machine — Action: Exhaust War Machine and deal 2 damage to him → deal 1 damage to each enemy.
   "01030.war-machine-action": action(
