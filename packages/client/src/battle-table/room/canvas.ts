@@ -11,6 +11,23 @@ export function loadImage(url: string): Promise<HTMLImageElement | null> {
   });
 }
 
+/**
+ * Waits until the next frame has been drawn, then a moment more: a long build done a slice at a time this way never
+ * holds a frame up (not "while the page is idle": the room draws every frame, so it hardly ever is), and goes on even
+ * in a tab out of sight, where frames stop.
+ */
+export function nextFrame(): Promise<void> {
+  return new Promise((done) => {
+    const timer = setTimeout(done, 100);
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        clearTimeout(timer);
+        done();
+      }, 0),
+    );
+  });
+}
+
 export function canvas(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement("canvas");
   c.width = width;
@@ -36,9 +53,56 @@ export function texture(source: HTMLCanvasElement | HTMLImageElement): THREE.Tex
 let kit: TokenKit | null = null;
 export const tokens = () => (kit ??= new TokenKit(maxAnisotropy, () => {}));
 
-/** Greys out a print: most of the colour gone, a little darker. */
+/**
+ * `greyOut`'s sum as a colour matrix, worked in the print's own colours (sRGB): each channel 12% itself and 88% the
+ * grey (0.3 red, 0.59 green, 0.11 blue), all at 72%.
+ */
+const GREY_MATRIX = [
+  [0.72 * (0.12 + 0.88 * 0.3), 0.72 * 0.88 * 0.59, 0.72 * 0.88 * 0.11],
+  [0.72 * 0.88 * 0.3, 0.72 * (0.12 + 0.88 * 0.59), 0.72 * 0.88 * 0.11],
+  [0.72 * 0.88 * 0.3, 0.72 * 0.88 * 0.59, 0.72 * (0.12 + 0.88 * 0.11)],
+]
+  .map((row) => `${row.map((k) => k.toFixed(6)).join(" ")} 0 0`)
+  .concat("0 0 0 1 0")
+  .join(" ");
+let greyFilter: string | null | undefined;
+/** The page's grey filter for a canvas to draw through, made the first time; null where canvases have no filters. */
+function greyFilterId(g: CanvasRenderingContext2D): string | null {
+  if (greyFilter !== undefined) return greyFilter;
+  greyFilter = null;
+  if (typeof g.filter !== "string") return null;
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("width", "0");
+  svg.setAttribute("height", "0");
+  svg.style.position = "absolute";
+  svg.innerHTML = `<filter id="room-grey-out" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="${GREY_MATRIX}"/></filter>`;
+  document.body.append(svg);
+  greyFilter = "url(#room-grey-out)";
+  return greyFilter;
+}
+
+/**
+ * Greys out a print: most of the colour gone, a little darker. Drawn through a colour filter on the graphics card where
+ * the browser has canvas filters: going through every pixel here held the page for a second and a half while the hero
+ * shelf built (Adam, 2026-11-28: "make ... pick your hero load quicker"). Pixel by pixel elsewhere, to the same sum.
+ */
 export function greyOut(c: HTMLCanvasElement) {
   const g = c.getContext("2d")!;
+  if (c.width === 0 || c.height === 0) return;
+  const filter = greyFilterId(g);
+  if (filter) {
+    const [copy, cg] = canvas(c.width, c.height);
+    cg.drawImage(c, 0, 0);
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = "copy";
+    g.filter = filter;
+    g.drawImage(copy, 0, 0);
+    g.restore();
+    return;
+  }
   const data = g.getImageData(0, 0, c.width, c.height);
   const px = data.data;
   for (let i = 0; i < px.length; i += 4) {
