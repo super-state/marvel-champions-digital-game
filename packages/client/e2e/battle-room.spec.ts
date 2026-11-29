@@ -199,6 +199,35 @@ test.describe("battle table: the room", () => {
       expect([...new Set(views)].filter((view) => view !== "campaign")).toEqual(["settings"]);
     });
 
+    test("the mouse off the menu for a few seconds pans back out to the doorway; the keys keep their highlight", async ({
+      page,
+    }) => {
+      test.setTimeout(150_000);
+      await page.goto("/battle/");
+      await at(page, "title");
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(400);
+      // The keys light Settings: left alone, it stays lit.
+      for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowDown");
+      await expect(room(page)).toHaveAttribute("data-view", "settings");
+      await page.waitForTimeout(4000);
+      await expect(room(page)).toHaveAttribute("data-view", "settings");
+      // The mouse rests on Campaign, then wanders off the menu: a few seconds later the camera is back in the doorway.
+      const campaign = (await room(page)
+        .getByRole("button", { name: /^Campaign/ })
+        .boundingBox())!;
+      await page.mouse.move(campaign.x + campaign.width / 2, campaign.y + campaign.height / 2, { steps: 3 });
+      await expect(room(page)).toHaveAttribute("data-view", "campaign");
+      await page.mouse.move(page.viewportSize()!.width - 40, 60, { steps: 3 });
+      await page.waitForTimeout(1500);
+      await expect(room(page)).toHaveAttribute("data-view", "campaign");
+      await expect(room(page)).toHaveAttribute("data-view", "doorway", { timeout: 5000 });
+      await expect(room(page)).toHaveAttribute("data-view-settled", "", { timeout: 15_000 });
+      // An arrow lights a choice again.
+      await page.keyboard.press("ArrowDown");
+      await expect(room(page)).not.toHaveAttribute("data-view", "doorway");
+    });
+
     test("on a phone, one tap on a choice goes there", async ({ browser }) => {
       test.setTimeout(150_000);
       const context = await browser.newContext({
