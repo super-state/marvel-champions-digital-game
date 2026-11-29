@@ -2203,6 +2203,11 @@ function synchronizeLabels() {
     if (state.choice?.guard?.blocked.includes(card.id)) label.setAttribute("aria-description", guardReason());
     if (hp === undefined || discardOpen || inHand) delete label.dataset.hp;
     else label.dataset.hp = String(hp);
+    // The HP modifier the health shown already holds: drawn from the game it is the final one, kept mid-move it is
+    // whatever the last modifier beat left (the beat below moves the number by the difference only).
+    if (hp === undefined || discardOpen || inHand) delete label.dataset.hpMod;
+    else if (shownHp === undefined)
+      label.dataset.hpMod = String(card.markers.find((marker) => marker.name === "HP")?.count ?? 0);
     if (card.threat !== null && onTable(card.id))
       label.append(
         threatPill(shownThreat !== undefined ? Number(shownThreat) : card.threat, card.threatTarget, card.threatLock),
@@ -4208,9 +4213,14 @@ async function present(beats: Snapshot["beats"]) {
         table?.setModifier(card, change.name, change.count);
         // More or less HP moves the health left by as much (Mark V Armor's +6, The "Immortal" Klaw's +10, either
         // leaving): the number under the card follows the token, not the next redraw (playtest 2026-11-29: 13 drifts).
+        // A card that came in during this same move (a Drone as Assault on NORAD gives Drones +1 HP) was drawn with
+        // the final health already: only what the shown number doesn't hold yet is added, never the same +1 twice.
         const label = labels.get(card.id);
-        if (change.name === "HP" && change.change && label?.dataset.hp)
-          updateHpLabel(label, Math.max(0, Number(label.dataset.hp) + change.change));
+        if (change.name === "HP" && label?.dataset.hp) {
+          const held = label.dataset.hpMod !== undefined ? Number(label.dataset.hpMod) : change.count - change.change;
+          if (change.count !== held) updateHpLabel(label, Math.max(0, Number(label.dataset.hp) + change.count - held));
+          label.dataset.hpMod = String(change.count);
+        }
       }
     }
     if (beat.statusChange) {
