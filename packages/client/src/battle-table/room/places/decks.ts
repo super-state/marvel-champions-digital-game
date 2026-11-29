@@ -680,9 +680,10 @@ function placeCard() {
   const cardTop = Math.min(innerHeight - height - 16, Math.max(72, top));
   card.style.left = `${left}px`;
   card.style.top = `${cardTop}px`;
-  // Back under it all, in the middle, where the scenario shelf has it, so both shelves work alike (Adam, 2026-11-28).
+  // Back bottom left, where the shelf's own Back stands, on both shelves (Adam, 2026-11-29: "it should go back to each
+  // shelf, feels weird that we move it centrally").
   if (backBar) {
-    backBar.style.left = `${Math.max(16, innerWidth / 2 - backBar.offsetWidth / 2)}px`;
+    backBar.style.left = "24px";
     backBar.style.top = `${innerHeight - backBar.offsetHeight - 22}px`;
   }
 }

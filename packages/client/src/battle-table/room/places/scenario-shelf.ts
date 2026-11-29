@@ -1375,7 +1375,7 @@ function placeFloats() {
   }
 }
 
-/** The box's name and what the road says, over the box and its scenarios; Back under them, in the middle. */
+/** The box's name and what the road says, over the box and its scenarios; Back bottom left, where the shelf's own Back stands. */
 function placeCard() {
   if (!card || !upClose() || !opened) return;
   placeFloats();
@@ -1391,7 +1391,7 @@ function placeCard() {
   card.style.left = `${left}px`;
   card.style.top = `${top}px`;
   if (backBar) {
-    backBar.style.left = `${Math.max(16, innerWidth / 2 - backBar.offsetWidth / 2)}px`;
+    backBar.style.left = "24px";
     backBar.style.top = `${innerHeight - backBar.offsetHeight - 22}px`;
   }
 }
@@ -1425,7 +1425,12 @@ function softenCabinet(on: boolean) {
  * left hand side"). Seconds to come out, and for its lid to lift and its scenarios to step out once it is there.
  */
 const COME_OUT = PULL;
-const OPEN_UP = 0.9;
+const OPEN_UP = 1.0;
+/**
+ * How far through the opening the scenarios first show, in the tray: only once the lid has swung right open, so none
+ * is seen before the box opens (Adam, 2026-11-29: "you see them before the box opens").
+ */
+const SCENARIOS_SHOW = 0.5;
 /**
  * How much bigger a box up close looks than it did on the shelf (Adam, 2026-11-28: "it needs to enlarge a little bit
  * ... coming forwards in a 3D kind of way").
@@ -1536,17 +1541,17 @@ function step(dt: number) {
     }
     // The lid slides off the tray's front, then swings open about its back left edge like a door (`LID_SWING`).
     // One movement, not steps: the slide and the swing run off the same eased progress, the slide done early.
-    const opening = easeInOut(span(box.open, 0, 0.5));
+    const opening = easeInOut(span(box.open, 0, 0.45));
     placeLid(box, Math.min(1, opening * 3), opening);
     // The scenarios come straight out of the open front, past the swung lid, then glide right to stand still in a row
     // beside the box, each turned a little; the one picked out wears its gold frame.
-    const forward = easeInOut(span(box.open, 0.42, 0.62));
-    const out = easeOut(span(box.open, 0.58, 1));
+    const forward = easeInOut(span(box.open, SCENARIOS_SHOW, 0.68));
+    const out = easeOut(span(box.open, 0.62, 1));
     if (box.cards) box.mesh.updateMatrixWorld();
     let stand = box.cards ? floatLayout(box) : null;
     if (departing && box === opened && box.cards) stand = departing.stand ??= stand;
     box.cards?.forEach((each, k) => {
-      const shown = up && box.open > 0;
+      const shown = up && box.open >= SCENARIOS_SHOW;
       each.visible = shown;
       if (!shown) return;
       const tall = box.size.tall * CLOSE_NEAR;
