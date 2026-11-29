@@ -251,8 +251,14 @@ test("01016 Captain Marvel's Helmet: +1 DEF shown on her; +2 with Cosmic Flight'
   p.play("Captain Marvel's Helmet", { pay: ["Strength"] });
   expect(def()).toBe(1);
   expect(beat(p, (b) => b.modifier?.id === p.snap.hero.id && b.modifier.name === "DEF")).toBeGreaterThanOrEqual(0);
-  p.play("Cosmic Flight", { pay: ["Genius"] });
+  p.mark();
+  const flight = p.play("Cosmic Flight", { pay: ["Genius"] });
   expect(def()).toBe(2);
+  // She gains Aerial while Cosmic Flight is in play: its tab drops onto her card, named for Cosmic Flight.
+  const gained = p.beats.find((b) => b.traitChange);
+  expect(gained?.traitChange).toEqual({ id: p.snap.hero.id, marker: "trait:Aerial", gained: true, by: flight.id });
+  expect(gained?.text).toBe("Captain Marvel gains the Aerial trait (Cosmic Flight)");
+  expect(p.snap.hero.markers).toContainEqual({ name: "trait:Aerial", count: 1 });
 });
 
 test.each([true, false])(
@@ -276,8 +282,32 @@ test.each([true, false])(
     expect(p.snap.heroHp).toBe(hp - (accept ? Math.max(0, coming - 3) : coming));
     expect(p.has("Cosmic Flight", "inPlay")).toBe(!accept);
     if (accept) expect(p.has("Cosmic Flight", "discard")).toBe(true);
+    // Discarded, it takes her Aerial with it: the tab lifts off her card.
+    const lost = p.beats.filter((b) => b.traitChange && !b.traitChange.gained);
+    expect(lost.map((b) => b.text)).toEqual(accept ? ["Captain Marvel is no longer Aerial (Cosmic Flight)"] : []);
+    expect(p.snap.hero.markers.some((m) => m.name === "trait:Aerial")).toBe(!accept);
   },
 );
+
+test("01017 Cosmic Flight: changing form brings her Aerial tab with the face, no stamp on the face she leaves", () => {
+  const p = scenario(inPlay("01017"));
+  expect(p.snap.hero.name).toBe("Carol Danvers");
+  expect(p.snap.hero.markers.some((m) => m.name.startsWith("trait:"))).toBe(false);
+  // The card turns over at the end of the move: the face it lands on wears the tab, and nothing is stamped on the face
+  // it is leaving.
+  p.mark();
+  p.form();
+  expect(p.snap.hero.name).toBe("Captain Marvel");
+  expect(p.beats.filter((b) => b.traitChange)).toEqual([]);
+  expect(p.snap.hero.markers).toContainEqual({ name: "trait:Aerial", count: 1 });
+  p.end();
+  p.drive();
+  p.mark();
+  p.form();
+  expect(p.snap.hero.name).toBe("Carol Danvers");
+  expect(p.beats.filter((b) => b.traitChange)).toEqual([]);
+  expect(p.snap.hero.markers.some((m) => m.name.startsWith("trait:"))).toBe(false);
+});
 
 test("01018 Energy Channel: spend any number of energy (only energy pays), a counter each; discard it for 2 a counter", () => {
   const p = scenario(handOf("01018", "01088", "01014", "01090", "01089"));

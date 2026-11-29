@@ -14,6 +14,7 @@
  */
 import type { BattleCard, BattleSnapshot } from "./model.js";
 import { indirectClick, indirectShares } from "./indirect-split.js";
+import { isTraitMarker, traitMarkerWords } from "./trait-marker.js";
 
 type Source = NonNullable<BattleSnapshot["payment"]>["sources"][number];
 
@@ -197,7 +198,9 @@ export function createPlayer(hooks: PlayHooks): Player {
       bits.push(
         STAT_NAMES.has(marker.name)
           ? `${marker.count > 0 ? "+" : ""}${marker.count} ${marker.name}`
-          : `${marker.name} ${marker.count}`,
+          : isTraitMarker(marker.name)
+            ? `now ${traitMarkerWords(marker.name)}`
+            : `${marker.name} ${marker.count}`,
       );
     if (card.exhausted) bits.push("exhausted");
     const facts = hooks.cardFacts(card.id);

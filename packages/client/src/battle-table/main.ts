@@ -16,6 +16,7 @@ import { holdsEncounter, revealWindowFor, type Reaction } from "./reveal-hold.js
 import { arrangeScene, sceneOptions, sceneVillain } from "./debug-scenes.js";
 import { sfx, type SoundName } from "./sound.js";
 import { icon, RESOURCE_ICON, type IconName } from "./icons.js";
+import { isTraitMarker, readTraitMarker, traitMarkerWords } from "./trait-marker.js";
 import {
   BattleModel,
   DRONE_NAME,
@@ -246,7 +247,13 @@ function liveFacts(card: Partial<BattleCard> & { id?: string }): HTMLElement[] {
   for (const { name, count } of card.markers ?? []) {
     if (!count || STATUS_NOTES[name] || UNSHOWN_MARKERS.has(name)) continue;
     const pill = make("span", "stat-pill");
-    if (STAT_MARKERS.has(name)) {
+    if (isTraitMarker(name)) {
+      // A gained trait (Rocket Boots' Aerial): what it is and how long it lasts.
+      pill.dataset.kind = "trait";
+      pill.append(make("b", "", `+ ${readTraitMarker(name)!.trait}`));
+      const span = readTraitMarker(name)!.span;
+      if (span) pill.append(` this ${span}`);
+    } else if (STAT_MARKERS.has(name)) {
       pill.dataset.kind = "modifier";
       pill.append(make("b", "", `${count > 0 ? "+" : "−"}${Math.abs(count)}`), ` ${name}`);
     } else {
@@ -2159,7 +2166,9 @@ function synchronizeLabels() {
     label.className =
       "anchor" + (discardOpen ? " discard-card" : hero ? " identity" : enemy ? " enemy" : inHand ? " in-hand" : "");
     const layer = discardOpen ? discardFan : inHand ? anchors : boardLabels;
-    const description = card.markers.map((m) => `${m.name} ×${m.count}`);
+    const description = card.markers.map((m) =>
+      isTraitMarker(m.name) ? traitMarkerWords(m.name) : `${m.name} ×${m.count}`,
+    );
     if (hp !== undefined && !inHand) {
       if (card.exhausted) description.unshift("Exhausted");
       description.unshift(`${hp} HP`);
@@ -3341,7 +3350,7 @@ async function threatStep(beat: Beat, scheme: string, amount: number) {
 function stampCard(
   id: string,
   text: string,
-  tone?: "status" | "confused" | "tough" | "surge" | "boost" | "guard" | "interrupt" | "interrupted",
+  tone?: "status" | "confused" | "tough" | "surge" | "boost" | "guard" | "interrupt" | "interrupted" | "trait",
   /** The card whose rule it is, under the stamp's word: "Can't ready" over "All Tied Up". Such a stamp stays longer. */
   cause?: string,
 ) {
@@ -4222,6 +4231,22 @@ async function present(beats: Snapshot["beats"]) {
           label.dataset.hpMod = String(change.count);
         }
       }
+    }
+    if (beat.traitChange) {
+      // A trait gained for now (Rocket Boots' Aerial): the card rings, its tab drops on (or lifts off as it ends), and
+      // the stamp says the trait with the card giving it under it.
+      const { id, marker, gained, by } = beat.traitChange;
+      const trait = readTraitMarker(marker)?.trait ?? marker;
+      activationRing(id);
+      await sleep(reducedMotion() ? 0 : 200);
+      // Gained, it is set (not added to): a card turning over in the same move (Captain Marvel back from Carol Danvers,
+      // Cosmic Flight out) already wears it, and the tab waits for the flip to land (`setModifier`). Ended, it lifts off.
+      const card = [state.hero, state.villain, ...state.inPlay, ...state.enemyCards].find((c) => c.id === id);
+      if (gained && card) table?.setModifier(card, marker, 1);
+      else if (!gained) table?.changeStatus(id, marker, -1);
+      stampCard(id, gained ? trait : `No longer ${trait}`, "trait", (by && by !== id ? nameOf(by) : "") || undefined);
+      sfx.play("status");
+      await sleep(reducedMotion() ? 300 : 900);
     }
     if (beat.statusChange) {
       const { id, name, delta } = beat.statusChange;

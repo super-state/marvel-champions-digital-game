@@ -29,6 +29,8 @@ import {
   cannotChangeForm,
   cannotReady,
   cannotTakeDamage,
+  cardsInPlay,
+  DEFAULT_DEPS,
   keywordTotal,
   villainStageOf,
   type Command,
@@ -56,6 +58,7 @@ import {
 import { answeredEventsOf, triggerEffectOf, triggerWindowContextOf } from "../view/trigger-window-context.js";
 import { plainRulesTextOf } from "../view/card-search-document.js";
 import { missLineOf } from "./deck-reveal.js";
+import { readTraitMarker, traitMarker, traitMarkerWords, traitTitle, type TraitSpan } from "./trait-marker.js";
 import { choiceSourcePanelOf } from "../view/choice-source-panel.js";
 import { choiceSourceOf, promptTitleOf } from "../view/choice-source.js";
 import { choiceAffects } from "./choice-affects.js";
@@ -452,6 +455,12 @@ export interface BattleBeat {
   deflection?: { card: string; amount: number };
   /** A stat's modifier changing: its new total `count`, and `change` from what it was (the HP number moves by it). */
   modifier?: { id: string; name: string; count: number; change: number };
+  /**
+   * A trait gained or ended on a character (Rocket Boots' Aerial until the end of the phase): its marker
+   * (`trait-marker.ts`) lands on the card or lifts off, the card rings, and the stamp names the trait and the card giving
+   * it (`by`).
+   */
+  traitChange?: { id: string; marker: string; gained: boolean; by: string | null };
   attackAim?: { source: string; target: string };
   /** A stunned enemy straining to attack; the stun is discarded instead (the next beat). */
   stunnedAttempt?: string;
@@ -699,6 +708,57 @@ function statModifiers(state: GameState, id: InstanceId) {
     .map((tile) => ({ name: tile.label, count: tile.bonus }));
   if (printed && profile.maxHp !== printed.maxHp) modifiers.push({ name: "HP", count: profile.maxHp - printed.maxHp });
   return modifiers;
+}
+
+/** The lasting effects' durations a gained trait's tab can say ("this phase"); any other lasts as long as it says. */
+const TRAIT_SPANS: Partial<Record<string, TraitSpan>> = {
+  endOfPhase: "phase",
+  endOfPlayerPhase: "phase",
+  endOfRound: "round",
+  endOfTurn: "turn",
+  endOfPlayerTurn: "turn",
+};
+
+/** A character's gained traits as the markers it wears (`gainedTraits`). */
+function traitMarkers(state: GameState, id: InstanceId): { name: string; count: number }[] {
+  return gainedTraits(state, id).map(({ marker }) => ({ name: marker, count: 1 }));
+}
+
+/**
+ * The traits a character has now that it doesn't print (Rocket Boots: "you gain the Aerial trait until the end of the
+ * phase"; Cosmic Flight: "Captain Marvel gains the Aerial trait"), each as the marker the card wears
+ * (`trait-marker.ts`) and the card giving it. Printed traits are the engine's own reading with no lasting effect and no
+ * card's constant ability (`traitsOf` with `DEFAULT_DEPS`): the face or villain stage showing, as printed. A trait the
+ * card loses is not shown here.
+ */
+export function gainedTraits(state: GameState, id: InstanceId): { marker: string; by: InstanceId | null }[] {
+  const now = [...new Set(traitsOf(state, id, TABLE_DEPS))];
+  if (!now.length) return [];
+  const printed = traitsOf({ ...state, lastingEffects: [] }, id, DEFAULT_DEPS);
+  const gained = now.filter((trait) => !printed.includes(trait));
+  if (!gained.length) return [];
+  return gained.map((trait) => {
+    // A card in play whose own text grants it (Cosmic Flight): it lasts as long as that card does, so no span.
+    const constant = cardsInPlay(state).find((source) =>
+      activeAbilityRefs(state, source, TABLE_DEPS).some(({ id: ability }) => {
+        const trigger = TABLE_DEPS.abilities[ability]?.trigger;
+        return trigger?.kind === "constant" && !!trigger.traitGrants?.some((grant) => grant.trait === trait);
+      }),
+    );
+    // Else the lasting effect giving it, read alone, and how long it lasts.
+    const lasting = constant
+      ? undefined
+      : state.lastingEffects.find(
+          (effect) =>
+            effect.kind === "traitGrant" &&
+            !effect.loses &&
+            traitsOf({ ...state, lastingEffects: [effect] }, id, DEFAULT_DEPS).includes(trait),
+        );
+    const span = lasting ? (TRAIT_SPANS[lasting.duration.kind] ?? undefined) : undefined;
+    const by =
+      constant ?? (lasting && "scope" in lasting ? (lasting.scope.selfInstanceId as InstanceId | null) : null) ?? null;
+    return { marker: traitMarker(String(trait), span), by };
+  });
 }
 
 /**
@@ -1724,7 +1784,60 @@ export class BattleModel {
     // its scheme should read once it lands.
     const threatNow = new Map<string, number>();
     const threatOf = (id: string) => threatNow.get(id) ?? getInstance(this.#game, id as InstanceId)?.threat ?? 0;
+    // The traits each character in play before and after the move has gained (`gainedTraits`): a trait's tab lands on
+    // the card as the lasting effect giving it begins, lifts off as it ends, and any other change (Cosmic Flight coming
+    // into play or leaving it) once the move's other changes have played (`traitChange` beats, each change once). A
+    // card coming into play already wearing one lands with it.
+    const traitHolders = (s: GameState) =>
+      [
+        ...s.players.flatMap((p) => [p.identity.instanceId, ...p.playArea]),
+        ...s.villainArea,
+        ...s.villains.map((v) => v.instanceId),
+      ].filter((id) => ["hero_identity", "ally", "villain", "minion"].includes(shownType(s, id) ?? ""));
+    const traitsBefore = new Map(traitHolders(this.#game).map((id) => [id, gainedTraits(this.#game, id)] as const));
+    const traitsAfter = new Map(traitHolders(result.state).map((id) => [id, gainedTraits(result.state, id)] as const));
+    const addedTraitGrants = new Map<string, GameState["lastingEffects"][number]>();
+    // An identity changing form in this move turns over at its end: the face it lands on wears its traits' tabs or
+    // not (Captain Marvel back from Carol Danvers, Cosmic Flight out), dropped on after it lands. No stamp of its own,
+    // which would be on the face it is leaving.
+    const turnsForm = new Set(
+      events.flatMap((e) =>
+        e.type === "formChanged"
+          ? [result.state.players.find((p) => p.playerId === e.playerId)?.identity.instanceId ?? ""]
+          : [],
+      ),
+    );
+    const traitsShown = new Set<string>();
+    const traitBeats = (gained: boolean, by: InstanceId | null, phaseEnded = false): BattleBeat[] => {
+      const beats: BattleBeat[] = [];
+      for (const [id, before] of traitsBefore) {
+        const after = traitsAfter.get(id);
+        if (!after || turnsForm.has(id)) continue;
+        const [from, to] = gained ? [before, after] : [after, before];
+        for (const change of to) {
+          if (from.some((other) => other.marker === change.marker)) continue;
+          const key = `${id}|${change.marker}|${gained}`;
+          if (traitsShown.has(key)) continue;
+          traitsShown.add(key);
+          const read = readTraitMarker(change.marker)!;
+          const giver = by ?? change.by;
+          const credit = giver && giver !== id ? ` (${name(giver)})` : "";
+          beats.push({
+            enemy: phaseEnded || enemy,
+            actor: id,
+            traitChange: { id, marker: change.marker, gained, by: giver },
+            text: gained
+              ? `${name(id)} gains the ${traitTitle(read.trait)} trait${read.span ? ` until the end of the ${read.span}` : ""}${credit}`
+              : `${name(id)} is no longer ${traitTitle(read.trait)}${read.span ? `: the ${read.span} is over` : credit}`,
+          });
+        }
+      }
+      return beats;
+    };
+    // The step has just turned from the player phase to the villain phase: what ends now ended with the player phase.
+    let playerPhaseJustEnded = false;
     for (const e of events) {
+      if (e.type === "stepChanged") playerPhaseJustEnded = e.from.phase === "player" && e.to.phase === "villain";
       if (e.type === "roundStarted") {
         round = e.round;
         // The engine starts the new round just after its hero phase: that phase belongs to it.
@@ -2154,31 +2267,23 @@ export class BattleModel {
           text: `Overkill: ${e.amount} damage spills onto ${name(e.toInstanceId)}`,
           overkill: { to: e.toInstanceId, amount: e.amount },
         });
-      } else if (
-        e.type === "lastingEffectAdded" &&
-        e.effect.kind === "traitGrant" &&
-        e.effect.trait &&
-        !e.effect.loses
-      ) {
-        // A trait the hero gains for a while (Rocket Boots: "gain the Aerial trait until the end of the phase"): the
-        // log says so, as the hero's card does (`cardFacts`), since other cards ask for it (Supersonic Punch's 8).
-        const hero = result.state.players[0]!.identity.instanceId;
-        const trait = String(e.effect.trait);
-        const until =
-          e.effect.duration.kind === "endOfPhase"
-            ? " until the end of the phase"
-            : e.effect.duration.kind === "endOfRound"
-              ? " until the end of the round"
-              : "";
-        if (
-          traitsOf(result.state, hero, TABLE_DEPS).includes(e.effect.trait) &&
-          !traitsOf(this.#game, hero, TABLE_DEPS).includes(e.effect.trait)
-        )
-          this.#beats.push({
-            enemy,
-            actor: hero,
-            text: `${name(hero)} gains the ${trait.charAt(0) + trait.slice(1).toLowerCase()} trait${until}`,
-          });
+      } else if (e.type === "lastingEffectAdded" && e.effect.kind === "traitGrant" && !e.effect.loses) {
+        // A trait gained for a while (Rocket Boots: "gain the Aerial trait until the end of the phase"): its tab lands on
+        // each card it reached, as it happens (playtest 2026-11-29: Iron Man's card never said he was Aerial).
+        addedTraitGrants.set(e.effect.id, e.effect);
+        this.#beats.push(...traitBeats(true, e.effect.scope.selfInstanceId));
+      } else if (e.type === "lastingEffectEnded") {
+        // ...and lifts off as it ends, at the end of the phase, before the villain phase plays out.
+        const ended = this.#game.lastingEffects.find((effect) => effect.id === e.id) ?? addedTraitGrants.get(e.id);
+        if (ended?.kind === "traitGrant" && !ended.loses) {
+          const lost = traitBeats(false, ended.scope.selfInstanceId);
+          // The engine turns to the villain phase, then ends the player phase's effects: on the table they end with the
+          // player phase, before its banner (RRG 1.8 "End of Player Phase", p. 18).
+          const banner = this.#beats.map((b) => b.phase).lastIndexOf("villain");
+          if (playerPhaseJustEnded && banner >= 0)
+            this.#beats.splice(banner, 0, ...lost.map((b) => ({ ...b, enemy: false })));
+          else this.#beats.push(...lost);
+        }
       } else if (e.type === "lastingEffectAdded" && e.effect.kind === "costReduction") {
         this.#beats.push({
           enemy,
@@ -2524,6 +2629,11 @@ export class BattleModel {
           });
       }
     }
+    for (const gained of [false, true]) {
+      const beats = traitBeats(gained, null, heroPhase >= 0);
+      this.#beats.splice(modifierIndex, 0, ...beats);
+      modifierIndex += beats.length;
+    }
     const committed = commitObserver?.({
       model: this,
       before: this.#game,
@@ -2576,7 +2686,7 @@ export class BattleModel {
         ...countersOf(state, id),
       ]
         .filter((m) => m.count > 0)
-        .concat(statModifiers(state, id)),
+        .concat(statModifiers(state, id), traitMarkers(state, id)),
       hp: Math.max(0, remainingHitPoints(state, id, TABLE_DEPS) ?? 0),
       exhausted: instance?.exhausted ?? false,
     };
@@ -2662,7 +2772,7 @@ export class BattleModel {
       attachedTo: instance?.attachedTo ?? null,
       showAsFullCard,
       markers: ["ally", "hero_identity", "villain", "minion"].includes(card?.type ?? "")
-        ? [...markers, ...statModifiers(state, id)]
+        ? [...markers, ...statModifiers(state, id), ...traitMarkers(state, id)]
         : markers,
       name: shortIdentityNameOf(state, id) ?? faceUpName(state, id),
       ...(card?.type === "minion" || card?.type === "ally"
@@ -3363,13 +3473,9 @@ export class BattleModel {
             SCHEME_ICON_TEXT[icon] ? [SCHEME_ICON_TEXT[icon]] : [],
           )
         : [];
-    // Traits the hero has gained for now (Rocket Boots' Aerial): what cards that ask for a trait read. The hero only: a
-    // villain's traits are on its stages, not its card, so every one of them would read as gained.
-    const printedTraits = ((face as { traits?: readonly unknown[] } | undefined)?.traits ?? []).map(String);
-    const gained = (id === identity.instanceId ? traitsOf(state, id as InstanceId, TABLE_DEPS) : [])
-      .map(String)
-      .filter((trait) => !printedTraits.includes(trait))
-      .map((trait) => `Now ${trait.charAt(0) + trait.slice(1).toLowerCase()}`);
+    // Traits gained for now (Rocket Boots' Aerial), on any character: what cards that ask for a trait read, as its tab
+    // on the card says (`gainedTraits` reads a villain's printed traits off the stage it shows).
+    const gained = gainedTraits(state, id as InstanceId).map(({ marker }) => `Now ${traitMarkerWords(marker)}`);
     // A printed [energy] icon reads as a word: "Spend a [energy] resource" is "Spend an energy resource".
     return [stats.join(" "), ...gained, text.replace(/\ba (?=energy\b)/g, "an "), ...icons].filter(Boolean).join(" · ");
   }

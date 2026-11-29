@@ -14,6 +14,7 @@ in `main.ts` is where each is played out. Add a line here whenever a new treatme
 | Damage, healing                                  | The strike, a burst and the hit-point label; healing floats green off the card                                            | `hit`, `statusChange` (damage, minus)          |
 | Threat placed or removed                         | Threat chips fly onto or off the scheme, the number floats                                                                | `threat`                                       |
 | A stat changes (+1 ATK)                          | A stat token on the card, with a ring                                                                                     | `modifier`                                     |
+| A trait is gained or ends (Aerial)               | The card rings, the trait is stamped with the card giving it under it, its tab drops on or lifts off                      | `traitChange`                                  |
 | An enemy activates                               | It lifts, is stamped Attacks / Schemes, aims at its target                                                                | `enemyActivation`, `scheming`, `attackAim`     |
 | An encounter card is dealt, revealed, resolved   | Flies facedown to the player, turns up in the middle to be read, then to its place or pile                                | `encounterDeal`, `reveal`, `encounterResolved` |
 | An attachment arrives                            | Revealed, then flies onto its host and tucks beside it                                                                    | `reveal` (the "equip" flight)                  |
@@ -42,7 +43,8 @@ in `main.ts` is where each is played out. Add a line here whenever a new treatme
 | Retaliate                                                   | A pill with its amount on the character's plate; the hit back is stamped "Retaliate", with the card giving it under it when it isn't printed (`BattleCard.retaliate`, `hit.retaliate`) |
 | A villain that can't be hurt for now                        | The lock pill on its plate with the rule's words; the attack pick is asked and says why, as for Guard (`guard.why`)                                                                    |
 | A rule holding a card down (can't ready, can't change form) | A lock pill on its plate; the hero's menu says what and which card (`BattleCard.held`)                                                                                                 |
-| A stat raised or lowered                                    | A stat token on the card                                                                                                                                                               |
+| A stat raised or lowered                                    | A stat token beside the printed stat it changes (on its row, right of the printed column; hit points on the foot's bar), never over a printed number (`placeTokens`)                   |
+| A trait gained for now (Aerial)                             | A tab over the card's top edge: "+ AERIAL." in the printed traits' capitals, "THIS PHASE" under it when it ends with the phase (`trait-marker.ts`)                                     |
 | A card that can be used now                                 | It is lit; its actions are in its menu                                                                                                                                                 |
 
 ## Paying

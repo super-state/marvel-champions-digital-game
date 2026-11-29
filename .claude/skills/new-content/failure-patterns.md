@@ -51,7 +51,8 @@ fits none, it is a new pattern, so write it in. A fix that only fixes its one ca
 
 - **Seen:** All Tied Up and Media Coverage attached to the hero were in no list the table drew, so their Actions
   couldn't be clicked. An upgrade on an ally (Inspired) was never drawn. A hero's own Actions never reached the menu.
-  Rocket Boots' Aerial trait showed nowhere.
+  Rocket Boots' Aerial trait showed nowhere (fixed 2026-11-29: a gained trait is a tab on the card, `traitChange`;
+  the watcher no longer lets another beat on the card take the credit for a trait).
 - **Root cause:** the table's picture is built from the places earlier packs used. A card in a new place (on the
   identity, on an ally, on a scheme, set aside, in a new game area) falls outside every list.
 - **Ask:** for each card of the pack, every place it can be and every host it can sit on: is it drawn there, can it
@@ -112,7 +113,9 @@ fits none, it is a new pattern, so write it in. A fix that only fixes its one ca
 ### 10. The table can't hold what the pack puts on it
 
 - **Seen:** Ultron's Drones crowded the villain's row; minions, schemes, health badges and waiting cards overlapped
-  (PRs 100, 109, 113, 118, 219). Several attachments on one card (PRs 36, 37).
+  (PRs 100, 109, 113, 118, 219). Several attachments on one card (PRs 36, 37). Iron Man's "+1 ATK" and "+1 HP" lay
+  over his printed DEF (playtest 2026-11-29): tokens are now placed off each kind of card's printed boxes
+  (`tokens3d.ts` `PRINTED`, checked by `token-places.test.ts`).
 - **Root cause:** the layout was sized for the last villain's busiest table.
 - **Ask:** what is the most this pack can put out at once: minions, side schemes, attachments on one card, cards
   under a card, counters of different kinds on one card?
