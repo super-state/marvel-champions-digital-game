@@ -199,9 +199,10 @@ menu.addEventListener("pointerenter", () => clearTimeout(idleTimer));
 menu.addEventListener("pointerleave", (event) => {
   if (event.pointerType === "mouse") idleIfAway();
 });
-addEventListener("pointermove", (event) => {
-  if (event.pointerType === "mouse") mouseLast = true;
-});
+for (const kind of ["pointermove", "pointerdown"] as const)
+  addEventListener(kind, (event) => {
+    if (event.pointerType === "mouse") mouseLast = true;
+  });
 addEventListener(
   "keydown",
   () => {
@@ -320,6 +321,15 @@ function dolly(pose: Pose, k: number) {
 
 /** Moves the menu's camera on by `dt`: following small moves, cutting to a far view (only when `cutting`). */
 function stepView(dt: number, cutting: boolean) {
+  // A view worked out before the room had a size (no width: an endless pull-back) leaves the camera nowhere, and no
+  // move from nowhere ever arrives: start again from where it should be.
+  if (!Number.isFinite(apart(smooth, wanted)) || !Number.isFinite(apart(shown, wanted))) {
+    copyPose(smooth, wanted);
+    copyPose(shown, wanted);
+    cutAt = null;
+    pushAt = null;
+    return;
+  }
   if (pushAt !== null && cutAt === null) {
     // Back from a place, pushing in to the close angle the way choosing it pulled out; or panning out, left alone.
     pushAt = Math.min(pushS, pushAt + dt);
