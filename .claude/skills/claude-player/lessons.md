@@ -158,23 +158,45 @@ cards work in one form only, what each status does and the hand limit.
 - **Spider-Man with Leadership has no Web Kick turn to spare:** Make the Call needs an ally in the discard, so both
   copies are dead in the opening hand; mulligan them. `seen 1×`
 
-### Iron Man (Aggression starter deck) — 0 wins, 3 losses (Rhino, Klaw, Ultron)
+### Iron Man (Aggression starter deck) — 1 win, 7 losses (won against Klaw; lost to Rhino ×2, Klaw, Ultron ×2, Risky Business, Mutagen Formula)
 
-- **His hand size is 1 plus each Tech upgrade (at most 7), so Tony Stark builds first.** Two or three rounds as Tony
-  playing Mark V Armor, Helmet, Rocket Boots, Arc Reactor, Powered Gauntlets, then suit up. As Iron Man with one
-  upgrade the turn ends on a hand of 2. `seen 3×`
+- **His hand size is 1 plus each Tech upgrade (at most 7), so Tony Stark builds first.** The win (Klaw, round 13)
+  came from four rounds as Tony: Mark V Armor, two Gauntlets, Helmet, Arc Reactor, Rocket Boots = 16 HP, hand 7. With
+  only one upgrade out (Mutagen Formula) he ends turns on a hand of 2 and can't afford a Punch. `seen 5×`
+- **But the scheme won't wait for the build.** Five of seven losses were threat: Rhino's Break-In in round 4, Risky
+  Business's Corporate Acquisition (+3 a round), Mutagen Formula's stage 1 filled in the first villain phase. Thwart
+  in round 1 whenever the scheme starts above 1, and clear side schemes the turn they land. `seen 5×`
+- **Stark Tower recycles his Tech cards:** pay with a Tech upgrade, bring it back from the discard pile next round.
+  Flip to Tony at the end of a busy hero turn so Stark Tower and Futurist work the same round. `seen 1×`
 - **His upgrades don't last.** Electric Whip Attack, Caught Off Guard and the like took the Armor (and its +6 HP) in
   every game; his hand size drops with each one. Keep a spare Tech card in hand. `seen 3×`
-- **He runs his deck dry by round 5.** Futurist discards 2 a round and Repulsor Blast 5; the deck ran out in all three
-  games and the reshuffle dealt an encounter card. Use Futurist only for a card you need. `seen 3×`
+- **He runs his deck dry by round 5.** Repulsor Blast discards 5 and Futurist 2 a round; the deck ran out in most
+  games and the reshuffle dealt an encounter card. Use Futurist only for a card you need. `seen 5×`
 - **Arc Reactor is a second action every turn:** thwart, ready, thwart again (main scheme 4 → 0 against Klaw), or
-  ready him to defend after an attack. `seen 3×`
+  ready him in your own turn so he can defend later (no actions in the villain phase). To heal: Arc Reactor, flip to
+  Tony, Recover. `seen 5×`
+- **Defending with Iron Man costs next turn's thwart** (he stays exhausted): block with an ally. In Mutagen Formula
+  that one lost thwart decided the game. `seen 2×`
+- **A stun only stops the attack:** flipping to Tony the round Ultron was stunned let him scheme 5 and finish NORAD.
+  Stay Iron Man the round you stun the villain. `seen 2×`
+- **Hold both Uppercuts for the finish:** with two Gauntlets and Combat Training they took Klaw (II) from 13 to 0 in
+  one turn. `seen 1×`
 - **War Machine's "1 damage to each enemy" is the Ultron card:** both 1-HP Drones broken in one go. It costs him 2,
   so it is a once-or-twice card. `seen 1×`
 - **Rocket Boots' Aerial turns Supersonic Punch into 8** (took Ultron I from 11 to 3). It needs a mental resource,
   and it lasts only the phase. `seen 1×`
 - **Sonic Boom twice in one Klaw game exhausted everything both times**: with no mental card in hand there is no
   paying it. `seen 1×`
+
+### The Green Goblin pack (Iron Man) — 0 wins, 2 losses
+
+- **Risky Business: Corporate Acquisition is the clock** (10 threat, +2 a round, +1 more with Power Drain);
+  Hostile Takeover can go in round 1 to a 3-icon boost. Norman never damages you, but infamy climbs 1-3 a round.
+  Nick Fury's 4 damage removes infamy as Tony with no indirect damage. Goblin flips back fast (All in a Day's Work
+  takes 2 madness), so flip Norman only when you can hit Goblin the same turn. `seen 1×`
+- **Mutagen Formula: stage 1 (2/7) can fill in the first villain phase** if you stay Tony and Goblin's boost is big;
+  thwart or kill the setup Thrall in round 1. In Mutagen Cloud every Goblin minion is +1 acceleration, so kill
+  minions on sight (Tac Team, Nick Fury, Relentless Assault). `seen 1×`
 
 ### Driving the hook
 
@@ -195,13 +217,17 @@ cards work in one form only, what each status does and the hand limit.
 - A deck built at the bench in a page of your own: hold the `?remote` page in headless Playwright with the saved decks
   preloaded into its storage (`mc-table-decks-v1`, and `battle-deck:<hero>` set to the deck's id), and the deal
   picks it up; the matchup line names the deck. `seen 2×`
+- Right after a reveal, the move list inside a `play` reply can be short or empty: call `moves` before choosing.
+  "Don’t defend" has a curly apostrophe, so pick it by number. `seen 2×`
 - Read the whole hand before a villain phase: two Backflips sat unread while Drones hit for 1 each (Ultron game).
   `seen 1×`
 
 ## Try next
 
-- Iron Man: three rounds as Tony building four Tech upgrades before suiting up, with allies thwarting; save Futurist
-  for when the hand is thin; against Ultron, War Machine early for the Drones.
+- Iron Man against Rhino, Risky Business and Mutagen Formula: build as Tony only while the scheme is at 1 or less;
+  a round-1 thwart first (Iron Man flip, thwart, Arc Reactor, thwart), allies to block so he never defends.
+- Bug hunts: shoot several frames ~0.5 s apart around a flip or a stage advance (a single still can't show whether a
+  card turned over); check `errors` every round, since "[table drift]" lines name the number that was wrong.
 - Expert Rhino: Nick Fury or Daredevil plus Mockingbird to clear Breakin' & Takin' in round 1, then hold both Kicks for
   stage III, with Webbed Up ready for the stun turn.
 - Legions of Hydra: thwart Legions of Hydra to 0 before touching Madame Hydra; Spider-Tracer on her for the 3 threat.
@@ -216,6 +242,16 @@ cards work in one form only, what each status does and the hand limit.
 
 ## Recent games
 
+- 2026-11-29 · Iron Man (Aggression) vs Mutagen Formula · lost in round 6, Mutagen Cloud · stage 1 filled in the first
+  villain phase (Goblin's 2-icon boost while Tony built), then +3 acceleration a round from Goblin minions.
+- 2026-11-29 · Iron Man (Aggression) vs Risky Business · lost in round 9, Corporate Acquisition 11/10 · Norman flipped
+  to Goblin twice but Goblin was never hit; an Electromagnetic Pulse boost (+4) at 7 ended it.
+- 2026-11-29 · Iron Man (Aggression) vs Ultron · lost in round 9, knocked out · flipped to Tony while Ultron was
+  stunned, so he schemed NORAD to completion; Gang-Up's three attacks finished a 3-HP Iron Man.
+- 2026-11-29 · Iron Man (Aggression) vs Klaw · **won** in round 13 · four rounds of building as Tony (Mark V Armor,
+  two Gauntlets), every side scheme cleared the turn it landed, two Uppercuts + Gauntlets for 13 on Klaw (II).
+- 2026-11-29 · Iron Man (Aggression) vs Rhino · lost in round 4, The Break-In! 7/7 · Rhino I fell with the scheme at
+  3, Breakin' & Takin' dealt 2 cards, and Advance + a +2 boost filled it.
 - 2026-11-26 · Iron Man (Aggression) vs Ultron · lost in round 5, knocked out · War Machine broke both Drones and an
   Aerial Supersonic Punch left Ultron I on 1 HP, but NORAD kept jumping 4-6 a phase and two Upgraded Drones finished him.
 - 2026-11-26 · Iron Man (Aggression) vs Klaw · lost in round 4, knocked out · two Sonic Booms exhausted everything;
@@ -227,23 +263,3 @@ cards work in one form only, what each status does and the hand limit.
   Nick Fury came down, Retaliate broke the Drones, but Ultron's Drone Factory and Assault on NORAD outran his THW 2.
 - 2026-11-25 · Black Panther (Protection) vs Klaw · lost in round 4, Secret Rendezvous · auto-played; Defense Network's
   Crisis locked the main scheme while Tiger Shark, Weapons Runner and Armored Guard schemed.
-- 2026-11-25 · Black Panther (Protection) vs Rhino · lost in round 4, The Break-In! · auto-played; Killmonger came in
-  with Shadow of the Past, and Wakanda Forever! went as a payment card.
-- 2026-11-25 · Captain Marvel (Justice, built at the bench) vs Rhino · lost in round 6, knocked out · stage one fell
-  in round 5 (Photonic Blast through the Armored Rhino Suit, Nick Fury, Mockingbird); then Assault, Gang-Up and Stampede
-  hit her in one phase. A stunned Rhino schemed the Break-In to 6 while she was Carol.
-- 2026-11-25 · Spider-Man (Leadership, built at the bench) vs Rhino · lost in round 8, knocked out · stage one fell in
-  round 3 (Vision with +2 ATK, Mockingbird, Haymaker); stage two brought Charge and the Ivory Horn (ATK 7), Bomb Scare
-  and Breakin' & Takin', and Stampede finished him.
-
-- 2026-11-25 · She-Hulk (Aggression) vs Ultron · lost in round 6, Countdown to Oblivion 6/5 · auto-played to the end;
-  Relentless Assault's overkill and Tac Team kept the Drones down, but nothing thwarted the last stage.
-- 2026-11-25 · She-Hulk (Aggression) vs Klaw · lost in round 6, Secret Rendezvous · Klaw's first stage fell in round 5
-  (Hulk's physical result, then Uppercut), but she was on 2 HP behind three minions and The "Immortal" Klaw's +10.
-- 2026-11-25 · She-Hulk (Aggression) vs Rhino · lost in round 4, The Break-In! 7/7 · Rhino's first stage fell in round 3
-  (Nick Fury's 4 + his attack); Legal Practice was wasted on her confusion and an auto-player passed Emergency at 6/7.
-- 2026-11-25 · She-Hulk (Aggression) vs Rhino · lost in round 5, The Break-In! 8/7 · Rhino 14 → 2 in round 1; then two
-  side schemes and an auto-player that passed "I Object!".
-- 2026-11-25 · Spider-Man (Justice) vs Rhino, The Doomsday Chair · lost in round 9, knocked out · allies blocked and
-  thwarted well until a driver script declined a defence (10 → 2 HP); stage I fell to basic + Kick, then Rhino (II)
-  attacked three times in one phase. Doomsday Chair and M.O.D.O.K. never came out of the deck.
