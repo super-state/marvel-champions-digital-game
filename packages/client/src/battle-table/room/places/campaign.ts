@@ -770,6 +770,13 @@ export function reset() {
   renderer.domElement.style.cursor = "default";
 }
 
+/** The pictures Campaign's boxes are printed from, to start loading before they are built. */
+export const campaignPictures = (): string[] => [
+  `${CARDS}marvel-villain-back.webp`,
+  `${CARDS}marvel-encounter-back.webp`,
+  ...CAMPAIGNS.map((c) => c.scan),
+];
+
 async function build() {
   // The player's locks seal a box the same way coming soon does, saying what opens it. Drawn once: main.ts starts the
   // page again when a villain unlocks, so the box is drawn open.

@@ -52,11 +52,22 @@ html body {
 }
 /* While the campaign shelf loads over the table (main.ts showShelf), the page stays dark: the bare table never shows. */
 html[data-shelf-loading]::after {
-  content: "";
+  /* The room waits here for the shelves seen from the doorway (room/index.ts, SHELVES_WAIT_MS): say it is loading. */
+  content: "Loading…";
   position: fixed;
   inset: 0;
   z-index: 1001;
+  display: grid;
+  place-items: end center;
+  padding-bottom: 12vh;
   background: #0d0a08;
+  color: rgb(216 200 176 / 0.55);
+  font:
+    600 13px/1 "Public Sans",
+    system-ui,
+    sans-serif;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
 }
 button {
   color: inherit;

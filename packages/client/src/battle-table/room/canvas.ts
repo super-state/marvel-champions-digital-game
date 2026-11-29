@@ -2,13 +2,32 @@
 import * as THREE from "three";
 import { TokenKit } from "../tokens3d.js";
 
+const loading = new Map<string, Promise<HTMLImageElement | null>>();
+
+/**
+ * A picture, loaded once however many ask: the room asks for its shelves' pictures as it opens (`prefetchImages`), and
+ * the shelves' builds get the same loads. One that fails is asked for afresh next time.
+ */
 export function loadImage(url: string): Promise<HTMLImageElement | null> {
-  return new Promise((resolve) => {
-    const image = new Image();
-    image.onload = () => resolve(image);
-    image.onerror = () => resolve(null);
-    image.src = url;
-  });
+  let load = loading.get(url);
+  if (!load) {
+    load = new Promise((resolve) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => {
+        loading.delete(url);
+        resolve(null);
+      };
+      image.src = url;
+    });
+    loading.set(url, load);
+  }
+  return load;
+}
+
+/** Starts loading these pictures now, for a build that will want them shortly. */
+export function prefetchImages(urls: readonly string[]): void {
+  for (const url of urls) void loadImage(url);
 }
 
 /**

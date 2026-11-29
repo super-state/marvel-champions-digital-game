@@ -24,7 +24,16 @@
  */
 import type { Fog } from "three";
 import { camera, closeTo, currentPose, fadeAmount, headTo, moving, newPose, stepCamera } from "./camera.js";
-import { boxesBuilt, campaignPlace, openFromAddress, reset as resetCampaign } from "./places/campaign.js";
+import {
+  boxesBuilt,
+  campaignPictures,
+  campaignPlace,
+  openFromAddress,
+  reset as resetCampaign,
+} from "./places/campaign.js";
+import { shelfPictures } from "./places/hero-shelf.js";
+import { scenarioShelfPictures } from "./places/scenario-shelf.js";
+import { prefetchImages } from "./canvas.js";
 import { play, stepOutro, type ShelfHost } from "./places/campaign-play.js";
 import { decks } from "./places/decks.js";
 import { freePlay, mountFreePlay } from "./places/free-play.js";
@@ -89,6 +98,8 @@ const ahead = newPose();
  * uploads its pictures and builds its shaders, up to a second's stall, which would otherwise land in the menu's cut.
  */
 let warmUp: PlaceId[] = [];
+/** The longest the title waits behind the loading cover for its shelves (`openShelf`). */
+const SHELVES_WAIT_MS = 8000;
 /** Where the camera is (or, while `heading` is set, where it was). */
 let here: PlaceId = "title";
 let heading: PlaceId | null = null;
@@ -292,6 +303,8 @@ export async function openShelf(over: ShelfHost, start?: PlaceId): Promise<void>
   root.focus({ preventScroll: true });
   offerSettings(over.settings?.() ?? []);
   void over.player?.().then(showPlayer, () => showPlayer(null));
+  // The shelves seen from the doorway are printed from these: their loads start now, alongside the room's own build.
+  prefetchImages([...campaignPictures(), ...scenarioShelfPictures(), ...shelfPictures()]);
   await (built ??= Promise.resolve().then(buildShell));
   resize();
   // Whatever place the room was left at (the boxes, after Play) lets go of the pointer and the keys.
@@ -301,6 +314,18 @@ export async function openShelf(over: ShelfHost, start?: PlaceId): Promise<void>
   heading = null;
   padHeld = true;
   const first = startingPlace(start);
+  if (first === "title") {
+    // The boxes on the table, the scenario shelf and the hero shelf behind it are all seen from the doorway: the room
+    // stays behind the page's dark loading cover until they stand there, so none pops in after the title (Adam,
+    // 2026-11-29: "the boxes on the shelf aren't there and then they suddenly appear 5 seconds after"). A slow
+    // connection never holds the title past SHELVES_WAIT_MS; what isn't ready by then comes in as before. Until then
+    // the room counts as on its way there (`data-moving`, which `go` clears on arrival).
+    root.dataset.moving = "";
+    await Promise.race([
+      Promise.allSettled([boxesBuilt() ? null : campaignPlace.build(), decks.build()]),
+      new Promise((done) => setTimeout(done, SHELVES_WAIT_MS)),
+    ]);
+  }
   // The doorway asks for a button press each time the room opens on it; New game, at the boxes, leaves the menu up.
   if (first === "title") resetTitle();
   await go(first, { force: true, now: true });
@@ -308,12 +333,8 @@ export async function openShelf(over: ShelfHost, start?: PlaceId): Promise<void>
   // table starts from there.
   if (first === "campaign") openFromAddress();
   if (first === "title") {
-    // The boxes stand on the table, seen from the doorway: build them once the title is up.
-    if (!boxesBuilt()) setTimeout(() => void campaignPlace.build(), 0);
-    // The hero shelf stands behind the table, seen from the doorway too: its boxes once the title has settled.
-    setTimeout(() => void decks.build().catch(() => undefined), 1500);
     // Then each menu place is drawn once, unseen, so the menu's first cut to it doesn't stall.
-    setTimeout(() => (warmUp = [...MENU]), 2500);
+    setTimeout(() => (warmUp = [...MENU]), 1000);
   }
   renderFrame(stepCamera(0, scene.fog as Fog).blur);
   play.stopped = false;

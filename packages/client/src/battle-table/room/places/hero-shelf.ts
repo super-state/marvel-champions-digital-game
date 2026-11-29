@@ -193,6 +193,9 @@ function sidePrint(hero: ShelfHero, lit: boolean): HTMLCanvasElement {
 /** The hero's card, as `cardArtUrl` finds an identity's scan (the catalogue holds the code, not the card). */
 const scanOf = (hero: ShelfHero) => `${CARD_ART_ROUTE}bundles/cards/${hero.code}.png`;
 
+/** The pictures the hero shelf's boxes are printed from, to start loading before it is built. */
+export const shelfPictures = (): string[] => SHELF_HEROES.map(scanOf);
+
 /** The gold sticker on a favourite's box. */
 function starPrint(): HTMLCanvasElement {
   const [cv, g] = canvas(96, 96);
