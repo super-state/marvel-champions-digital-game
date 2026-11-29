@@ -450,7 +450,8 @@ export interface BattleBeat {
    */
   interruptBy?: { label: string; villain: boolean; subject: string | null };
   deflection?: { card: string; amount: number };
-  modifier?: { id: string; name: string; count: number };
+  /** A stat's modifier changing: its new total `count`, and `change` from what it was (the HP number moves by it). */
+  modifier?: { id: string; name: string; count: number; change: number };
   attackAim?: { source: string; target: string };
   /** A stunned enemy straining to attack; the stun is discarded instead (the next beat). */
   stunnedAttempt?: string;
@@ -2516,7 +2517,7 @@ export class BattleModel {
           this.#beats.splice(modifierIndex++, 0, {
             enemy: heroPhase >= 0 || enemy,
             actor: id,
-            modifier: { id, name: stat, count },
+            modifier: { id, name: stat, count, change: count - before },
             text: count
               ? `${name(id)} now has ${count > 0 ? "+" : ""}${count} ${stat}`
               : `${name(id)} returns to printed ${stat}`,

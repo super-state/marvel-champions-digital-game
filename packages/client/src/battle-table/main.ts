@@ -4206,6 +4206,11 @@ async function present(beats: Snapshot["beats"]) {
       if (card) {
         activationRing(card.id);
         table?.setModifier(card, change.name, change.count);
+        // More or less HP moves the health left by as much (Mark V Armor's +6, The "Immortal" Klaw's +10, either
+        // leaving): the number under the card follows the token, not the next redraw (playtest 2026-11-29: 13 drifts).
+        const label = labels.get(card.id);
+        if (change.name === "HP" && change.change && label?.dataset.hp)
+          updateHpLabel(label, Math.max(0, Number(label.dataset.hp) + change.change));
       }
     }
     if (beat.statusChange) {
