@@ -62,12 +62,14 @@ test("build a legal deck by mouse, save it, and open it again", async ({ page })
   await expect(page.locator("#tray-split")).toHaveText("15 Spider-Man + 0 yours · 40 to 50");
   await expect(legality(page)).toContainText("The deck has 15 cards; a deck must have between 40 and 50");
 
-  await page.getByRole("tab", { name: "Aspect" }).click();
-  await page.getByRole("radio", { name: "Aggression" }).click();
-  await expect(page.getByRole("tab", { name: "Aggression" })).toHaveAttribute("aria-selected", "true");
+  // A new deck chooses its aspect first; the pool is then that aspect's cards and Basic's, together.
+  const aspects = page.locator("#aspect-dialog");
+  await expect(aspects).toHaveAttribute("open", "");
+  await aspects.getByRole("button", { name: /Aggression/ }).click();
+  await expect(aspects).not.toHaveAttribute("open", "");
+  await expect(page.locator("#deck-aspect")).toContainText("Aggression");
+  await expect(page.locator("#pool-count")).toHaveText("19 cards for Spider-Man · Aggression");
   await pictureCheck(page);
-  await clickEveryCard(page, 2);
-  await page.getByRole("tab", { name: "Basic" }).click();
   await clickEveryCard(page, 2);
   await expect(legality(page)).toHaveText(/Legal deck: 4\d cards\./);
   const built = await total(page).textContent();
@@ -91,7 +93,7 @@ test("build a legal deck by mouse, save it, and open it again", async ({ page })
   await expect(page.getByRole("button", { name: /Spidey Smash/ })).toContainText("Aggression");
   await page.getByRole("button", { name: /Spidey Smash/ }).click();
   await expect(page.getByLabel("Deck name")).toHaveValue("Spidey Smash");
-  await expect(page.getByRole("tab", { name: "Aggression" })).toBeVisible();
+  await expect(page.locator("#deck-aspect")).toContainText("Aggression");
   const reopened = Number((await total(page).textContent())!.split(" ")[0]);
   expect(reopened).toBe(Number(built!.split(" ")[0]) - 1);
 });
@@ -109,26 +111,29 @@ test("build a legal deck by keyboard alone", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(total(page)).toHaveText("15 cards");
 
-  // [ turns back a page to the aspects; up to the aspect choices, along to Protection, Enter chooses it.
-  await page.keyboard.press("BracketLeft");
-  await expect(page.getByRole("tab", { name: "Aspect" })).toHaveAttribute("aria-selected", "true");
-  await page.keyboard.press("ArrowUp");
-  await expect(page.locator(":focus")).toHaveText("Aggression");
+  // The aspect choice opens on She-Hulk's starter aspect (Aggression, the first): along to Protection, Enter chooses it,
+  // and the focus goes to the pool's first card.
+  await expect(page.locator(":focus")).toContainText("Aggression");
   for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
-  await expect(page.locator(":focus")).toHaveText("Protection");
+  await expect(page.locator(":focus")).toContainText("Protection");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("radio", { name: "Protection" })).toHaveAttribute("aria-checked", "true");
-  // Protection is the last choice, so Tab steps on to the binder's first card.
-  await page.keyboard.press("Tab");
+  await expect(page.locator("#deck-aspect")).toContainText("Protection");
   const firstCard = await page.locator(".binder-card").first().getAttribute("data-deck-card");
   await expect(page.locator(":focus")).toHaveAttribute("data-deck-card", firstCard!);
-  await enterEveryCard(page, 2);
 
-  // Page Down to Basic, and two of each.
+  // ] narrows the pool to the next kind (Allies), [ goes back to All; Page Down steps through the costs.
+  await page.keyboard.press("BracketRight");
+  await expect(page.getByRole("button", { name: "Allies" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#pool-count")).toHaveText(/^\d+ of 19 cards match$/);
+  await page.keyboard.press("BracketLeft");
+  await expect(page.getByRole("button", { name: "All", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("PageDown");
-  await expect(page.getByRole("tab", { name: "Basic" })).toHaveAttribute("aria-selected", "true");
-  const firstBasic = await page.locator(".binder-card").first().getAttribute("data-deck-card");
-  await expect(page.locator(":focus")).toHaveAttribute("data-deck-card", firstBasic!);
+  await expect(page.getByRole("button", { name: "Cost 0" })).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("PageUp");
+  await expect(page.getByRole("button", { name: "Cost 0" })).toHaveAttribute("aria-pressed", "false");
+
+  // Two of each, from the first card along.
+  await page.locator(".binder-card").first().focus();
   await enterEveryCard(page, 2);
   await expect(legality(page)).toHaveText(/Legal deck: 4\d cards\./);
 
@@ -164,8 +169,11 @@ test("an illegal deck says, in the engine's words, the one thing to fix first", 
   await expect(legality(page)).toHaveAttribute("data-legal", "true");
 
   // Changing the aspect takes out the old aspect's cards, says so, and leaves the deck short.
-  await page.getByRole("tab", { name: "Justice" }).click();
-  await page.getByRole("radio", { name: "Aggression" }).click();
+  // The aspect choice says first what changing would take out.
+  await page.locator("#deck-aspect").click();
+  const aggression = page.locator("#aspect-dialog").getByRole("button", { name: /Aggression/ });
+  await expect(aggression).toContainText("Takes out 14 Justice cards");
+  await aggression.click();
   await expect(page.locator("#builder-notice")).toHaveText(/Aggression chosen: took out \d+ cards of the old aspect\./);
   await expect(legality(page)).toHaveAttribute("data-legal", "false");
   await expect(legality(page)).toContainText(/The deck has \d+ cards; a deck must have between 40 and 50/);
@@ -190,13 +198,12 @@ test("an illegal deck says, in the engine's words, the one thing to fix first", 
   await expect(page.locator(".deck-option", { hasText: "not legal yet" })).toBeVisible();
 });
 
-test("a controller: D-pad through the binder, A adds, X takes out, Y full size, LB / RB change tab", async ({
+test("a controller: D-pad through the binder, A adds, X takes out, Y full size, LB / RB change kind", async ({
   page,
 }) => {
   await installPad(page);
   await page.goto("/battle/decks.html?hero=01001a&deck=new");
-  await expect(page.getByRole("tab", { name: "Basic" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator(":focus")).toHaveClass(/binder-card/);
+  await expect(page.locator("#aspect-dialog")).toHaveAttribute("open", "");
 
   const press = async (button: number): Promise<void> => {
     await setButton(page, button, true);
@@ -206,8 +213,12 @@ test("a controller: D-pad through the binder, A adds, X takes out, Y full size, 
     await frames(page, 3);
   };
 
+  // B closes the aspect choice (the pool is Basic alone until one is chosen).
+  await press(PAD.b);
+  await expect(page.locator("#aspect-dialog")).not.toHaveAttribute("open", "");
+
   // A mouse click first: the pad must still show where its focus is afterwards.
-  await page.locator("#binder-help").click();
+  await page.locator("#pool-count").click();
   await page.locator(".binder-card").first().focus();
   const first = await page.locator(":focus").getAttribute("data-deck-card");
   await press(PAD.right);
@@ -222,10 +233,10 @@ test("a controller: D-pad through the binder, A adds, X takes out, Y full size, 
   await expect(page.locator("#zoom")).toHaveAttribute("open", "");
   await press(PAD.b);
   await expect(page.locator("#zoom")).not.toHaveAttribute("open", "");
-  await press(PAD.lb);
-  await expect(page.getByRole("tab", { name: "Aspect" })).toHaveAttribute("aria-selected", "true");
   await press(PAD.rb);
-  await expect(page.getByRole("tab", { name: "Basic" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("button", { name: "Allies" })).toHaveAttribute("aria-pressed", "true");
+  await press(PAD.lb);
+  await expect(page.getByRole("button", { name: "All", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
 test("save, rename, duplicate and delete a deck", async ({ page }) => {
@@ -266,7 +277,6 @@ test("save, rename, duplicate and delete a deck", async ({ page }) => {
 
   // Unsaved changes ask before leaving.
   await options.filter({ hasText: "Webs Deluxe" }).click();
-  await page.getByRole("tab", { name: "Basic" }).click();
   await page.locator('.binder-card[aria-disabled="false"]').first().click();
   await page.getByRole("button", { name: /Heroes/ }).click();
   await expect(page.locator("#confirm-text")).toHaveText("Leave without saving your changes?");
@@ -279,6 +289,7 @@ test.describe("at phone width", () => {
 
   test("a card opens full size from its magnifier, with add and take out", async ({ page }) => {
     await page.goto("/battle/decks.html?hero=01001a&deck=new");
+    await page.locator("#aspect-cancel").tap();
     await page.locator(".zoom-btn").first().tap();
     await expect(page.locator("#zoom")).toHaveAttribute("open", "");
     await page.locator("#zoom-add").tap();
@@ -292,6 +303,7 @@ test.describe("at phone width", () => {
 
   test("a swipe through the binder that ends over a card or its magnifier presses nothing", async ({ page }) => {
     await page.goto("/battle/decks.html?hero=01001a&deck=new");
+    await page.locator("#aspect-cancel").tap();
     const scroller = page.locator("#binder-cards");
     await expect(page.locator(".binder-card")).toHaveCount(11);
     const zoom = (await page.locator(".zoom-btn").nth(1).boundingBox())!;

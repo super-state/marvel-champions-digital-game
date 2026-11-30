@@ -247,6 +247,49 @@ export function binderPage(draft: Draft, tab: BinderTab, aspect?: CoreAspect): r
     });
 }
 
+/** The cost buckets a pool filter can pick: a card's printed cost, 5 and up together. */
+export type CostBucket = (typeof COST_BUCKETS)[number];
+
+/** What the pool shows: one kind, one cost, the aspect's cards or Basic's, or everything (null). */
+export interface PoolFilter {
+  readonly kind: DeckKind | null;
+  readonly cost: CostBucket | null;
+  readonly source: "aspect" | "basic" | null;
+}
+
+export const NO_FILTER: PoolFilter = { kind: null, cost: null, source: null };
+
+export const costBucketOf = (card: AnyCard): CostBucket | null => {
+  const cost = costOf(card);
+  return cost < 0 ? null : COST_BUCKETS[Math.min(cost, COST_BUCKETS.length - 1)]!;
+};
+
+/**
+ * The pool (deck builder design, 2026-11-30): everything this deck may take, the chosen aspect's cards and Basic's
+ * together, in one list by kind then cost, narrowed by `filter`. Before an aspect is chosen it is Basic alone. The
+ * hero's own cards are never here (`heroBand`).
+ */
+export function poolPage(draft: Draft, filter: PoolFilter = NO_FILTER): readonly BinderCard[] {
+  const all = [
+    ...(draft.aspects.length > 0 && filter.source !== "basic" ? binderPage(draft, "aspect") : []),
+    ...(filter.source !== "aspect" ? binderPage(draft, "basic") : []),
+  ];
+  return all
+    .filter((entry) => filter.kind === null || entry.card.type === filter.kind)
+    .filter((entry) => filter.cost === null || costBucketOf(entry.card) === filter.cost)
+    .sort(
+      (a, b) =>
+        kindOrder(a.card) - kindOrder(b.card) || costOf(a.card) - costOf(b.card) || a.name.localeCompare(b.name),
+    );
+}
+
+/** How many different cards an aspect brings to the pool, for the aspect choice ("8 Justice cards"). */
+export const aspectCardCount = (aspect: CoreAspect): number =>
+  BUILDER_POOL.filter((card) => isDeckCard(card) && card.aspect === aspect).length;
+
+/** How many copies choosing `aspect` would take out of this deck (the old aspect's cards), before choosing it. */
+export const copiesLeavingFor = (draft: Draft, aspect: CoreAspect): number => chooseAspect(draft, aspect).removed;
+
 const kindOrder = (card: AnyCard): number => (DECK_KINDS as readonly string[]).indexOf(card.type);
 
 /** The printed cost, or -1 for a card with none (resources). X costs are not in the Core Set. */
