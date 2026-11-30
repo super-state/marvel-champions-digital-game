@@ -12,7 +12,11 @@ import {
   chooseAspect,
   copiesLeft,
   corePlayerOf,
+  NO_FILTER,
+  aspectCardCount,
+  copiesLeavingFor,
   deckChart,
+  poolPage,
   deckSplit,
   heroBand,
   legalityOf,
@@ -151,6 +155,46 @@ describe("the binder", () => {
     draft = removeCopy(draft, basic.cardId);
     expect(quantityOf(draft, basic.cardId)).toBe(0);
     expect(draft.cards.some((l) => l.cardId === basic.cardId)).toBe(false);
+  });
+});
+
+describe("the pool", () => {
+  it("is the chosen aspect's cards and Basic's together, by kind then cost, never the hero's own", () => {
+    const draft = starterDraft(SPIDER_MAN);
+    const pool = poolPage(draft);
+    expect(pool).toHaveLength(19);
+    expect(new Set(pool.map((c) => c.card.aspect))).toEqual(new Set(["justice", "basic"]));
+    const kinds = pool.map((c) => ["ally", "event", "support", "upgrade", "resource"].indexOf(c.card.type));
+    expect(kinds).toEqual([...kinds].sort((a, b) => a - b));
+    const own = new Set(heroBand(draft).lines.map((l) => l.cardId));
+    expect(pool.some((c) => own.has(c.cardId))).toBe(false);
+  });
+
+  it("is Basic alone until an aspect is chosen", () => {
+    const pool = poolPage(ownCardsDraft(SPIDER_MAN));
+    expect(pool.length).toBe(11);
+    expect(pool.every((c) => c.card.aspect === "basic")).toBe(true);
+  });
+
+  it("narrows by kind, cost and aspect-or-Basic, together", () => {
+    const draft = starterDraft(SPIDER_MAN);
+    const allies = poolPage(draft, { ...NO_FILTER, kind: "ally" });
+    expect(allies.length).toBeGreaterThan(0);
+    expect(allies.every((c) => c.card.type === "ally")).toBe(true);
+    const twos = poolPage(draft, { ...NO_FILTER, cost: "2" });
+    expect(twos.every((c) => "cost" in c.card && c.card.cost === 2)).toBe(true);
+    // A cost filter leaves out resources, which have none.
+    expect(poolPage(draft, { ...NO_FILTER, kind: "resource", cost: "0" })).toEqual([]);
+    const basicEvents = poolPage(draft, { kind: "event", cost: null, source: "basic" });
+    expect(basicEvents.every((c) => c.card.aspect === "basic" && c.card.type === "event")).toBe(true);
+    expect(poolPage(draft, { ...NO_FILTER, source: "aspect" }).every((c) => c.card.aspect === "justice")).toBe(true);
+  });
+
+  it("says before an aspect change how many cards it would take out", () => {
+    const draft = starterDraft(SPIDER_MAN);
+    expect(copiesLeavingFor(draft, "aggression")).toBe(14);
+    expect(copiesLeavingFor(draft, "justice")).toBe(0);
+    expect(aspectCardCount("justice")).toBe(8);
   });
 });
 

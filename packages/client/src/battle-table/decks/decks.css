@@ -246,6 +246,7 @@ body.decks-page {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  min-width: 0;
   border: 2px solid color-mix(in srgb, var(--tint) 55%, #000);
   border-radius: var(--r-lg);
   background:
@@ -256,54 +257,186 @@ body.decks-page {
     var(--shadow-1);
   transition: border-color 200ms;
 }
-.decks .binder-tabs {
+/* The pool's quick filters: chips that press on and off, reachable by the pad (LB / RB kind, LT / RT cost). */
+.decks .pool-filters {
   display: flex;
-  gap: 4px;
-  padding: 8px 10px 0;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 12px 14px 8px;
+  border-bottom: 1px solid var(--line);
 }
-.decks .binder-tab {
-  min-height: 40px;
-  padding: 0 16px;
+.decks .pool-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.decks .pool-label {
+  margin-right: 3px;
+  color: var(--text-3);
+  font: 700 11px/1 var(--font-ui);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.decks .pool-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
   border: 1px solid var(--line-strong);
-  border-bottom: none;
-  border-radius: var(--r-sm) var(--r-sm) 0 0;
+  border-radius: var(--r-pill);
   background: var(--bg-2);
   color: var(--text-2);
   font-weight: 700;
+  font-size: 14px;
   cursor: var(--cursor-hand, pointer);
 }
-.decks .binder-tab[aria-selected="true"] {
-  background: color-mix(in srgb, var(--tint) 28%, var(--bg-3));
-  border-color: var(--tint);
+.decks .pool-chip-num {
+  justify-content: center;
+  min-width: 34px;
+  padding: 0 8px;
+}
+.decks .pool-chip[data-aspect]::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--tint);
+}
+.decks .pool-chip:hover {
+  border-color: var(--text-3);
   color: var(--text);
 }
-.decks .aspect-picker {
+.decks .pool-chip[aria-pressed="true"] {
+  border-color: var(--gold);
+  background: var(--gold);
+  color: var(--gold-ink);
+}
+.decks .pool-bar {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 10px 12px 0;
-}
-.decks .aspect-picker[hidden] {
-  display: none;
-}
-.decks .aspect-chip {
+  align-items: center;
+  gap: 10px;
   min-height: 40px;
-  padding: 0 14px;
-  border: 2px solid color-mix(in srgb, var(--tint) 60%, #000);
+  padding: 2px 14px 0;
+}
+.decks .pool-count {
+  flex: 1;
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.decks .pool-clear {
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+.decks .pool-empty {
+  grid-column: 1 / -1;
+  margin: 20px 0;
+  color: var(--text-3);
+  text-align: center;
+}
+
+/* The deck's aspect, beside its name: the pool takes its colour; pressing it opens the aspect choice. */
+.decks .aspect-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px 0 10px;
+  border: 1px solid color-mix(in srgb, var(--tint) 60%, var(--line-strong));
   border-radius: var(--r-pill);
   background: color-mix(in srgb, var(--tint) 12%, var(--bg-2));
   font-weight: 800;
   cursor: var(--cursor-hand, pointer);
 }
-.decks .aspect-chip[aria-checked="true"] {
-  border-color: var(--tint);
+.decks .aspect-badge i {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
   background: var(--tint);
-  color: #111;
 }
-.decks .binder-help {
-  margin: 8px 14px 4px;
-  color: var(--text-2);
+.decks .aspect-badge em {
+  color: var(--text-3);
   font-size: 13px;
+  font-style: normal;
+  font-weight: 600;
+}
+.decks .aspect-badge:hover {
+  border-color: var(--tint);
+}
+
+/* The aspect choice: a tile per aspect, what it does, and what changing to it would take out. */
+.decks .aspect-dialog[open] {
+  width: min(880px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 20px;
+  box-sizing: border-box;
+  overflow: auto;
+}
+.decks .aspect-dialog h2 {
+  margin: 0;
+  font: 800 22px/1.2 var(--font-ui);
+}
+.decks .aspect-dialog-sub {
+  margin: 6px 0 16px;
+  color: var(--text-2);
+}
+.decks .aspect-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+.decks .aspect-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 170px;
+  padding: 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--tint) 24%, var(--bg-1)), var(--bg-1) 70%);
+  text-align: left;
+  cursor: var(--cursor-hand, pointer);
+}
+.decks .aspect-tile:hover {
+  border-color: var(--tint);
+}
+.decks .aspect-tile[aria-pressed="true"] {
+  border: 2px solid var(--tint);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--tint) 35%, transparent);
+}
+.decks .aspect-tile strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 800 18px/1.2 var(--font-ui);
+}
+.decks .aspect-tile strong i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--tint);
+}
+.decks .aspect-tile-line {
+  color: var(--text-2);
+  font-size: 14px;
+}
+.decks .aspect-tile small {
+  margin-top: auto;
+  color: var(--text-3);
+  font-size: 12px;
+}
+.decks .aspect-tile-note {
+  min-height: 1.3em;
+  color: var(--text);
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 700;
+}
+.decks .aspect-tile-note[data-warn] {
+  color: var(--threat);
 }
 .decks .binder-cards {
   display: grid;
@@ -802,7 +935,7 @@ body.decks-page {
     min-height: 100dvh;
   }
   .decks .builder-body {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .decks .binder-cards {
     max-height: 62dvh;
@@ -846,7 +979,19 @@ body.decks-page {
   .decks .builder-actions .btn {
     padding: 0 12px;
   }
-  .decks .binder-tab {
+  /* The filters keep to one line that scrolls sideways, so the cards start near the top. */
+  .decks .pool-filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 8px 10px;
+    scrollbar-width: none;
+  }
+  .decks .pool-group {
+    flex-wrap: nowrap;
+  }
+  .decks .pool-chip {
+    flex: none;
+    min-height: 32px;
     padding: 0 10px;
     font-size: 13px;
   }
