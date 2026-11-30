@@ -25,6 +25,32 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "0.3.4",
+    title: "Pick up where you left off",
+    changes: [
+      {
+        // PR 326.
+        kind: "new",
+        text: "Your game is kept as you play. Reload the page and you are straight back in it; close the tab and come back later, and Continue at the top of the menu picks it up.",
+      },
+      {
+        // PR 329.
+        kind: "new",
+        text: "If the table ever breaks mid-game, a small notice offers to send a report (add a few words, or none) or to reload. Nothing is sent unless you press Send.",
+      },
+      {
+        // PR 330.
+        kind: "better",
+        text: "The table opens sooner: it has less than half as much to load before the first card is dealt.",
+      },
+      {
+        // PR 334.
+        kind: "better",
+        text: "Fewer short freezes during play, most of all on busy villain turns and the first time a card is played.",
+      },
+    ],
+  },
+  {
     version: "0.3.3",
     title: "Play it again",
     changes: [
