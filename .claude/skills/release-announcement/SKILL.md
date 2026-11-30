@@ -10,7 +10,7 @@ Every announcement goes out in **English and Spanish**. The input is the release
 goes in **before** the release PR is merged. The web build carries it first, but nobody sees it on the release
 history's list until GitHub calls that release latest, so it can merge ahead of the release safely.
 
-The v0.45.0, v0.40.0, v0.39.0 and v0.38.0 announcements are the models. Read all three before writing: `packages/client/public/releases/` for the v0.39.0 and v0.40.0 pages, and `docs/screenshots/releases/` for each release's images and headers. v0.38.0 has no page, so read its ten images and `gh release view v0.38.0`; it shows how to carry a call to action, "We need your controller", through a release. Build the page directly in the repo. The PR's Netlify preview is where it gets reviewed, so there is no artifact step.
+The v0.45.0, v0.40.0, v0.39.0 and v0.38.0 announcements are the models. Read all three before writing: `packages/old-2d-game/public/releases/` for the v0.39.0 and v0.40.0 pages, and `docs/screenshots/releases/` for each release's images and headers. v0.38.0 has no page, so read its ten images and `gh release view v0.38.0`; it shows how to carry a call to action, "We need your controller", through a release. Build the page directly in the repo. The PR's Netlify preview is where it gets reviewed, so there is no artifact step.
 
 ## 1. Gather
 
@@ -37,7 +37,7 @@ node scripts/release-credits.mjs notes <previous> origin/main <version>
 
 ## 1a. Where the report is published
 
-A report is published in two places from the same folder, `packages/client/public/releases/<version>/`:
+A report is published in two places from the same folder, `packages/old-2d-game/public/releases/<version>/`:
 
 - **The game's site** (Netlify today): `public/` ships with the client build, so the report is at
   `/releases/<version>/` there, inside the history page at `/releases/#<version>`, and in every app bundle.
@@ -85,7 +85,7 @@ The `og:image` follows the same rule.
 
 ## 3. Build the report
 
-Copy `packages/client/public/releases/<latest>/` to `<version>/` and rewrite it. Both reports have the same shape; v0.39.0 shows how a big visual feature fills a band, and v0.40.0 how many stories sit side by side. Keep the shape:
+Copy `packages/old-2d-game/public/releases/<latest>/` to `<version>/` and rewrite it. Both reports have the same shape; v0.39.0 shows how a big visual feature fills a band, and v0.40.0 how many stories sit side by side. Keep the shape:
 
 - `<title>`, `description`, the `og:` tags and every `<latest>` in the file, including both `data-history-link` links
   to `../index.html#<version>`, which the history page removes when it embeds the report.
@@ -169,7 +169,7 @@ or post to Discord yourself.
 
 ## 6. Wire it in
 
-- `RELEASE_NOTICE_VERSION` in `packages/client/src/view/release-notice.ts`, which `view/release-notice.test.ts` checks
+- `RELEASE_NOTICE_VERSION` in `packages/old-2d-game/src/view/release-notice.ts`, which `view/release-notice.test.ts` checks
   has a report.
 - The `/shadowland-info.html` redirect in `netlify.toml`, which older builds' title bar opens. It lives wherever the
   game itself is served; if the game has moved off Netlify, update the redirect in its new host's config too.
@@ -183,7 +183,7 @@ or post to Discord yourself.
   inside it, write a short temporary `.changes/<version>.md`, restart the dev server (the notes are read when it
   starts), and delete the file afterwards.
 - **The landing page.** Build it (`pnpm --filter @mc/client site:build:landing`, which needs the art:
-  `pnpm assets:fetch art`) with the temporary `.changes/<version>.md` in place, and serve `packages/client/dist-landing`
+  `pnpm assets:fetch art`) with the temporary `.changes/<version>.md` in place, and serve `packages/old-2d-game/dist-landing`
   with any static server. The news should still show the previous release, since GitHub hasn't published the new one.
   Then load it with GitHub's latest answered as the new version (in Playwright, `page.route` on
   `https://api.github.com/repos/quincarter/marvel-champions-digital-game/releases/latest`, fulfilling the real response

@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const repoRoot = path.resolve(__dirname, "..", "..");
 export const defaultReleaseDir = path.join(repoRoot, "release");
-export const clientDir = path.join(repoRoot, "packages", "client");
+export const clientDir = path.join(repoRoot, "packages", "old-2d-game");
 export const tauriTargetDir = path.join(clientDir, "src-tauri", "target");
 export const androidAppDir = path.join(clientDir, "android", "app");
 
@@ -48,11 +48,11 @@ export function getProjectVersion() {
  * download from the release page: `MarvelChampions-<version>-<OS>-<architecture>[-<kind>].<ext>`, e.g.
  * `MarvelChampions-0.21.0-macOS-AppleSilicon-arm64.dmg`. Hyphens, not spaces: GitHub turns a space in an asset name
  * into a dot. Both the CI release job (stage-release-assets.mjs) and local builds name files here, and the in-app
- * update notice matches these names (packages/client/src/platform/update-check.ts).
+ * update notice matches these names (packages/old-2d-game/src/platform/update-check.ts).
  *
  * Every name carries its card language (`MC_CARD_LANG`, issue #337) right after the version, English included:
  * `MarvelChampions-0.37.0-EN-Windows-x64-Setup.exe`, `MarvelChampions-0.37.0-ES-Android.apk`. That is where the update
- * notice reads it (`assetLanguage` in packages/client/src/art/card-language.ts); releases before the tag have none and
+ * notice reads it (`assetLanguage` in packages/old-2d-game/src/art/card-language.ts); releases before the tag have none and
  * are English.
  */
 export const ASSET_PREFIX = "MarvelChampions";

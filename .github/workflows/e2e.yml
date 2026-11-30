@@ -1,4 +1,4 @@
-# End-to-end regression (`docs/guided-mode.md` §4 G11, `packages/client/e2e/`): the Playwright suite that drives the
+# End-to-end regression (`docs/guided-mode.md` §4 G11, `packages/old-2d-game/e2e/`): the Playwright suite that drives the
 # tutorial, the campaign and scenario smokes and the wave 6 screens through a real headless browser against the
 # client's own Vite dev server.
 #
@@ -47,7 +47,7 @@ jobs:
           bundles: card-art music art
       - name: Read the Playwright version
         id: playwright
-        run: echo "version=$(pnpm --filter @mc/client exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(pnpm --filter @mc/old-2d-game exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
       - name: Cache Chromium
         id: chromium-cache
         uses: actions/cache@v6
@@ -56,18 +56,18 @@ jobs:
           key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - name: Install Chromium
         if: steps.chromium-cache.outputs.cache-hit != 'true'
-        run: pnpm --filter @mc/client exec playwright install --with-deps chromium
+        run: pnpm --filter @mc/old-2d-game exec playwright install --with-deps chromium
       - name: Install Chromium system libraries
         if: steps.chromium-cache.outputs.cache-hit == 'true'
-        run: pnpm --filter @mc/client exec playwright install-deps chromium
+        run: pnpm --filter @mc/old-2d-game exec playwright install-deps chromium
       - name: Run e2e (shard ${{ matrix.shard }} of ${{ strategy.job-total }})
         env:
           E2E_WORKERS: ${{ inputs.workers }}
-        run: pnpm --filter @mc/client e2e --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+        run: pnpm --filter @mc/old-2d-game e2e --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       - name: Upload Playwright report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: playwright-report-shard-${{ matrix.shard }}
-          path: packages/client/playwright-report/
+          path: packages/old-2d-game/playwright-report/
           retention-days: 14

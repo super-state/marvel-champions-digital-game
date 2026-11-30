@@ -11,12 +11,12 @@
  * server: the board hooks the steps are found through exist only in dev (`import.meta.env.DEV`).
  *
  *   node scripts/profile-payment.mjs --make-save --replay replay.json --save artifacts/perf/pay-save.json
- *   node scripts/profile-payment.mjs --save artifacts/perf/pay-save.json --card i19 --pick i21 --pick i26  *     --build main=../main/packages/client --build branch=packages/client --runs 5
+ *   node scripts/profile-payment.mjs --save artifacts/perf/pay-save.json --card i19 --pick i21 --pick i26  *     --build main=../main/packages/old-2d-game --build branch=packages/old-2d-game --runs 5
  *
  * Options:
  *   --make-save          Write the save instead of measuring (needs --replay; starts `vite` in --client)
  *   --replay <path>      An issue report's replay JSON ({ config, commands })
- *   --client <dir>       The client package the dev server runs in (default packages/client)
+ *   --client <dir>       The client package the dev server runs in (default packages/old-2d-game)
  *   --save <path>        The saved-games rows to write or read
  *   --build <name=dir>   A client package to measure. Repeatable; runs are interleaved across them.
  *   --card <id>          The hand card to pay for
@@ -38,7 +38,7 @@ function parse(argv) {
   const options = {
     makeSave: false,
     replay: null,
-    client: "packages/client",
+    client: "packages/old-2d-game",
     save: null,
     builds: [],
     card: null,

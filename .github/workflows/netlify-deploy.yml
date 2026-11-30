@@ -135,7 +135,7 @@ jobs:
             echo "Building the preview with Spanish card art." >> "$GITHUB_STEP_SUMMARY"
           fi
       - id: build
-        run: pnpm --filter @mc/client build
+        run: pnpm --filter @mc/old-2d-game build
       # Once the game lives on Cloudflare, the old Netlify address serves the "we have moved" page in production instead
       # of the game (site/moved, vite.site.config.ts): a page on this origin is the only thing that can still read the
       # saves web players left here. Set the repository variable SITE_MOVED to "true" to switch; PR previews keep
@@ -146,8 +146,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          pnpm --filter @mc/client site:build:moved
-          echo "dir=packages/client/dist-moved" >> "$GITHUB_OUTPUT"
+          pnpm --filter @mc/old-2d-game site:build:moved
+          echo "dir=packages/old-2d-game/dist-moved" >> "$GITHUB_OUTPUT"
 
       # A pull request's preview also carries the two site pages, so they can be checked on a real host before they go
       # live: the landing page at /_site/landing/ and the moved page at /_site/moved/ (which reads the preview's own
@@ -158,7 +158,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           for site in landing moved; do
-            pnpm --filter @mc/client exec vite build --config vite.site.config.ts --mode "$site"               --base "/_site/$site/" --outDir "$GITHUB_WORKSPACE/packages/client/dist/_site/$site" --emptyOutDir
+            pnpm --filter @mc/old-2d-game exec vite build --config vite.site.config.ts --mode "$site"               --base "/_site/$site/" --outDir "$GITHUB_WORKSPACE/packages/old-2d-game/dist/_site/$site" --emptyOutDir
           done
 
       - name: Deploy
@@ -178,8 +178,8 @@ jobs:
             message="PR #${{ github.event.pull_request.number }}@${COMMIT_REF:0:7}"
           fi
           # The CLI sees the pnpm workspace and needs the app named; --dir still resolves from the repo root.
-          dir="${{ steps.moved.outputs.dir || 'packages/client/dist' }}"
-          npx --yes netlify-cli@27.10.0 deploy --no-build --filter @mc/client --dir "$dir" "${target[@]}" \
+          dir="${{ steps.moved.outputs.dir || 'packages/old-2d-game/dist' }}"
+          npx --yes netlify-cli@27.10.0 deploy --no-build --filter @mc/old-2d-game --dir "$dir" "${target[@]}" \
             --message "$message" --json > deploy.json
           url=$(jq -r 'if .url and (env.GITHUB_EVENT_NAME == "push") then .url else .deploy_url end' deploy.json)
           echo "url=$url" >> "$GITHUB_OUTPUT"
@@ -351,7 +351,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: swatinem/rust-cache@v2
         with:
-          workspaces: packages/client/src-tauri -> target
+          workspaces: packages/old-2d-game/src-tauri -> target
           key: linux-preview
       - run: pnpm install --frozen-lockfile
       - name: Fetch media assets
@@ -359,7 +359,7 @@ jobs:
         with:
           bundles: card-art music art
       - name: Build the AppImage
-        working-directory: packages/client
+        working-directory: packages/old-2d-game
         env:
           # Discord Rich Presence's public application id, compiled in; empty keeps the default.
           MC_DISCORD_APP_ID: ${{ vars.DISCORD_APP_ID }}
@@ -374,7 +374,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          built=$(find packages/client/src-tauri/target -path "*bundle/appimage/*.AppImage" | head -n 1)
+          built=$(find packages/old-2d-game/src-tauri/target -path "*bundle/appimage/*.AppImage" | head -n 1)
           if [ ! -f "$built" ]; then
             echo "::error::The AppImage was not found under src-tauri/target."
             exit 1
@@ -507,8 +507,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          pnpm --filter @mc/client site:build:moved
-          pnpm --filter @mc/client site:build:landing
+          pnpm --filter @mc/old-2d-game site:build:moved
+          pnpm --filter @mc/old-2d-game site:build:landing
 
   # The deploy itself, on a push to main: landing-deploy.yml builds again inside its one concurrency group, shared with
   # the deploy release-on-merge.yml runs once a release is published, so two deploys of mc-landing never overlap and a
@@ -573,10 +573,10 @@ jobs:
         uses: ./.github/actions/assets
       - name: Build
         if: steps.secrets.outputs.ready == 'true'
-        run: pnpm --filter @mc/client game:build:cloudflare
+        run: pnpm --filter @mc/old-2d-game game:build:cloudflare
       - name: Deploy
         if: steps.secrets.outputs.ready == 'true'
-        working-directory: packages/client
+        working-directory: packages/old-2d-game
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

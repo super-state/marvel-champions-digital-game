@@ -117,7 +117,7 @@ body:
         - Every time
         - Sometimes
         - Happened once
-  # Filled in by the game's Report an issue link (`packages/client/src/view/issue-report.ts`). It is the only field the
+  # Filled in by the game's Report an issue link (`packages/old-2d-game/src/view/issue-report.ts`). It is the only field the
   # link fills: GitHub can put a prefilled field back to its link value when the form redraws, which undid edits and
   # dropped image uploads in the fields people type into (#273).
   - type: textarea

@@ -7,12 +7,12 @@ built with three.js. It started as a fork of Quin Carter's 2D game and keeps tha
 fan-made and non-commercial; Marvel Champions, its card text, artwork and characters belong to Fantasy Flight Games
 and Marvel.
 
-| Part                 | Where                                                                                | What to do with it                                                                                            |
-| -------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| The 3D table         | `packages/client/src/battle-table/`, page `packages/client/battle/index.html`        | This is what we build. Almost all work happens here.                                                          |
-| Rules and cards      | `packages/engine`, `packages/content`, `packages/cards`                              | Keep. The 3D table runs on them. Change them only to fix a bug the 3D table hits, never to restyle or rework. |
-| The old 2D game      | the rest of `packages/client/src`, `packages/client/e2e`                             | Going away over time. Build nothing new in it and don't polish it.                                            |
-| Other platform parts | `packages/sync-worker`, `packages/mod-sdk`, desktop and phone wrappers, the websites | Leave alone unless asked.                                                                                     |
+| Part                 | Where                                                                            | What to do with it                                                                                            |
+| -------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| The 3D table         | `packages/client/src/battle-table/`, page `packages/client/battle/index.html`    | This is what we build. Almost all work happens here.                                                          |
+| Rules and cards      | `packages/engine`, `packages/content`, `packages/cards`                          | Keep. The 3D table runs on them. Change them only to fix a bug the 3D table hits, never to restyle or rework. |
+| The old 2D game      | `packages/old-2d-game` (moved out of `packages/client` on 30 Nov 2026)           | Going away: waiting for Adam's yes to delete it. Build nothing new in it and don't polish it.                 |
+| Other platform parts | `packages/sync-worker`, `packages/mod-sdk`, the old game's wrappers and websites | Leave alone unless asked.                                                                                     |
 
 The 3D table imports nothing from the old 2D game (30 Nov 2026): the helpers it used to borrow (names, stats, prompts,
 payments, card art paths, campaign story text) are its own copies in `src/battle-table/inherited/`, and

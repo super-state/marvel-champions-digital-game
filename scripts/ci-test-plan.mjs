@@ -65,7 +65,7 @@ const soakExcludes = SOAKS.flatMap((soak) => soak.paths)
 const WAVE_SHARDS = { 6: 2, 7: 3, 8: 3, 9: 3, 10: 2 };
 // The client's one slow file, a two-hero Breakout soak (5 to 6 minutes), runs alone; the other ~490 files are mostly
 // import time (Phaser) and split in two. The client job took 10 to 13 minutes as one (2026-10-16).
-const CLIENT_SOAK = "packages/client/src/view/breakout-two-hero-soak.test.ts";
+const CLIENT_SOAK = "packages/old-2d-game/src/view/breakout-two-hero-soak.test.ts";
 const CLIENT_SHARDS = 2;
 const shards = (count) => Array.from({ length: count }, (_, index) => index + 1);
 const capitalized = (text) => text[0].toUpperCase() + text.slice(1);
@@ -93,12 +93,12 @@ const include = [
         ...shards(CLIENT_SHARDS).map((part) => ({
           name: `client (${part}/${CLIENT_SHARDS})`,
           title: `Game client tests, part ${part} of ${CLIENT_SHARDS}`,
-          args: `--project @mc/client --exclude "**/${CLIENT_SOAK.replace(/^packages\/client\//, "")}" --shard=${part}/${CLIENT_SHARDS}`,
+          args: `--project @mc/old-2d-game --exclude "**/${CLIENT_SOAK.replace(/^packages\/old-2d-game\//, "")}" --shard=${part}/${CLIENT_SHARDS}`,
         })),
         {
           name: "client (Breakout soak)",
           title: "Breakout two-hero soak",
-          args: `--project @mc/client ${CLIENT_SOAK}`,
+          args: `--project @mc/old-2d-game ${CLIENT_SOAK}`,
         },
       ]
     : []),

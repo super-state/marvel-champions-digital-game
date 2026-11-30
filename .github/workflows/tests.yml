@@ -79,10 +79,10 @@ jobs:
       # The client's tests read the real card art, music and art folders, and the content package's
       # watermarked-scans.test.ts reads every English scan (#495). Without them those tests pass on an empty folder.
       - name: Fetch media assets
-        if: contains(matrix.args, '@mc/client') || contains(matrix.args, '@mc/content')
+        if: contains(matrix.args, '@mc/old-2d-game') || contains(matrix.args, '@mc/content')
         uses: ./.github/actions/assets
         with:
-          bundles: ${{ contains(matrix.args, '@mc/client') && 'card-art music art' || 'card-art' }}
+          bundles: ${{ contains(matrix.args, '@mc/old-2d-game') && 'card-art music art' || 'card-art' }}
       # The community content packs (content-packs/community.json pins the registry commit): the mod SDK's per-pack
       # tests and the client's pack tests read them. One shallow fetch of one commit.
       - name: Fetch the community packs

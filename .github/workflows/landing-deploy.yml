@@ -80,7 +80,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           # Fail rather than ship the stats page without its numbers if GitHub doesn't answer; the live page stays.
           STATS_REQUIRED: "1"
-        run: pnpm --filter @mc/client site:build:landing
+        run: pnpm --filter @mc/old-2d-game site:build:landing
       - name: Check that main hasn't moved on
         id: current
         if: steps.secrets.outputs.ready == 'true' && steps.counts.outputs.changed != 'false'
@@ -99,7 +99,7 @@ jobs:
         if: >-
           steps.secrets.outputs.ready == 'true' && steps.counts.outputs.changed != 'false' &&
           steps.current.outputs.deploy == 'true'
-        working-directory: packages/client
+        working-directory: packages/old-2d-game
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

@@ -14,22 +14,10 @@
       "port": 5190
     },
     {
-      "name": "client",
+      "name": "old-2d-game",
       "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["--filter", "@mc/client", "dev"],
-      "port": 5173
-    },
-    {
-      "name": "client-5183",
-      "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["--filter", "@mc/client", "exec", "vite", "--port", "5183", "--strictPort"],
+      "runtimeArgs": ["--filter", "@mc/old-2d-game", "exec", "vite", "--port", "5183", "--strictPort"],
       "port": 5183
-    },
-    {
-      "name": "client-mise",
-      "runtimeExecutable": "C:/Users/quinc/scoop/shims/mise.exe",
-      "runtimeArgs": ["exec", "--", "pnpm", "--filter", "@mc/client", "dev"],
-      "port": 5173
     }
   ]
 }

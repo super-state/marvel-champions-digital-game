@@ -7,7 +7,7 @@
  * pane throttles to ~1 fps, so it cannot show a tween mid-flight).
  *
  * Needs the dev server up on http://localhost:5173 (`mise dev` / `pnpm dev`).
- * Uses the dev-only `?screen=` jumps in `packages/client/src/scenes/boot.ts`.
+ * Uses the dev-only `?screen=` jumps in `packages/old-2d-game/src/scenes/boot.ts`.
  *
  * Usage:
  *   node scripts/shoot-app.mjs --screen inspect --size desktop --out artifacts/qa/inspect-desktop.png

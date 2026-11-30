@@ -156,7 +156,7 @@ PY
 
 # --- Update (from the game, or by hand) ----------------------------------------------------------------------------
 
-# The game shows these MC_UPDATE lines' meaning on screen (packages/client/src/view/steam-update.ts). Steam isn't
+# The game shows these MC_UPDATE lines' meaning on screen (packages/old-2d-game/src/view/steam-update.ts). Steam isn't
 # touched: the entry already points at the AppImage's path, and Steam may be what started the game.
 if [ "$update" = 1 ]; then
   [ -n "$language" ] || language="$(marker_value language)"

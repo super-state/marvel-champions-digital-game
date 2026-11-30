@@ -1,0 +1,68 @@
+import { execSync } from "node:child_process";
+import { defineConfig } from "vite";
+import { bundleMode, cardArtPlugin, cardLanguageOf, carriedLanguagesOf, servedLanguages } from "./vite-card-art.js";
+import { marvelcdbImportPlugin } from "./vite-marvelcdb-import.js";
+import { releaseHistoryPlugin } from "./vite-release-history.js";
+
+/**
+ * The old 2D game (moved here from packages/client on 30 Nov 2026, unchanged; the 3D table is packages/client).
+ *
+ * The engine runs in a module worker (PLAN.md Phase 4), so the worker format is
+ * ES rather than the default IIFE — an IIFE worker can't `import` the engine.
+ *
+ * `cardArtPlugin` serves `/card-art/*` from this origin. Card art has to be
+ * same-origin or WebGL won't accept it as a texture; see vite-card-art.ts.
+ *
+ * `marvelcdbImportPlugin` serves `/api/marvelcdb-import/*` the same way, for
+ * MarvelCDB deck import by URL/id (PLAN.md Phase 9, dev/preview-only; paste
+ * is the fallback that works in a production build). See
+ * vite-marvelcdb-import.ts.
+ */
+/**
+ * The commit this bundle is built from, for the Title footer's version stamp (`src/view/app-version.ts`). Netlify
+ * sets `COMMIT_REF` on every deploy; a local or CI build asks git; with neither, the stamp is just the release.
+ */
+function buildCommit(): string {
+  const fromNetlify = process.env.COMMIT_REF?.trim();
+  if (fromNetlify) return fromNetlify.slice(0, 7);
+  try {
+    return execSync("git rev-parse --short=7 HEAD", { stdio: ["ignore", "pipe", "ignore"] })
+      .toString()
+      .trim();
+  } catch {
+    return "";
+  }
+}
+
+export default defineConfig(({ command }) => ({
+  // `__CARD_LANG__`: the build language of the card scans (`MC_CARD_LANG`, `src/art/card-language.ts`).
+  // `__CARD_LANGS__`: every language the bundle carries (`MC_CARD_LANGS`), or in dev every one the dev server serves.
+  define: {
+    __BUILD_COMMIT__: JSON.stringify(buildCommit()),
+    __CARD_LANG__: JSON.stringify(cardLanguageOf()),
+    // Only a pool copy writes the other languages; `all` and `none` builds offer the build language alone.
+    __CARD_LANGS__: JSON.stringify(
+      (command !== "build"
+        ? servedLanguages()
+        : bundleMode() === "pool"
+          ? carriedLanguagesOf()
+          : [cardLanguageOf()]
+      ).join(","),
+    ),
+  },
+  plugins: [cardArtPlugin(), marvelcdbImportPlugin(), releaseHistoryPlugin()],
+  worker: { format: "es" },
+  build: {
+    target: "es2022",
+    rolldownOptions: { input: { game: "index.html" } },
+    // Phaser is large and ships as one chunk; the warning adds nothing here.
+    chunkSizeWarningLimit: 2000,
+  },
+  server: {
+    host: true,
+    // Never watch the Tauri build tree: cargo rewrites executables under
+    // src-tauri/target while a desktop build runs, and a watch handle on one
+    // of them fails with EBUSY on Windows and takes the whole dev server down.
+    watch: { ignored: ["**/src-tauri/**", "**/android/**", "**/ios/**"] },
+  },
+}));
