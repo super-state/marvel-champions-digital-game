@@ -84,7 +84,8 @@ type check, a whole test run) through `bash scripts/heavy-turn.sh <command>` so 
   opens a task per thing he spots, often several at once. Each task: its own worktree and branch, the fix, a look in
   the browser, push (the push check), PR, merge right away, then `git -C D:/AdamsWorkspace/mc pull --ff-only` at once:
   the dev server sees the files change and Adam's open table reloads by itself within seconds (checked 2026-11-22;
-  a full reload, so the game in progress restarts). Don't batch fixes or hold one back
+  a full reload: the game in progress comes back where it was, `record/in-progress.ts`, unless the fix changed what its
+  moves do, and then it is dropped and the room opens). Don't batch fixes or hold one back
   for another. End with one line: "Live in your game now" (or why not). If main moved while you worked, merge it into
   your branch and let the push check re-test; if another task is mid-edit on the same lines of `main.ts` or
   `table.ts`, finish after it rather than both editing at once. Bigger or riskier work still asks Adam first.
@@ -114,8 +115,11 @@ type check, a whole test run) through `bash scripts/heavy-turn.sh <command>` so 
   game). `pnpm table:game` lists the latest games; `pnpm table:game <game id or player name>` saves one to
   `packages/client/.table-games/` and prints how to replay it with `record/replay.ts` (the model, so beats and log come
   out as the player saw them). Replay on the code of the game's version (`git checkout table-v<version>`): a later fix
-  can change what a move does. Adam can open one from `/admin` (Latest games, "Whole game"). A game is saved only when
-  it ends; one left mid-way isn't kept.
+  can change what a move does. Adam can open one from `/admin` (Latest games, "Whole game"). A game is saved on the site
+  only when it ends. A game in progress is kept in the player's own browser (`record/in-progress.ts`, localStorage,
+  deal plus moves plus a fingerprint) so a reload or a reopened tab picks it up: straight back in on a reload at the
+  table, "Continue" at the top of the room's menu in a reopened tab. A kept game this code plays differently is
+  dropped, never shown half-right.
 - **The Windows app** (Adam, 2026-11-29, for his ROG Xbox Ally): `apps/table-desktop`, the test site in a full-screen
   window of its own, so one build serves every later version. `pnpm table:app` builds the installer; it sits on the
   `table-v0.3.0` GitHub release. Rebuild only when that folder changes (its README).

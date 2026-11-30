@@ -1092,6 +1092,18 @@ export function isDifficulty(id: unknown): id is Difficulty {
 /** The module the villain's scenario recommends: what a game adds unless another is chosen. */
 export const recommendedModule = (villain: VillainId): ModuleId => VILLAINS.find((each) => each.id === villain)!.module;
 
+/**
+ * A step the player took towards a move that isn't one yet (`BattleModel.openSteps`): the call they made, to make again
+ * after a reload.
+ */
+export type OpenStep =
+  | { do: "pick"; id: string }
+  | { do: "field"; id: string; kind: string }
+  | { do: "hero"; kind: string }
+  | { do: "choose"; id: string | null }
+  | { do: "many"; ids: string[] }
+  | { do: "toggle"; id: string };
+
 /** A deck the player built, as the deal takes it: the hero's identity, the chosen aspects and one card id per copy. */
 export interface BuiltDeck {
   /** The saved deck's id and name, carried to the game so its record can say which deck played. */
@@ -1332,8 +1344,29 @@ export class BattleModel {
   /** How many times each revealed card's When Revealed has resolved since it was revealed (`BattleBeat.again`). */
   #whenRevealedRuns = new Map<string, number>();
   #game!: GameState;
-  #actions!: LegalActions;
-  #plays = new Map<string, LegalAction>();
+  /**
+   * What the player may do in the game on the table, and the cards they may play from it: worked out the first time
+   * they are asked for after a move. A game played back after a reload (`record/in-progress.ts`) goes through every
+   * move without asking, which halves its time.
+   */
+  #legal: { actions: LegalActions; plays: Map<string, LegalAction> } | null = null;
+  get #actions(): LegalActions {
+    return this.#legalNow().actions;
+  }
+  get #plays(): ReadonlyMap<string, LegalAction> {
+    return this.#legalNow().plays;
+  }
+  #legalNow() {
+    if (!this.#legal) {
+      const actions = legalActions(this.#game, this.#game.players[0]!.playerId, TABLE_DEPS);
+      const plays = new Map<string, LegalAction>();
+      if (actions.kind === "turn")
+        for (const entry of actions.legal)
+          if (entry.action.kind === "playCard") plays.set(entry.action.instanceId, entry);
+      this.#legal = { actions, plays };
+    }
+    return this.#legal;
+  }
   #windowPicks: string[] = [];
   #payment: PaymentState | null = null;
   #subject: InstanceId | null = null;
@@ -1388,6 +1421,15 @@ export class BattleModel {
   #sent: Command | null = null;
   /** The deal this game came from, for the replay; null for a dev set-up (`arrange`), which a replay can't redo. */
   #dealt: ReplayDeal | null = null;
+  /** The steps taken since the last move towards one not made yet (`openSteps`). */
+  #steps: OpenStep[] = [];
+  /** How deep in the player's own calls this is: a call one makes on its way (choose's chooseMany) is no step. */
+  #depth = 0;
+  /**
+   * Hears every change a reload should come back to: a move going in, an undo, a step towards a move (a card picked
+   * to pay for, a resource picked). The table saves the game in progress from it (`record/in-progress.ts`).
+   */
+  onChange: (() => void) | null = null;
 
   /**
    * The cards defeated as Drones that still lie in the discard pile, and their names: a question about that defeat
@@ -1445,6 +1487,11 @@ export class BattleModel {
     return this.#game;
   }
 
+  /** The last move's beats, as the snapshot gives them (read only: a game played back rebuilds its log from them). */
+  get beats(): readonly BattleBeat[] {
+    return this.#beats;
+  }
+
   /** The engine's events of every move this game, undone moves left out (read only, for the saved record). */
   get events(): readonly GameEvent[] {
     return this.#events;
@@ -1477,6 +1524,7 @@ export class BattleModel {
     this.#events.length = previous.events;
     this.#moves.length = previous.moves;
     this.#setGame(previous.game, []);
+    this.onChange?.();
     return true;
   }
 
@@ -1539,13 +1587,7 @@ export class BattleModel {
     this.#drawn = drawn;
     this.#game = state;
     this.#eitherOrSpending = null;
-    this.#actions = legalActions(state, state.players[0]!.playerId, TABLE_DEPS);
-    this.#plays.clear();
-    if (this.#actions.kind === "turn") {
-      for (const entry of this.#actions.legal) {
-        if (entry.action.kind === "playCard") this.#plays.set(entry.action.instanceId, entry);
-      }
-    }
+    this.#legal = null;
     this.#clearPayment();
   }
 
@@ -2644,6 +2686,54 @@ export class BattleModel {
     this.#events.push(...events);
     this.#setGame(result.state, drawn);
     committed?.();
+    if (!this.#depth) this.onChange?.();
+  }
+
+  /**
+   * The steps taken since the last move towards one not made yet, which the engine knows nothing of: a card picked
+   * from the hand and being paid for (its target, the resources picked so far), an ability's cost being picked, the
+   * "Spend" half of an either-or. With the replay's moves they bring a reloaded table back to the same question.
+   */
+  get openSteps(): readonly OpenStep[] {
+    return this.#steps;
+  }
+
+  /** Takes a step again (`openSteps`); false when it can't be taken now. */
+  redoStep(step: OpenStep): boolean {
+    switch (step.do) {
+      case "pick":
+        return this.pick(step.id);
+      case "field":
+        return this.fieldAction(step.id, step.kind);
+      case "hero":
+        return this.heroAction(step.kind);
+      case "choose":
+        return this.choose(step.id);
+      case "many":
+        return this.chooseMany(step.ids);
+      case "toggle":
+        return this.#step(step, () => this.#toggle(step.id));
+    }
+    return false;
+  }
+
+  /**
+   * One of the player's own calls: kept as a step when it went through without making a move (a move clears the
+   * steps), and heard by `onChange`. A call another makes on its way is part of that one.
+   */
+  #step<T>(step: OpenStep, run: () => T): T {
+    if (this.#depth) return run();
+    const moves = this.#history.length;
+    this.#depth++;
+    let result: T;
+    try {
+      result = run();
+    } finally {
+      this.#depth--;
+    }
+    if (result !== false && this.#history.length === moves) this.#steps.push(step);
+    this.onChange?.();
+    return result;
   }
 
   /**
@@ -3245,6 +3335,10 @@ export class BattleModel {
   }
 
   pick(id: string): boolean {
+    return this.#step({ do: "pick", id }, () => this.#pick(id));
+  }
+
+  #pick(id: string): boolean {
     const entry = this.#plays.get(id);
     if (!entry || this.#subject || this.#game.pendingChoice) return false;
     if (entry.action.kind !== "playCard") return false;
@@ -3314,30 +3408,42 @@ export class BattleModel {
   }
 
   toggle(id: string): void {
-    if (!this.snapshot().payment?.sources.some((s) => s.id === id && s.available)) return;
+    this.#step({ do: "toggle", id }, () => this.#toggle(id));
+  }
+
+  /** False when `id` isn't a way to pay right now (nothing changes, and no step is kept). */
+  #toggle(id: string): boolean {
+    if (!this.snapshot().payment?.sources.some((s) => s.id === id && s.available)) return false;
     if (!this.#payment) {
       this.#windowPicks = this.#windowPicks.includes(id)
         ? this.#windowPicks.filter((s) => s !== id)
         : [...this.#windowPicks, id];
       this.#view = null;
-      return;
+      return true;
     }
     this.#payment = togglePayment(this.#payment, id);
     this.#view = null;
+    return true;
   }
 
   cancel(): void {
     // Spending an either-or's resources called off: back to its two halves.
     if (this.snapshot().choice?.eitherOr === "spend") {
       this.#eitherOrSpending = null;
+      this.#steps = [];
       this.#view = null;
+      this.onChange?.();
       return;
     }
     if (!this.#payment && this.snapshot().payment) this.chooseMany([]);
-    else this.#clearPayment();
+    else {
+      this.#clearPayment();
+      this.onChange?.();
+    }
   }
 
   #clearPayment(): void {
+    this.#steps = [];
     this.#windowPicks = [];
     this.#payment = null;
     this.#targetPick = null;
@@ -3725,6 +3831,10 @@ export class BattleModel {
   }
 
   fieldAction(id: string, kind: string): boolean {
+    return this.#step({ do: "field", id, kind }, () => this.#fieldAction(id, kind));
+  }
+
+  #fieldAction(id: string, kind: string): boolean {
     const power = this.#allyPowers(id).find(({ action }) => action.kind === kind);
     if (power) return this.#usePower(power);
     const entry = this.#fieldAbilities(id).find((action) => action.kind === kind)?.entry;
@@ -3741,10 +3851,14 @@ export class BattleModel {
   }
 
   heroAction(kind: string): boolean {
+    return this.#step({ do: "hero", kind }, () => this.#heroAction(kind));
+  }
+
+  #heroAction(kind: string): boolean {
     const entry = this.#heroEntries().find((e) => e.action.kind === kind);
     if (entry) return this.#usePower(entry);
     // One of the identity's own Action abilities (Rechannel, Commander).
-    return this.fieldAction(this.#game.players[0]!.identity.instanceId, kind);
+    return this.#fieldAction(this.#game.players[0]!.identity.instanceId, kind);
   }
 
   /**
@@ -3891,6 +4005,10 @@ export class BattleModel {
   }
 
   choose(id: string | null): boolean {
+    return this.#step({ do: "choose", id }, () => this.#choose(id));
+  }
+
+  #choose(id: string | null): boolean {
     if (this.#targetPick) {
       const entry = this.#targetPick;
       const target = entry.targets.find((candidate) => candidate === id);
@@ -3983,6 +4101,10 @@ export class BattleModel {
   }
 
   chooseMany(ids: readonly string[]): boolean {
+    return this.#step({ do: "many", ids: [...ids] }, () => this.#chooseMany(ids));
+  }
+
+  #chooseMany(ids: readonly string[]): boolean {
     const answered = this.#answerEitherOr(ids);
     if (answered !== null) return answered;
     if (this.spendPays(ids) === false) return false;
