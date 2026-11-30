@@ -79,7 +79,13 @@ export default defineConfig(({ command }) => ({
   worker: { format: "es" },
   build: {
     target: "es2022",
-    rolldownOptions: { input: { game: "index.html", battle: "battle/index.html" } },
+    // The release check's test build (`MC_TABLE_E2E_BUILD=1`, `.githooks/battle-gate.sh`) is the 3D table's pages
+    // alone, with the deck builder's own page (dev server only otherwise) for its spec.
+    rolldownOptions: {
+      input: process.env.MC_TABLE_E2E_BUILD
+        ? { battle: "battle/index.html", decks: "battle/decks.html" }
+        : { game: "index.html", battle: "battle/index.html" },
+    },
     // Phaser is large and ships as one chunk; the warning adds nothing here.
     chunkSizeWarningLimit: 2000,
   },

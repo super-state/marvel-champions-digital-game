@@ -29,6 +29,8 @@ extracted_pngs/
 playwright-report/
 test-results/
 blob-report/
+# The release check's test build of the 3D table (.githooks/battle-gate.sh)
+packages/client/.e2e-dist/
 .vitest/
 
 # Local Discord exports (other people's messages; never commit)

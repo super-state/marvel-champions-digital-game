@@ -132,7 +132,20 @@ if (!redeploy) {
 }
 
 console.log(`ship-table: building ${tag} (${head.slice(0, 9)})`);
-run("pnpm", ["--filter", "@mc/client", "build"], { VITE_TABLE_VERSION: version, MC_CARD_ART: "pool" });
+// NODE_ENV=production whatever this shell says: the release check's test build is the same page with
+// NODE_ENV=development, which keeps the dev-only hooks (`?scene=`, the play hook) a player must never get.
+run("pnpm", ["--filter", "@mc/client", "build"], {
+  VITE_TABLE_VERSION: version,
+  MC_CARD_ART: "pool",
+  NODE_ENV: "production",
+  MC_TABLE_E2E_BUILD: "",
+});
+const assetsDir = path.join(dist, "assets");
+const testHooks = readdirSync(assetsDir).some(
+  (f) => f.endsWith(".js") && readFileSync(path.join(assetsDir, f), "utf8").includes("__battlePlay"),
+);
+if (testHooks)
+  fail("the build carries the dev-only play hook (__battlePlay): it was built as a test build, not for players");
 
 // A checkout without the card scans (a fresh worktree: they come from `pnpm assets:fetch`, not git) still builds,
 // with every face drawn as a generated frame. Never ship that.

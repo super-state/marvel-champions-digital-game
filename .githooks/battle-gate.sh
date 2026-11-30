@@ -44,8 +44,16 @@ fail() {
   exit 1
 }
 
-echo "3D table gate: type check and 3D table tests on $(git rev-parse --short "$sha") (about a minute)..."
-(cd "$root" && pnpm battle:check) || fail "the type check or the unit tests did not pass"
+# The type check and unit tests are remembered on their own too (`battlecheck-`): the push of this same code ran them,
+# so a ship right after skips the 1 to 5 minutes they take (2026-11-30).
+checked="battlecheck-${key#battle-}"
+if [ -f "$stamps" ] && grep -q -x "$checked" "$stamps"; then
+  echo "3D table gate: the type check and 3D table tests already passed on this code."
+else
+  echo "3D table gate: type check and 3D table tests on $(git rev-parse --short "$sha") (about a minute)..."
+  (cd "$root" && pnpm battle:check) || fail "the type check or the unit tests did not pass"
+  echo "$checked" >> "$stamps"
+fi
 
 # File names only: Playwright reads each argument as a pattern matched against the spec's path.
 every="$(ls "$root/packages/client/e2e" | grep -E 'battle.*\.spec\.ts$' || true)"
@@ -85,32 +93,82 @@ if [ -n "$specs" ]; then
   echo "$me $root" > "$lock/owner"
   trap 'rm -rf "$lock"' EXIT INT TERM
 
-  # A port nobody is listening on, for the reason the e2e gate gives: a dev server left running by another checkout
-  # would have the specs test that checkout's code.
-  port="$(node -e 'const s=require("net").createServer();s.listen(0,()=>{console.log(s.address().port);s.close()})')"
-  report="$(mktemp -t battle-gate.XXXXXX)"
-  trap 'rm -f "$report"; rm -rf "$lock"' EXIT INT TERM
+  # Most specs run against a test build of the 3D table served by `vite preview` (`E2E_PREVIEW_DIR`,
+  # playwright.config.ts), not the dev server: a page then loads a few bundled files instead of a thousand modules the
+  # dev server transforms on request, which ran it out of memory past two browsers and made a ship's browser tests take
+  # 12 to 31 minutes (2026-11-30). `NODE_ENV=development` keeps the dev-only hooks the specs use (`?scene=`, the play
+  # hook) in that build; `vite build` makes it in under a minute. A spec whose first line says
+  # `// release check: dev server` needs a dev-server-only route and still runs on the dev server, after the rest.
+  # `BATTLE_E2E_DEV=1` runs every spec on the dev server, as before.
+  client="$root/packages/client"
+  # Browsers at a time against the build (`BATTLE_E2E_WORKERS` overrides): measured 2026-11-30 on this PC with other
+  # sessions busy, 78 specs took 7.7 minutes four at a time and 5.2 six at a time, but six starved a controller spec's
+  # timed pad presses once; five is the most that passed every run.
+  BUILT_WORKERS=5
+  built=""
+  devonly=""
+  for s in $specs; do
+    if [ "${BATTLE_E2E_DEV:-}" != "1" ] && ! head -n 1 "$client/e2e/$s" | grep -q '^// release check: dev server'; then
+      built="$built $s"
+    else
+      devonly="$devonly $s"
+    fi
+  done
+  reports=""
+  trap 'rm -f $reports; rm -rf "$lock"' EXIT INT TERM
 
-  # Three at a time unless told otherwise (`BATTLE_E2E_WORKERS`): each spec drives its own WebGL page and times its pad
-  # presses by the clock, so eight at once starved each other (2026-11-21: 5 of 9 failed). Once PR 9 made the pad
-  # presses retry, three passed 17 of 17 twice in 86 s and four 3 times in 72 s, against 235 s one at a time
-  # (2026-11-22).
-  workers="${BATTLE_E2E_WORKERS:-3}"
-  echo "3D table gate: the 3D table's browser tests ($(echo $specs)), port $port, $workers at a time..."
-  # shellcheck disable=SC2086 # one argument per spec
-  (cd "$root/packages/client" &&
-    E2E_PORT="$port" PLAYWRIGHT_JSON_OUTPUT_NAME="$report" pnpm exec playwright test $specs --workers="$workers" \
-      --reporter=list,json) || true
+  # Run some specs (`$1`, one argument per spec) on `$2` workers, with any extra environment in `$3`, writing the
+  # report to `$4`. The verdict is read from the reports below, not the exit codes. Each run gets a port nobody is
+  # listening on, for the reason the e2e gate gives: a server left running by another checkout would have the specs
+  # test that checkout's code.
+  run_specs() {
+    port="$(node -e 'const s=require("net").createServer();s.listen(0,()=>{console.log(s.address().port);s.close()})')"
+    echo "3D table gate: browser tests ($(echo $1)), port $port, $2 at a time${3:+ ($3)}..."
+    # shellcheck disable=SC2086 # one argument per spec, and the environment words
+    (cd "$client" && env $3 E2E_PORT="$port" PLAYWRIGHT_JSON_OUTPUT_NAME="$4"       pnpm exec playwright test $1 --workers="$2" --reporter=list,json) || true
+  }
 
-  # The verdict is read from the report, not the exit code: every test that ran passed, and some did run.
+  # The dev server's few specs run beside the build's, two at a time (three ran the dev server out of memory on a busy
+  # PC, 2026-11-30); their lines are printed once they finish, so the two runs' lines don't mix.
+  devlog=""
+  if [ -n "$devonly" ]; then
+    devreport="$(mktemp -t battle-gate.XXXXXX)"
+    devlog="$(mktemp -t battle-gate.XXXXXX)"
+    reports="$reports $devreport $devlog"
+    run_specs "$devonly" "${BATTLE_E2E_DEV_WORKERS:-2}" "" "$devreport" > "$devlog" 2>&1 &
+    devrun=$!
+  fi
+  if [ -n "$built" ]; then
+    echo "3D table gate: building the 3D table for the browser tests..."
+    rm -rf "$client/.e2e-dist"
+    if (cd "$client" && unset VITE_TABLE_VERSION && NODE_ENV=development MC_TABLE_E2E_BUILD=1 MC_CARD_ART=none       pnpm exec vite build --outDir .e2e-dist --logLevel warn); then
+      builtreport="$(mktemp -t battle-gate.XXXXXX)"
+      reports="$reports $builtreport"
+      run_specs "$built" "${BATTLE_E2E_WORKERS:-$BUILT_WORKERS}" "E2E_PREVIEW_DIR=$client/.e2e-dist" "$builtreport"
+    else
+      echo "3D table gate: the 3D table's test build failed."
+      builtreport="$client/.e2e-dist/no-report.json"
+    fi
+  fi
+  if [ -n "$devonly" ]; then
+    wait "$devrun" || true
+    cat "$devlog"
+  fi
+
+  # Every test that ran passed, and some did run.
   node -e '
     const fs = require("fs");
-    let stats;
-    try { stats = JSON.parse(fs.readFileSync(process.argv[1], "utf8")).stats; } catch { process.exit(1); }
-    const ok = stats && stats.expected > 0 && stats.unexpected === 0 && stats.flaky === 0;
-    console.log(`3D table gate: ${stats.expected} passed, ${stats.unexpected} failed, ${stats.flaky} flaky, ${stats.skipped} skipped.`);
+    const total = { expected: 0, unexpected: 0, flaky: 0, skipped: 0 };
+    for (const file of process.argv.slice(1)) {
+      let stats;
+      try { stats = JSON.parse(fs.readFileSync(file, "utf8")).stats; } catch { stats = null; }
+      if (!stats) { console.log(`3D table gate: a browser-test run left no report (${file}).`); process.exit(1); }
+      for (const k of Object.keys(total)) total[k] += stats[k] ?? 0;
+    }
+    const ok = total.expected > 0 && total.unexpected === 0 && total.flaky === 0;
+    console.log(`3D table gate: ${total.expected} passed, ${total.unexpected} failed, ${total.flaky} flaky, ${total.skipped} skipped.`);
     process.exit(ok ? 0 : 1);
-  ' "$report" || fail "the 3D table's browser tests did not pass"
+  ' ${builtreport:-} ${devreport:-} || fail "the 3D table's browser tests did not pass"
 fi
 
 # Remembered only when every browser test ran: a narrowed run vouches for this change, not for the code as a whole.
