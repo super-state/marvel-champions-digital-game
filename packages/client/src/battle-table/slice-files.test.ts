@@ -21,7 +21,7 @@ describe.each([
 
   test("one file per slice, no more and no fewer", () => {
     const expected = Array.from({ length: slices }, (_, i) => `./${family}-${i + 1}.test.ts`);
-    expect(files.toSorted()).toEqual(expected.toSorted());
+    expect([...files].sort()).toEqual([...expected].sort());
   });
 
   test("each file runs the slice in its name", () => {
