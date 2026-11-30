@@ -14,9 +14,12 @@ and Marvel.
 | The old 2D game      | the rest of `packages/client/src`, `packages/client/e2e`                             | Going away over time. Build nothing new in it and don't polish it.                                            |
 | Other platform parts | `packages/sync-worker`, `packages/mod-sdk`, desktop and phone wrappers, the websites | Leave alone unless asked.                                                                                     |
 
-The 3D table still borrows about 255 files from the old 2D game (mostly `packages/client/src/view/`), so the old game
-can't be deleted yet. Avoid adding new imports from it: each one is something to untangle later. Game state lives only
-in the engine; the 3D table shows it and sends the player's choices back, it never decides an outcome itself.
+The 3D table imports nothing from the old 2D game (30 Nov 2026): the helpers it used to borrow (names, stats, prompts,
+payments, card art paths, campaign story text) are its own copies in `src/battle-table/inherited/`, and
+`standalone.test.ts` fails on any import that reaches outside `src/battle-table/`. Fix the table's copy, never the
+2D game's original; if the table needs something more from the old game, copy it into `inherited/`
+([docs/project/table-standalone-plan.md](docs/project/table-standalone-plan.md)). Game state lives only in the engine;
+the 3D table shows it and sends the player's choices back, it never decides an outcome itself.
 
 ## Adding a hero, scenario or card: the rule works, but did the player see it?
 

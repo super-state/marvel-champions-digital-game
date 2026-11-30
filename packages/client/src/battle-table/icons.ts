@@ -3,7 +3,7 @@
  * by the 3D tokens (painted onto canvas textures). Every icon sits on a 24×24 grid. Original drawings, kept simple
  * so they read at 14px and on a token seen at an angle.
  */
-import "../fonts/champions-icons.css";
+import "./inherited/fonts/champions-icons.css";
 
 interface Layer {
   readonly d: string;

@@ -22,7 +22,7 @@
  */
 import * as THREE from "three";
 import { camera, setPose, type Pose } from "../camera.js";
-import { CAMPAIGN_ART } from "../../../art/campaign-art.js";
+import { CAMPAIGN_ART } from "../../inherited/art/campaign-art.js";
 import { canvas, loadImage, nextFrame, texture } from "../canvas.js";
 import { BACKDROP, ROOM, pointer, raycaster, renderer, say, scene, warmSoft } from "../room.js";
 import { spatialPick, type FocusDirection } from "../../pad/spatial.js";
