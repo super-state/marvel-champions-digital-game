@@ -8,6 +8,7 @@ import { revealAside, type ScreenBox } from "./dock-spot.js";
 import { TokenKit, placeTokens } from "./tokens3d.js";
 import { currentMat, MAT_CHANGED, matLook, type MatId, type MatLook } from "./mats.js";
 import { tuckPath } from "./tuck-path.js";
+import { perfOn, perfRender, perfTime } from "./perf.js";
 import { arrangeHand, moveInHand, rememberOrder, slotAt, type HandSlots } from "./hand-order.js";
 import { type CardRect, type FlightPose, type FlightRoute, flightPose, routeFlight } from "./flight-route.js";
 
@@ -2569,9 +2570,22 @@ export class BattleTable {
           this.#images.load(
             attemptUrl,
             (image) => {
-              made.image = image;
-              made.needsUpdate = true;
-              this.#requestFrame();
+              const show = (picture: HTMLImageElement | ImageBitmap) => {
+                if (this.#disposed) return;
+                made.image = picture;
+                // A bitmap is decoded upside down already (below); an <img> is turned over on the way to the GPU.
+                made.flipY = !(typeof ImageBitmap !== "undefined" && picture instanceof ImageBitmap);
+                made.needsUpdate = true;
+                this.#requestFrame();
+              };
+              // Decoded off the main thread first: handed over as an <img>, each picture was decoded inside the frame
+              // that first showed its card, 11 to 13 ms apiece on a fast PC, so a villain phase bringing out a dozen
+              // new cards froze the table for 150 ms and more (measured 2026-11-30, `?perf`).
+              if (typeof createImageBitmap === "function")
+                createImageBitmap(image, { imageOrientation: "flipY", premultiplyAlpha: "none" }).then(show, () =>
+                  show(image),
+                );
+              else show(image);
             },
             undefined,
             onError,
@@ -4191,8 +4205,12 @@ export class BattleTable {
   }
 
   readonly #requestFrame = (): void => {
-    if (!this.#frame && !this.#disposed && !this.#contextLost) this.#frame = requestAnimationFrame(this.#draw);
+    if (!this.#frame && !this.#disposed && !this.#contextLost)
+      this.#frame = requestAnimationFrame(perfOn ? this.#timedDraw : this.#draw);
   };
+
+  /** The frame-time recorder's view of a frame (`?perf`, dev only). */
+  readonly #timedDraw = (now: number): void => perfTime("table.draw", () => this.#draw(now));
 
   readonly #draw = (now: number): void => {
     this.#frame = 0;
@@ -4915,6 +4933,31 @@ export class BattleTable {
    * the table pass already cast.
    */
   #render(): void {
+    if (perfOn) perfRender(this.#renderer, () => this.#renderNow());
+    else this.#renderNow();
+    this.#keepPrograms();
+  }
+
+  /** The shader programs compiled so far, each kept for the life of the table (`#keepPrograms`). */
+  readonly #keptPrograms = new Set<THREE.WebGLProgram>();
+
+  /**
+   * three.js throws a shader program away when the last material using it is disposed, and compiles it again for the
+   * next one. Sparks and vapour motes are made and disposed in every burst, so each burst compiled the same sprite
+   * shader again: 130 to 270 ms with the picture frozen, about ten times in an Ultron villain phase (measured
+   * 2026-11-30, `?perf`). Holding one more use of every program keeps it compiled; there are only a few dozen.
+   */
+  #keepPrograms(): void {
+    const programs = this.#renderer.info.programs;
+    if (!programs || programs.length === this.#keptPrograms.size) return;
+    for (const program of programs) {
+      if (this.#keptPrograms.has(program)) continue;
+      this.#keptPrograms.add(program);
+      program.usedTimes++;
+    }
+  }
+
+  #renderNow(): void {
     for (const object of this.#onFront) object.layers.disable(FRONT_LAYER);
     this.#onFront.clear();
     const front = this.#frontCards();
@@ -5208,7 +5251,10 @@ export class BattleTable {
     geometries.forEach((geometry) => geometry.dispose());
     this.#kit.dispose();
     materials.forEach((material) => material.dispose());
-    this.#textures.forEach((texture) => texture.dispose());
+    this.#textures.forEach((texture) => {
+      texture.dispose();
+      if (typeof ImageBitmap !== "undefined" && texture.image instanceof ImageBitmap) texture.image.close();
+    });
     this.#renderer.dispose();
     canvas.remove();
   }

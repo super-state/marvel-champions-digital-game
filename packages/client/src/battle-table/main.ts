@@ -10,6 +10,7 @@ import { besideSpot, dockSpot } from "./dock-spot.js";
 import { whileStillThere } from "./beat-order.js";
 import { handBetweenBeats } from "./hand-flow.js";
 import { nextOfferIndex } from "./offer-queue.js";
+import { perfTime } from "./perf.js";
 import { cardPlaces, pickOrder } from "./pick-order.js";
 import { indirectClick, indirectShares } from "./indirect-split.js";
 import { holdsEncounter, revealWindowFor, type Reaction } from "./reveal-hold.js";
@@ -2906,6 +2907,13 @@ function centerDecisionInViewport() {
 
 function placeLabels() {
   if (!table) return;
+  // The sizes this needs, read before anything here writes to the page: read between the writes below, each read made
+  // the browser work out the page's styles again, three times a frame (half of every frame's time on a crowded table
+  // with the CPU slowed to a handheld's, measured 2026-11-30 with `?perf`).
+  const stageWidth = stage.clientWidth;
+  const sizeOf = (node: HTMLElement) => ({ width: node.offsetWidth, height: node.offsetHeight });
+  const encounterSize = sizeOf(encounterLabel);
+  const encounterPileSize = sizeOf(encounterPile);
   // While the table brings its pieces in from the campaign shelf, their counts and health wait to show with them.
   anchors.toggleAttribute("data-entering", table.entering);
   // Intersect the cutouts so even overlapping hand cards hide the label beneath them.
@@ -2919,17 +2927,17 @@ function placeLabels() {
   // (a minion at the end of its row), it steps right, still under its pile and never past the screen's edge (found on
   // a phone against Ultron, 2026-11-24).
   const piled = new Set([...state.encounterDiscard, ...state.discard].map((card) => card.id));
-  const clearOfCards = (x: number, top: number, node: HTMLElement) => {
-    const half = node.offsetWidth / 2;
-    const bottom = top + (node.offsetHeight || 22);
+  const clearOfCards = (x: number, top: number, size: { width: number; height: number }) => {
+    const half = size.width / 2;
+    const bottom = top + (size.height || 22);
     let at = x;
     for (const card of projected) {
       if (piled.has(card.id) || card.x >= x || card.bottom <= top || card.top >= bottom) continue;
       if (card.right + 2 > at - half) at = card.right + 2 + half;
     }
-    return Math.min(at, stage.clientWidth - half - 2);
+    return Math.min(at, stageWidth - half - 2);
   };
-  const encounterAt = { x: clearOfCards(encounter.x, encounter.bottom + 4, encounterLabel), top: encounter.bottom + 4 };
+  const encounterAt = { x: clearOfCards(encounter.x, encounter.bottom + 4, encounterSize), top: encounter.bottom + 4 };
   encounterLabel.style.transform = `translate(${Math.round(encounterAt.x)}px,${Math.round(encounterAt.top)}px)`;
   deckLabel.style.transform = `translate(${Math.round(deck.x)}px,${Math.round(deck.bottom + 5)}px)`;
   const encounterDiscard = table.encounterDiscardAnchor();
@@ -2937,7 +2945,7 @@ function placeLabels() {
     discardOpen && viewingEncounterDiscard
       ? null
       : {
-          x: clearOfCards(encounterDiscard.x, encounterDiscard.bottom + 4, encounterPile),
+          x: clearOfCards(encounterDiscard.x, encounterDiscard.bottom + 4, encounterPileSize),
           top: encounterDiscard.bottom + 4,
         };
   encounterPile.style.transform = encounterDiscardAt
@@ -3127,7 +3135,8 @@ function placeLabels() {
         : anchor.id === state.hero.id || anchor.id === state.villain.id
           ? Math.max(200, anchor.width * 1.3)
           : Math.max(104, anchor.width * 1.25);
-    node.style.setProperty("--card-width", `${labelWidth}px`);
+    // Whole pixels: a card easing across the table otherwise changed every plate's width, and the page's layout, each frame.
+    node.style.setProperty("--card-width", `${Math.round(labelWidth)}px`);
     placed.push({ anchor, node, handCard });
   }
   // The piles' counts take part too. The encounter piles' stand at the end of the minions' row and ease aside under
@@ -3137,7 +3146,7 @@ function placeLabels() {
       node: encounterLabel,
       at: encounterAt,
       left: encounter.left,
-      right: Math.min(encounter.right, stage.clientWidth - encounterLabel.offsetWidth / 2 - 2),
+      right: Math.min(encounter.right, stageWidth - encounterSize.width / 2 - 2),
     },
     ...(encounterDiscardAt
       ? [
@@ -3145,7 +3154,7 @@ function placeLabels() {
             node: encounterPile,
             at: encounterDiscardAt,
             left: encounterDiscard.left,
-            right: Math.min(encounterDiscard.right, stage.clientWidth - encounterPile.offsetWidth / 2 - 2),
+            right: Math.min(encounterDiscard.right, stageWidth - encounterPileSize.width / 2 - 2),
           },
         ]
       : []),
@@ -4563,6 +4572,10 @@ function letGoOfEncounter(id: string, upcoming: readonly Beat[]) {
 }
 
 function render() {
+  perfTime("main.render", renderNow);
+}
+
+function renderNow() {
   if (presenting) return;
   if (model.engineState !== engineSettled) {
     engineBefore = engineSettled;
@@ -5182,9 +5195,9 @@ function deal() {
       onLanded: landed,
       onDismissDiscard: () => setDiscardOpen(false),
       onDraw: () => {
-        placeLabels();
-        placeDock();
-        placeHoverCard();
+        perfTime("main.labels", placeLabels);
+        perfTime("main.dock", placeDock);
+        perfTime("main.hover", placeHoverCard);
       },
       onDiscardLanded: (count) => {
         pileCount.textContent = String(count);
