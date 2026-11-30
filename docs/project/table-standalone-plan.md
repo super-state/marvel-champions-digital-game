@@ -65,27 +65,66 @@ the wrappers.
      `fflate` turned out not to be used by the table at all.
    - `src/battle-table/` alone type-checks: 2,174 files instead of the client's 4,373.
      The old game's files are not touched. Deletes nothing.
-2. **The old game moves out.** `git mv` everything the table doesn't use into `packages/old-2d-game`: its page and
-   `src/`, its browser tests, `src-tauri/`, `android/`, `ios/`, Capacitor config, the websites (`site/`,
-   `vite.site.config.ts`), Cloudflare game files, `public/releases` and the rest. It gets its own `package.json` with
-   Phaser, the rex plugins, Capacitor, Tauri, `uqr`, `@mc/mod-sdk` and `@mc/sync-worker`; `@mc/client` keeps only
-   what the table uses. Root scripts, `.claude/launch.json`, `.githooks/e2e-gate.sh`, `scripts/ci-test-plan.mjs` and
-   the workflows that meant the old game by `@mc/client` are repointed (the workflows have never run on super-state and
-   can't be tested here). `apps/table-desktop` gets the Tauri command-line tool as its own. The old game must still
-   type-check and build in its new place (its own test suites are not run). Deletes nothing.
-3. **Only the table is built and checked.** The client's Vite config builds only the table's pages (the dev server
-   and `pnpm table:ship` alike), its type check and tests cover only the table, and the measurements below are taken
-   again.
+2. **The old game moves out, and only the table is built, checked and installed.** Done on 30 Nov (one pull
+   request; stages 2 and 3 of the first plan turned out to be the same change):
+   - 2,543 files moved, unchanged, to `packages/old-2d-game` (`@mc/old-2d-game`), as 25 commits of pure renames: the
+     commit hook's formatter can't take more than about 60 long Windows paths at once. Its page and `src/`, its 207
+     browser specs, `src-tauri/`, `android/`, `ios/`, Capacitor config, the websites (`site/`, `vite.site.config.ts`),
+     Cloudflare game files and `public/releases`. It keeps its own copies of the configs both need (its
+     `vite-card-art.ts` is the one from before stage 1) and its own `test-setup.ts` (the whole card pool).
+   - `@mc/client` depends on `three`, `@mc/engine`, `@mc/content`, `@mc/cards` and `@mc/mod-sdk` alone. Its Vite config
+     builds only `battle/index.html` (with `battle/decks.html` for the release check); the dev server's `/` goes to
+     `/battle/`. Its type check and tests cover only `src/battle-table/`.
+   - Root scripts (`dev`, `preview`, `desktop:dev`, `ios`, `android`, `cap`, `e2e`), `.claude/launch.json`,
+     `.githooks/e2e-gate.sh`, `scripts/ci-test-plan.mjs`, the old game's build and screenshot scripts and the GitHub
+     workflows name the old game now (the workflows have never run on super-state: untested). A push that changes only
+     `packages/old-2d-game/` runs no check.
+   - The Windows app's Tauri command-line tool is a root dev dependency (it was borrowed from the client's).
+   - The old game's generated release pages are gitignored, so a pull leaves them in `packages/client/public/releases`:
+     `pnpm table:ship` refuses while that folder exists (move it to `packages/old-2d-game/public/`).
+   - The old game still type-checks; its own unit and browser suites were not run. Deletes nothing.
 
-After each stage: `pnpm battle:check`, merged, the main folder pulled and the table looked at. At the end:
-`pnpm table:check` and a look in Surf.
+After each stage: `pnpm battle:check`, merged, the main folder pulled. At the end: `pnpm table:check` (87 browser
+tests, all passed) and a look at the table in the browser.
 
 ## Measured
 
-|                                                                     | Before (`e2b972de3`) | After |
-| ------------------------------------------------------------------- | -------------------- | ----- |
-| Files in the type check                                             | 4,373                |       |
-| Packages the client installs (`pnpm list --depth Infinity`, unique) | 384                  |       |
-| Ship build time                                                     |                      |       |
-| Upload (files / MB), with and without the card scans                |                      |       |
-| JavaScript the table's page loads                                   |                      |       |
+Before is the start of this work (`e2b972de3`); "main before" is `490e948db`, with "load only the boxes" (#330)
+merged, which made the test site's build the table's page alone and cut its first download; after is both stages.
+
+|                                                        | Before      | Main before | After       |
+| ------------------------------------------------------ | ----------- | ----------- | ----------- |
+| Files in the client's type check                       | 4,373       | 4,398       | 2,199       |
+| The client's packages: its own / everything they bring | 27 / 222    | 27 / 222    | 9 / 67      |
+| Ship build (type check + Vite)                         | 41 s        | 22 s        | 19 s        |
+| Upload: files / MB                                     | 5,587 / 582 | 5,083 / 456 | 4,746 / 440 |
+| Upload without the card scans: files / MB              | 1,140 / 275 | 636 / 148   | 299 / 133   |
+| JavaScript the table's page loads at start             | 7.6 MB      | 3.0 MB      | 3.0 MB      |
+| The table's unit tests: files / tests                  | 72 / 1,505  | 86 / 1,552  | 108 / 1,729 |
+
+What is left in the upload: 4,447 card scans (308 MB), 133 MB of pictures and sounds (the copied campaign and team-up
+catalogues bundle every campaign picture, comic page and team-up picture, of which the table shows box fronts, covers
+and rulebook pages: a later trim), the table's 3 scripts and its fonts.
+
+## Deleting the old game (Adam's yes/no)
+
+Nothing the table builds, ships or tests uses any of this:
+
+- the folder `packages/old-2d-game` (2,553 files: the 2D game, its 207 browser specs, its Windows/Mac/Linux desktop
+  app (Tauri), its Android and iPhone apps (Capacitor), its websites and Cloudflare config);
+- the packages only it installs: `phaser`, `phaser4-rex-plugins`, `@capacitor/core`, `@capacitor/android`,
+  `@capacitor/ios`, `@capacitor/cli`, `@tauri-apps/api`, `@tauri-apps/plugin-http`, `@tauri-apps/plugin-opener`,
+  `uqr`, `fflate`, `fake-indexeddb`, `sharp` and the three `@fontsource` font packages (the root keeps
+  `@tauri-apps/cli` for the table's Windows app);
+- the workflows `android-preview-cleanup`, `desktop-build`, `e2e`, `landing-deploy`, `netlify-deploy`,
+  `release-on-merge`, `readme-downloads` and `tests` (the original project's releases; they have never run on
+  super-state);
+- the scripts that only serve it: `build-desktop.mjs`, `build-android.mjs`, `ship-it.mjs`, `shoot-screens.mjs`,
+  `shoot-app.mjs`, `capture-design-screenshots.mjs`, `profile-first-load.mjs`, `profile-payment.mjs`,
+  `download-stats-changed.mjs`, `lib/release-collector.mjs`, the three `install-for-steam` scripts,
+  `.githooks/e2e-gate.sh`, and the root `package.json` scripts that call them;
+- with it go the only tests of 40 of the table's copied helpers (they build games through the 2D session store); the
+  table's own tests drive the same helpers through the real table model.
+
+Stays: `apps/table-desktop` (the table's Windows app), `packages/mod-sdk` (the table's pack code uses it) and
+`packages/sync-worker` (the table's ship, report and game scripts borrow its `wrangler`).
