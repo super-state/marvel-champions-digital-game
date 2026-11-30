@@ -19,7 +19,7 @@
  *
  *   pnpm table:ship              ship the version in table-version.json (refuses one already shipped)
  *   pnpm table:ship --redeploy   ship the same version again (the build only, no new tag)
- *   pnpm table:check             the release check alone, without shipping (every browser test, 3 at a time)
+ *   pnpm table:check             the release check alone, without shipping (every browser test, 5 at a time)
  *
  * The invite key is a Pages secret, set once (and changed to lock out old links; the next deploy picks it up):
  *   node packages/sync-worker/node_modules/wrangler/bin/wrangler.js pages secret put INVITE_KEY

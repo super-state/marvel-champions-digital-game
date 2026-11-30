@@ -62,11 +62,15 @@ type check, a whole test run) through `bash scripts/heavy-turn.sh <command>` so 
     check, the core set's card tests, the test beside any other card file changed, and every engine test if the
     engine changed (`.githooks/rules-gate.sh`; about 1 minute more, or 4 with the engine);
   - nothing else (docs, scripts, a new font or picture added under `packages/client/public/`): nothing.
-  - **The release check** is every 3D table browser test (all `packages/client/e2e/*battle*.spec.ts`, three at a
-    time, about 3 to 5 minutes on a quiet PC): `pnpm table:check` runs it alone, and `pnpm table:ship` runs it before
-    deploying a version to the test site and refuses to ship on a failure. A failure there covers every fix since the
-    last version: find which one broke it and fix it before shipping. One browser-test run at a time on this PC (a run
-    waits its turn on a lock shared by every checkout).
+  - **The release check** is every 3D table browser test (all `packages/client/e2e/*battle*.spec.ts`): `pnpm
+    table:check` runs it alone, and `pnpm table:ship` runs it before deploying a version to the test site and refuses
+    to ship on a failure. Since 2026-11-30 it tests a test build of the table (`vite build` with `NODE_ENV=development`
+    into `packages/client/.e2e-dist`, served by `vite preview`), five browsers at a time, not the dev server, which
+    ran out of memory past two; a spec whose first line is `// release check: dev server` needs a dev-server-only
+    route and runs on the dev server beside the rest. The type check and unit tests are skipped when the push of the
+    same code already passed them. About 5 to 7 minutes on a busy PC (12 to 31 before). A failure there covers every
+    fix since the last version: find which one broke it and fix it before shipping. One browser-test run at a time on
+    this PC (a run waits its turn on a lock shared by every checkout).
   - Run a browser test by hand when a fix is risky for one (`cd packages/client && pnpm exec playwright test
     battle-surge`), rather than waiting for the release.
   - Never part of a push: the old 2D game's browser suite and the other boxes' card tests. Run `pnpm test` by hand

@@ -118,14 +118,15 @@ if [ -n "$specs" ]; then
   trap 'rm -f $reports; rm -rf "$lock"' EXIT INT TERM
 
   # Run some specs (`$1`, one argument per spec) on `$2` workers, with any extra environment in `$3`, writing the
-  # report to `$4`. The verdict is read from the reports below, not the exit codes. Each run gets a port nobody is
+  # report to `$4` and its traces and pictures under `test-results/release-$5` (each run its own folder: Playwright
+  # empties its output folder as it starts, which deleted the other run's traces mid-test). The verdict is read from the reports below, not the exit codes. Each run gets a port nobody is
   # listening on, for the reason the e2e gate gives: a server left running by another checkout would have the specs
   # test that checkout's code.
   run_specs() {
     port="$(node -e 'const s=require("net").createServer();s.listen(0,()=>{console.log(s.address().port);s.close()})')"
     echo "3D table gate: browser tests ($(echo $1)), port $port, $2 at a time${3:+ ($3)}..."
     # shellcheck disable=SC2086 # one argument per spec, and the environment words
-    (cd "$client" && env $3 E2E_PORT="$port" PLAYWRIGHT_JSON_OUTPUT_NAME="$4"       pnpm exec playwright test $1 --workers="$2" --reporter=list,json) || true
+    (cd "$client" && env $3 E2E_PORT="$port" PLAYWRIGHT_JSON_OUTPUT_NAME="$4"       pnpm exec playwright test $1 --workers="$2" --output="test-results/release-$5" --reporter=list,json) || true
   }
 
   # The dev server's few specs run beside the build's, two at a time (three ran the dev server out of memory on a busy
@@ -135,7 +136,7 @@ if [ -n "$specs" ]; then
     devreport="$(mktemp -t battle-gate.XXXXXX)"
     devlog="$(mktemp -t battle-gate.XXXXXX)"
     reports="$reports $devreport $devlog"
-    run_specs "$devonly" "${BATTLE_E2E_DEV_WORKERS:-2}" "" "$devreport" > "$devlog" 2>&1 &
+    run_specs "$devonly" "${BATTLE_E2E_DEV_WORKERS:-2}" "" "$devreport" dev > "$devlog" 2>&1 &
     devrun=$!
   fi
   if [ -n "$built" ]; then
@@ -144,7 +145,7 @@ if [ -n "$specs" ]; then
     if (cd "$client" && unset VITE_TABLE_VERSION && NODE_ENV=development MC_TABLE_E2E_BUILD=1 MC_CARD_ART=none       pnpm exec vite build --outDir .e2e-dist --logLevel warn); then
       builtreport="$(mktemp -t battle-gate.XXXXXX)"
       reports="$reports $builtreport"
-      run_specs "$built" "${BATTLE_E2E_WORKERS:-$BUILT_WORKERS}" "E2E_PREVIEW_DIR=$client/.e2e-dist" "$builtreport"
+      run_specs "$built" "${BATTLE_E2E_WORKERS:-$BUILT_WORKERS}" "E2E_PREVIEW_DIR=$client/.e2e-dist" "$builtreport" built
     else
       echo "3D table gate: the 3D table's test build failed."
       builtreport="$client/.e2e-dist/no-report.json"
