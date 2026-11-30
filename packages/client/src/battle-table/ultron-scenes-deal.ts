@@ -27,8 +27,9 @@ export function ultronDealSlice(slice: number): void {
   /** Ultron's dev scenes (`/battle/?scene=ultron…`) must deal on any shuffle: the cards under the Drones vary by seed. */
   describe("Ultron's dev scenes", () => {
     const mine = ultronScenes().filter((_, i) => i % ULTRON_DEAL_SLICES === slice - 1);
-    // Twenty deals of a crowded scene take a while on a busy PC: a minute and a half, not the default thirty seconds.
-    test.each(mine)("%s deals on twenty different shuffles", { timeout: 90_000 }, (name) => {
+    // Twenty deals of a crowded scene take a while on a busy PC (ultronpiles: ten seconds alone, 68 with every core
+    // busy on 2026-11-30): three minutes, not the default thirty seconds.
+    test.each(mine)("%s deals on twenty different shuffles", { timeout: 180_000 }, (name) => {
       for (let seed = 1; seed <= 20; seed++) {
         const view = deal(name, seed).snapshot();
         expect(view.villain.name).toBe("Ultron");

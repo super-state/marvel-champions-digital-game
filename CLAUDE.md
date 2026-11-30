@@ -51,12 +51,14 @@ type check, a whole test run) through `bash scripts/heavy-turn.sh <command>` so 
 
 - `pnpm battle` starts the dev server and opens the 3D table. In the Claude app, start the `battle-table` preview and
   go to `/battle/`.
-- `pnpm battle:test` runs the 3D table's own tests (under a minute). Run this after a 3D change, not `pnpm test`, which
-  runs the whole old game.
+- `pnpm battle:test` runs the 3D table's own tests (2 to 3 minutes on this PC while other sessions keep it busy; 4½
+  before the long games were split, 2026-11-30). Run this after a 3D change, not `pnpm test`, which runs the whole old
+  game. The longest games are split into slice files so they run on several cores at once (`battle-fuzz.ts`,
+  `ultron-scenes-deal.ts`; `vitest.config.ts` starts them first): add new long games to a slice, not one big file.
 - `pnpm battle:check` is the type check plus those tests. It is what a push runs.
 - The push check (`.githooks/pre-push`) is quick, so each fix goes live in about two minutes; the browser tests run
   once per version instead (Adam, 2026-11-23: "run the tests when we ... cut a version"):
-  - any change under `packages/`: the type check and the 3D table's unit tests (`.githooks/battle-gate.sh`, 1 to 3
+  - any change under `packages/`: the type check and the 3D table's unit tests (`.githooks/battle-gate.sh`, 2 to 3
     minutes);
   - the rules or cards changed (`packages/engine`, `content`, `cards`, or `pnpm-lock.yaml`), first: their type
     check, the core set's card tests, the test beside any other card file changed, and every engine test if the
