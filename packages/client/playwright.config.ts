@@ -20,6 +20,7 @@ import { defineConfig, devices } from "@playwright/test";
 const OWN_PORT =
   5300 + (parseInt(createHash("sha1").update(process.cwd().toLowerCase()).digest("hex").slice(0, 6), 16) % 400);
 const PORT = Number(process.env.E2E_PORT ?? (process.env.CI ? "5193" : OWN_PORT));
+const PREVIEW_DIR = process.env.E2E_PREVIEW_DIR;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -199,15 +200,23 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `pnpm exec vite --port ${PORT} --strictPort`,
+    // `E2E_PREVIEW_DIR` serves a test build of the 3D table (`vite preview`) instead of the dev server: the release
+    // check (`.githooks/battle-gate.sh`) builds one with `NODE_ENV=development`, so the dev-only hooks the specs use
+    // (`?scene=`, the play hook) are in it. A page then loads a few bundled files, not a thousand modules the dev
+    // server transforms per request, which is what limited the run to two browsers at a time (2026-11-30).
+    command: PREVIEW_DIR
+      ? `pnpm exec vite preview --outDir "${PREVIEW_DIR}" --port ${PORT} --strictPort`
+      : `pnpm exec vite --port ${PORT} --strictPort`,
     // The Sound Studio saves into a throwaway folder under test, never this PC's real one.
     env: {
       ...(Object.fromEntries(Object.entries(process.env).filter(([, v]) => v !== undefined)) as Record<string, string>),
       MC_SOUND_STUDIO_DIR: process.env.MC_SOUND_STUDIO_DIR ?? `${tmpdir()}/mc-sound-studio-e2e`,
     },
-    url: `http://localhost:${PORT}`,
+    // The test build has no page at `/` (the 3D table's alone), and a 404 doesn't count as up.
+    url: PREVIEW_DIR ? `http://localhost:${PORT}/battle/` : `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
-    timeout: 60_000,
+    // A dev server's first page optimises its dependencies, which took over a minute on a busy PC (2026-11-30).
+    timeout: 180_000,
     stdout: "pipe",
     stderr: "pipe",
   },

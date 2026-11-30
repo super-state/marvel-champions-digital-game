@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 /**
  * `pnpm table:check`: the 3D table's release check on the current commit, without shipping it: the type check, the
- * unit tests and every browser test (three at a time unless `BATTLE_E2E_WORKERS` says otherwise). A push runs only the
+ * unit tests (skipped when a push of the same code passed them) and every browser test, against a test build of the
+ * table four at a time unless `BATTLE_E2E_WORKERS` says otherwise (`BATTLE_E2E_DEV=1`: all on the dev server, as
+ * before). A push runs only the
  * first two; this is the rest, run before a version is cut (`pnpm table:ship` runs it too). A pass is remembered by the
  * code's content, so shipping the same code afterwards does not run it again.
  */

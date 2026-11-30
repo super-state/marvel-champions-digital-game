@@ -1,3 +1,4 @@
+// release check: dev server (it talks to a dev-server-only route, so the test build cannot serve it)
 import { expect, test } from "./battle-test";
 
 /**

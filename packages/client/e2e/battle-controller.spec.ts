@@ -1,3 +1,4 @@
+// release check: one at a time (its D-pad steps are timed by the clock; a page slowed by other browsers repeats them)
 import { expect, test, type Page } from "./battle-test";
 import { frames, installPad, PAD, padHold, padRelease, padTap, setButton } from "./pad-e2e-helpers.js";
 

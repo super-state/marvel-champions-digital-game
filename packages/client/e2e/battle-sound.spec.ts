@@ -1,3 +1,4 @@
+// release check: dev server (it imports the table's source modules, which only the dev server serves)
 import { expect, test, type Page } from "./battle-test";
 
 /**
