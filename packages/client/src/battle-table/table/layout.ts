@@ -207,7 +207,6 @@ export function layout(this: BattleTable): void {
     if (!out) position.x = base.x;
     return { position, scale };
   };
-  const encounterWidth = piles.width;
   let encounterGoal = encounterPile(piles.deckY);
   this._hoverFootprint = null;
   this._hoverRest = null;
@@ -272,21 +271,15 @@ export function layout(this: BattleTable): void {
   // Rows of schemes a little more than a card's depth apart: room below each for its threat label and a small gap,
   // no more (Adam, 2026-11-23: "the schemes could be a little closer together").
   const schemeStep = schemeScale * 1.42;
-  // The main scheme stands nearest the villain; the side schemes fill leftwards across the free mat first, a card's
-  // width and a gap apart, and only stack upwards once a row has no more room (Adam, 2026-11-22: use the space).
+  // The main scheme stands nearest the villain; the side schemes fill leftwards across the free mat, a card's width
+  // and a gap apart (Adam, 2026-11-22: use the space).
   const schemeColumn = schemeScale * (HEIGHT + 0.3);
-  // No further left than the table reaches on the right (the encounter deck), so the villain stays in the middle
-  // without the whole table shrinking; and in a block of two rows rather than one long line (Adam, 2026-11-22).
-  const leftEdge = Math.max(w * 0.035, w * 0.5 - pileSpread - encounterWidth * 0.75);
-  const leftmost = this._point(leftEdge, enemyRow, schemeElevation).x + (schemeScale * HEIGHT) / 2;
-  const roomFor = Math.max(1, Math.floor((schemeOrigin.x - leftmost) / schemeColumn) + 1);
-  // Three or more always make a block of two columns, even where that reaches past the left edge above: the table
-  // widens a little to fit them, rather than standing them in one tall column (Adam, 2026-11-23: "extend the map a
-  // little bit ... and create two rows").
-  const schemeColumns = Math.min(
-    Math.max(roomFor, schemes.length >= 3 ? 2 : 1),
-    Math.max(1, Math.ceil(schemes.length / 2)),
-  );
+  // A block of two rows rather than one long line or one tall column, even where that reaches further left than the
+  // encounter deck reaches right: the table widens a little to fit them (Adam, 2026-11-23: "extend the map a little
+  // bit ... and create two rows"). Never a third row: past four schemes the block gains a column instead. A third row's
+  // lowest card came down onto the player's deck (Goblin Nation's busiest table, the main scheme and four side
+  // schemes, `?scene=goblincrowd`, 2026-11-30).
+  const schemeColumns = Math.max(1, Math.ceil(schemes.length / 2));
   // Two or more rows stand as a block centred on the villain's middle, the gap between them level with it, rather
   // than one row at his middle and the rest up the mat (Adam, 2026-11-23).
   const schemeRows = Math.ceil(schemes.length / schemeColumns);

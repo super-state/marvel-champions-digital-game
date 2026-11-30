@@ -15,21 +15,21 @@ encounter-deck card revealed in both forms). 267 tests pass.
 
 From `new-mechanics.sh packages/cards/src/wave1/gob packages/cards/src/core`, plus the data.
 
-| New here                                                                  | Cards                                                     | On the table                                                                                                                                            |
-| ------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A side card that turns over (`flipCard`, `stateCheck`, `flipSide`)        | Criminal Enterprise / State of Madness                    | **Shown as** the villain's flip: called out, turned over where it lies, new counters after. Fixed in PR 269; measured both ways in PR 271.              |
-| A villain that flips back and forth, not only forward                     | Norman Osborn / Green Goblin                              | **Shown as** the villain's flip. Named by the side up in questions since PR 271.                                                                        |
-| Named counters taken off (`removeCounters`)                               | Criminal Enterprise, State of Madness                     | **Shown as** a counter change: the card rings, "−1 infamy" floats, the token lifts off with its last counter (PR 269).                                  |
-| An interrupt of the villain's own that replaces damage or a scheme        | Norman Osborn, Green Goblin                               | **Shown as** an interrupt: stamped Forced Interrupt, what it stops stamped Interrupted (PR 267).                                                        |
-| Indirect damage (`dealIndirectDamage`)                                    | Green Goblin's When Revealed, Pumpkin Bombs, others       | **Shown as** damage: the strike and burst on the hero. How it is split when an ally is out has not been looked at (3 below).                            |
-| Encounter cards discarded off the deck, counted (`discardEncounterCards`) | Power Drain's set, Wicked Ambitions, both When Completeds | **Shown as** a mill: the top cards turn up and go to the discard pile, the card that did it named. The count ("Count boost icons · +3") is words only.  |
-| A main scheme's When Completed                                            | Hostile Takeover, Unleashing the Mutagen                  | **Shown as** the stage advancing, the discard credited to the stage that completed (PR 261).                                                            |
-| A boost card that acts at the end of the activation (`atEndOfActivation`) | Goblin Knight, Monster, Goblin Soldier, Goblin Thrall     | **Shown as** a card entering play, or shown and shuffled into the encounter deck (PR 261).                                                              |
-| An encounter attachment on the player's own identity                      | All Tied Up, Media Coverage                               | **Shown as** an attachment: revealed, flies on ("equip" flight, measured), tucked beside the hero with its Action in its menu (PR 261).                 |
-| "Cannot ready" (`cannotReady`)                                            | All Tied Up                                               | **Designed** (2026-11-28): a lock on the card's plate; when a ready is stopped, the card is stamped \"Can't ready\" with \"All Tied Up\" under it.      |
-| "Cannot change form" (`cannotChangeForm`)                                 | All Tied Up                                               | **Designed** (2026-11-28): the same lock on the hero's plate; the hero's menu says \"Can't ready or change form: All Tied Up.\"                         |
-| A When Revealed resolved again (`repeatWhenRevealed`)                     | Media Coverage                                            | **Designed** (2026-11-28): before it resolves again, the revealed card is stamped \"Again\" with \"Media Coverage\" under it, and Media Coverage rings. |
-| The villain heals                                                         | Regenerative Healing, Shock Therapy                       | **Shown as** healing: the number floats green off the villain. Checked in the model only: look at it in the browser (3 below).                          |
+| New here                                                                  | Cards                                                     | On the table                                                                                                                                                                                                                                           |
+| ------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A side card that turns over (`flipCard`, `stateCheck`, `flipSide`)        | Criminal Enterprise / State of Madness                    | **Shown as** the villain's flip: called out, turned over where it lies, new counters after. Fixed in PR 269; measured both ways in PR 271.                                                                                                             |
+| A villain that flips back and forth, not only forward                     | Norman Osborn / Green Goblin                              | **Shown as** the villain's flip. Named by the side up in questions since PR 271.                                                                                                                                                                       |
+| Named counters taken off (`removeCounters`)                               | Criminal Enterprise, State of Madness                     | **Shown as** a counter change: the card rings, "−1 infamy" floats, the token lifts off with its last counter (PR 269).                                                                                                                                 |
+| An interrupt of the villain's own that replaces damage or a scheme        | Norman Osborn, Green Goblin                               | **Shown as** an interrupt: stamped Forced Interrupt, what it stops stamped Interrupted (PR 267).                                                                                                                                                       |
+| Indirect damage (`dealIndirectDamage`)                                    | Green Goblin's When Revealed, Pumpkin Bombs, others       | **Shown as** damage: the strike and burst on the hero. Split with an ally out: a question to divide it, each click counted on the character, then each struck in turn (browser-checked 2026-11-30, scene `pumpkin`).                                   |
+| Encounter cards discarded off the deck, counted (`discardEncounterCards`) | Power Drain's set, Wicked Ambitions, both When Completeds | **Shown as** a mill: the top cards turn up and go to the discard pile, the card that did it named. The count ("Count boost icons · +3") is words only.                                                                                                 |
+| A main scheme's When Completed                                            | Hostile Takeover, Unleashing the Mutagen                  | **Shown as** the stage advancing, the discard credited to the stage that completed (PR 261).                                                                                                                                                           |
+| A boost card that acts at the end of the activation (`atEndOfActivation`) | Goblin Knight, Monster, Goblin Soldier, Goblin Thrall     | **Shown as** a card entering play, or shown and shuffled into the encounter deck (PR 261).                                                                                                                                                             |
+| An encounter attachment on the player's own identity                      | All Tied Up, Media Coverage                               | **Shown as** an attachment: revealed, flies on ("equip" flight, measured), tucked beside the hero with its Action in its menu (PR 261).                                                                                                                |
+| "Cannot ready" (`cannotReady`)                                            | All Tied Up                                               | **Designed** (2026-11-28): a lock on the card's plate; when a ready is stopped, the card is stamped \"Can't ready\" with \"All Tied Up\" under it.                                                                                                     |
+| "Cannot change form" (`cannotChangeForm`)                                 | All Tied Up                                               | **Designed** (2026-11-28): the same lock on the hero's plate; the hero's menu says \"Can't ready or change form: All Tied Up.\"                                                                                                                        |
+| A When Revealed resolved again (`repeatWhenRevealed`)                     | Media Coverage                                            | **Designed** (2026-11-28): before it resolves again, the revealed card is stamped \"Again\" with \"Media Coverage\" under it, and Media Coverage rings.                                                                                                |
+| The villain heals                                                         | Regenerative Healing, Shock Therapy                       | **Shown as** healing: "+2 Healed" floats green on the villain, a heal burst, his health goes up. With nothing to heal, Regenerative Healing is stamped Surge. Browser-checked 2026-11-30 (scenes `shocktherapy`, `regenerative`, `regenerativesurge`). |
 
 ## Fixed on 2026-11-28: rules that stop or repeat something now say so
 
@@ -43,12 +43,26 @@ Both were failure pattern 6. They are built from the engine's rules, not the car
 2. **Media Coverage's repeat was anonymous.** Now: before a When Revealed resolves again, the revealed card is stamped
    "Again" with "Media Coverage" under it and Media Coverage rings (`BattleBeat.again`). Scene `mediacoverage`.
 
-## Open: not yet looked at in the browser
+## Checked in the browser on 2026-11-30
 
-The villain healing (Regenerative Healing, Shock Therapy), indirect damage split between the hero and an ally, and
-Goblin's busiest table (Goblin Nation with several minions and both side schemes: failure pattern 10). Each needs a
-debug scene. The form change is still left out of the hero's menu while barred (the menu's note says why); showing it
-barred in place would be a new piece of the menu, for Adam to see first.
+Healing, the indirect split and the busiest table, each with a debug scene and measured in
+`e2e/battle-goblin-table.spec.ts`:
+
+1. **Villain healing** (`shocktherapy`, `regenerative`, `regenerativesurge`): shown. The boost icons counted for Shock
+   Therapy are still words only ("Count boost icons · +2"); the discarded card is seen going to the pile.
+2. **Indirect damage split** (`pumpkin`): shown. Each character is struck from Pumpkin Bombs in turn, about 1.5 s apart.
+3. **Goblin Nation's busiest table** (`goblincrowd`: main scheme and four side schemes, six minions, Goblin Glider and
+   Hysteria on the Goblin; failure pattern 10). Two things fixed:
+   - a third row of schemes put Goblin Nation on the player's deck at every screen size. Schemes now never take more
+     than two rows; past four the block gains a column (`table/layout.ts`). The browser test failed before the fix.
+   - Hysteria was stamped "Nothing to do" just before dealing its extra boost card: an ability that changes the
+     activation in progress (`modifyAttack`) works outside its own frame, so it is never idle now (`model.ts`; the
+     mutagen audit checks it).
+     Goblin Nation's +1 ATK shows as a "+1 ATK" pill on every Goblin and not on Scorpion.
+
+Still open: the form change is left out of the hero's menu while barred (the menu's note says why); showing it barred
+in place would be a new piece of the menu, for Adam to see first. A token whose number changes drops onto its card from
+above: on the villain's top row it starts off the top of the screen (seen on the heal; every counter does it).
 
 ## The watcher's lists for this pack
 
@@ -67,7 +81,7 @@ barred in place would be a new piece of the menu, for Adam to see first.
 - [x] Everything new listed.
 - [x] The watcher's lists empty or recorded.
 - [x] Every standing rule's three moments (All Tied Up, Media Coverage: 2026-11-28).
-- [ ] A debug scene and browser test for each new mechanic (the flip: both; `tiedup`, `tiedhero`, `mediacoverage`:
-      scene and audit test, no browser test; healing, indirect damage, the crowded table: neither).
+- [ ] A debug scene and browser test for each new mechanic (the flip, healing, indirect damage, the crowded table:
+      both; `tiedup`, `tiedhero`, `mediacoverage`: scene and audit test, no browser test).
 - [ ] One whole game of each scenario played since the fixes (Risky Business: a partial game, both flips seen;
       Mutagen Formula: not played).
