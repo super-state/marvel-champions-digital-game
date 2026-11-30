@@ -85,7 +85,7 @@ function crashIssue(marker) {
     "api",
     `repos/${ISSUE_REPO}/issues?labels=${encodeURIComponent(CRASH_LABEL)}&state=all&per_page=100`,
     "--jq",
-    `.[] | select(.body | contains(${JSON.stringify(marker)})) | "\\(.number) \\(.html_url)"`,
+    `.[] | select(.body | contains(${JSON.stringify(marker)})) | (.number | tostring) + " " + .html_url`,
   ]).split(/\r?\n/)[0];
   if (!found) return null;
   const [number, url] = found.split(" ");

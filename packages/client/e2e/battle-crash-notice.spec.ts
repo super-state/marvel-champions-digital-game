@@ -55,8 +55,11 @@ test("a fault on the table offers one report, sends it once, and doesn't come ba
   expect(sent[0]!.moment.crash).toMatchObject({ kind: "error", message: "Crash notice test: boom" });
   expect(sent[0]!.moment.crash!.stack).toContain("crash-notice");
   await expect(notice.getByRole("button", { name: "Send a report" })).toBeHidden();
-  await notice.getByRole("button", { name: "Back to the game" }).click();
+  // Sent, the focus is on Back to the game: Enter presses that and nothing on the table (the mulligan still asks).
+  await expect(notice.getByRole("button", { name: "Back to the game" })).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(notice).toBeHidden();
+  await expect(page.locator("#dock-title")).toHaveText("Keep your hand?");
 
   // The same fault again (an error loop): no notice, nothing sent.
   for (let i = 0; i < 3; i++)

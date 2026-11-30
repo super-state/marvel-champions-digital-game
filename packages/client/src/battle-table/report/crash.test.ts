@@ -61,6 +61,15 @@ describe("what counts as the table's own fault", () => {
     ).toBe(false);
   });
 
+  it("ignores the connection dropping for a moment", () => {
+    for (const message of [
+      "TypeError: Failed to fetch",
+      "TypeError: NetworkError when attempting to fetch resource.",
+      "TypeError: Load failed",
+    ])
+      expect(ownFault({ kind: "rejection", message, stack: ownStack, filename: "" }, ORIGIN)).toBe(false);
+  });
+
   it("ignores a promise turned down with no error of the page's own", () => {
     expect(ownFault({ kind: "rejection", message: "undefined", stack: "", filename: "" }, ORIGIN)).toBe(false);
     const elsewhere = "Error: nope\n    at x (https://cdn.example.com/lib.js:1:1)";

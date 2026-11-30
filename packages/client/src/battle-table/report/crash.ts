@@ -47,6 +47,8 @@ export function ownFault(caught: Caught, origin: string): boolean {
   if (!message || /^Script error\.?$/i.test(message)) return false;
   if (/ResizeObserver loop/i.test(message)) return false;
   if (/^AbortError\b/.test(message) || /\bThe (?:operation|user) (?:was )?abort/i.test(message)) return false;
+  // The connection dropping for a moment (Chrome, Firefox and Safari's words) isn't the table breaking.
+  if (/^TypeError: (?:Failed to fetch|NetworkError when attempting to fetch|Load failed)/.test(message)) return false;
   const where = frames(caught.stack);
   // The innermost frame says whose code threw: an extension wrapping the page's calls throws from its own.
   if (where[0] && EXTENSION.test(where[0])) return false;
