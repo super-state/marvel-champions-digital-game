@@ -53,7 +53,8 @@ test("a fault on the table offers one report, sends it once, and doesn't come ba
   expect(sent[0]!.text).toBe("It froze");
   expect(sent[0]!.moment.seed).toBe(7);
   expect(sent[0]!.moment.crash).toMatchObject({ kind: "error", message: "Crash notice test: boom" });
-  expect(sent[0]!.moment.crash!.stack).toContain("crash-notice");
+  // Thrown from the page's own script (the source file on the dev server, the bundle in a build).
+  expect(sent[0]!.moment.crash!.stack).toContain(new URL(page.url()).origin);
   await expect(notice.getByRole("button", { name: "Send a report" })).toBeHidden();
   // Sent, the focus is on Back to the game: Enter presses that and nothing on the table (the mulligan still asks).
   await expect(notice.getByRole("button", { name: "Back to the game" })).toBeFocused();
