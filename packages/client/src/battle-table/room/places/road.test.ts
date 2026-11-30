@@ -31,8 +31,10 @@ describe("the road's prologue", () => {
   it("ticks a beaten villain and lights the next; a loss changes nothing", () => {
     const road = friend([loss("rhino"), win("rhino")]);
     expect(statuses(road)).toEqual(["rhino=beaten", "klaw=next", "ultron=locked"]);
-    expect(road.steps[0]!.playable).toBe(false);
-    expect(road.steps[0]!.line).toMatch(/Free Play/);
+    // A beaten one is played again from Campaign: Free Play isn't on the table yet (Adam, 2026-11-30).
+    expect(road.steps[0]!.playable).toBe(true);
+    expect(road.steps[0]!.line).toBe("Beaten · play it again");
+    expect(road.steps[2]!.playable).toBe(false);
     expect(road.steps[2]!.line).toBe("Complete Klaw");
   });
 
@@ -41,11 +43,11 @@ describe("the road's prologue", () => {
     expect(statuses(friend([win("rhino", null)])).slice(0, 2)).toEqual(["rhino=beaten", "klaw=next"]);
   });
 
-  it("is done when all three are beaten: nothing next, nothing to play from Campaign", () => {
+  it("is done when all three are beaten: nothing next, every one still played again from Campaign", () => {
     const road = friend([win("rhino"), win("klaw"), win("ultron")]);
     expect(road.standardDone).toBe(true);
     expect(road.next).toBeNull();
-    expect(road.steps.every((s) => s.status === "beaten" && !s.playable)).toBe(true);
+    expect(road.steps.every((s) => s.status === "beaten" && s.playable)).toBe(true);
   });
 
   it("on Adam's own table (or with no record) every step plays, still ticked and marked", () => {
@@ -104,14 +106,14 @@ describe("a side story's scenarios (The Green Goblin)", () => {
     });
   });
 
-  it("is ticked once won, and replayed in Free Play unless everything is open", () => {
+  it("is ticked once won, and still played again from Campaign", () => {
     const won = roadFrom({
       games: [{ villain: "risky-business", result: "win" } as RoadGame],
       lock: () => null,
       allOpen: false,
     });
     expect(won.beaten.has("risky-business")).toBe(true);
-    expect(sideStoryStep("risky-business", won, null)).toMatchObject({ status: "beaten", playable: false });
+    expect(sideStoryStep("risky-business", won, null)).toMatchObject({ status: "beaten", playable: true });
     expect(sideStoryStep("mutagen-formula", won, null)).toMatchObject({ status: "open", playable: true });
     expect(sideStoryStep("risky-business", { ...won, allOpen: true }, null)).toMatchObject({ playable: true });
   });

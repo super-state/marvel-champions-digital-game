@@ -10,7 +10,8 @@
  *     site and on Adam's table seen as a friend), and beaten by any win against its villain, in any mode or difficulty
  *     (Adam's call 5: any win opens the next villain).
  *
- * Only the next step is played from Campaign; a beaten one is replayed in Free Play. The road holds on Adam's own
+ * Campaign deals the next step and any beaten one (Adam, 2026-11-30: friends replay what they have won; Free Play
+ * isn't on the table yet, so Campaign is where a won scenario is played again). The road holds on Adam's own
  * table too, by his own record (Adam, 2026-11-28: the ones not available should be locked, grey with a padlock,
  * saying "Complete Rhino"); his table keeps Free Play and the mats open. `allOpen` is for a player whose games aren't
  * saved: every step can be played, still ticked where beaten and marked where next.
@@ -96,8 +97,8 @@ export function roadFrom({ games, lock, allOpen }: RoadInput): Road {
       return {
         step,
         status: "beaten",
-        playable: everything,
-        line: everything ? "Beaten" : "Beaten · play it again in Free Play",
+        playable: true,
+        line: everything ? "Beaten" : "Beaten · play it again",
       };
     }
     const why = reachedOrWhy(step, index);
@@ -113,8 +114,8 @@ export function roadFrom({ games, lock, allOpen }: RoadInput): Road {
 
 /**
  * A side story's scenario (a scenario pack's, The Green Goblin's Risky Business): a one-off game, played from Campaign
- * once the road reaches its box (`boxLock`, `lock`), ticked once won. As on the prologue, a beaten one is replayed in
- * Free Play unless everything is open.
+ * once the road reaches its box (`boxLock`, `lock`), ticked once won. As on the prologue, a beaten one can be played
+ * again.
  */
 export function sideStoryStep(
   scenario: string,
@@ -124,8 +125,8 @@ export function sideStoryStep(
   if (road.beaten.has(scenario))
     return {
       status: "beaten",
-      playable: road.allOpen,
-      line: road.allOpen ? "Beaten" : "Beaten · play it again in Free Play",
+      playable: true,
+      line: road.allOpen ? "Beaten" : "Beaten · play it again",
     };
   if (lock) return { status: "locked", playable: false, line: lock };
   return { status: "open", playable: true, line: "A side story: play it any time" };
