@@ -80,11 +80,16 @@ export default defineConfig(({ command }) => ({
   build: {
     target: "es2022",
     // The release check's test build (`MC_TABLE_E2E_BUILD=1`, `.githooks/battle-gate.sh`) is the 3D table's pages
-    // alone, with the deck builder's own page (dev server only otherwise) for its spec.
+    // alone, with the deck builder's own page (dev server only otherwise) for its spec. The test site's build
+    // (`MC_TABLE_ONLY=1`, `scripts/ship-table.mjs`) is the table's page alone: the site never serves the old game (`/`
+    // goes to `/battle/`), and building the two together keeps alive in the table's shared code everything the old
+    // game uses, every box's cards with it, in the table's first download.
     rolldownOptions: {
       input: process.env.MC_TABLE_E2E_BUILD
         ? { battle: "battle/index.html", decks: "battle/decks.html" }
-        : { game: "index.html", battle: "battle/index.html" },
+        : process.env.MC_TABLE_ONLY
+          ? { battle: "battle/index.html" }
+          : { game: "index.html", battle: "battle/index.html" },
     },
     // Phaser is large and ships as one chunk; the warning adds nothing here.
     chunkSizeWarningLimit: 2000,

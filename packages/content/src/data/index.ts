@@ -8,6 +8,7 @@ export * from "./core/index.js";
 export * from "./pool-version.js";
 export * from "./catalog.js";
 export * from "./catalog-codes.js";
+export * from "./scenario-set-facts.js";
 export { WAVE1_CARDS } from "./wave1-cards.js";
 export {
   WAVE2_CARDS,

@@ -1,4 +1,11 @@
-import { WAVE1_DEPS, coreScenario, wave1Scenario, type CorePlayer } from "@mc/cards";
+import {
+  PLAYABLE_ENCOUNTER_SETS,
+  PLAYABLE_SCENARIO_RECORDS,
+  WAVE1_DEPS,
+  coreScenario,
+  type CorePlayer,
+} from "@mc/cards";
+import type { wave1Scenario } from "@mc/cards";
 import {
   RESOURCE_TYPES,
   applyCommand,
@@ -44,7 +51,8 @@ import {
   type ResourceType,
   type TriggerEvent,
 } from "@mc/engine";
-import { CORE_STARTER_DECKS, type CoreAspect } from "@mc/content";
+import { CORE_STARTER_DECKS, WAVE1_CARDS, type CoreAspect } from "@mc/content";
+import { useGamePool } from "../content/game-deps.js";
 import { artFor, CARD_BACKS, standInArt } from "../art/art-source.js";
 import { abilityLabelOf, abilityShortLabelOf } from "../view/ability-label.js";
 import {
@@ -76,6 +84,67 @@ import { paymentSheetView } from "../view/payment-sheet.js";
  * a superset of the Core Set's, so a Core game plays exactly as before.
  */
 const TABLE_DEPS = WAVE1_DEPS;
+
+// The old game's view models the table borrows (board-model, log-lines, visibility) read the game's deps and encounter
+// set names through `game-deps.ts`: on the table, the table's own, never the 2D game's whole pool (every box's cards,
+// which the table would otherwise download before it can draw).
+const TABLE_POOL = {
+  deps: TABLE_DEPS,
+  cards: WAVE1_CARDS,
+  cardsById: new Map(WAVE1_CARDS.map((card) => [card.id as string, card])),
+};
+useGamePool({
+  view: () => TABLE_POOL,
+  scenarios: PLAYABLE_SCENARIO_RECORDS,
+  encounterSets: PLAYABLE_ENCOUNTER_SETS,
+});
+
+/**
+ * Wave 1's scenario builder (Green Goblin's scenarios, and a Core villain given a pack's module in Free Play) deals from
+ * every box's cards (`PLAYABLE_CARDS`), so it loads only when such a game is dealt (`loadPackBuilder`), not with the page:
+ * a Core game, the table's first, needs none of it. Dealing one before it has loaded throws `PackBuilderNotLoaded`.
+ */
+let packScenario: typeof wave1Scenario | undefined;
+let packLoading: Promise<void> | undefined;
+
+/** Thrown by a deal that needs wave 1's builder (`needsPackBuilder`) before `loadPackBuilder` has finished. */
+export class PackBuilderNotLoaded extends Error {
+  constructor() {
+    super("This box's cards are still loading.");
+  }
+}
+
+/** Loads wave 1's scenario builder, once; a failed load (offline, a stale page after a deploy) can be tried again. */
+export function loadPackBuilder(): Promise<void> {
+  packLoading ??= import("./pack-builder.js").then(
+    (builder) => {
+      packScenario = builder.wave1Scenario;
+    },
+    (error: unknown) => {
+      packLoading = undefined;
+      throw error;
+    },
+  );
+  return packLoading;
+}
+
+/** True once wave 1's builder has loaded. */
+export function packBuilderLoaded(): boolean {
+  return packScenario !== undefined;
+}
+
+/** Whether dealing `villain` with `modules` (the villain's own module when unset) needs wave 1's builder. */
+export function needsPackBuilder(villain: VillainId, modules?: readonly string[]): boolean {
+  return !isCoreDeal(villain, modules ?? [recommendedModule(villain)]);
+}
+
+/** A Core scenario with Core modules: built by the Core Set's own builder, always at hand. */
+function isCoreDeal(villain: VillainId, modules: readonly string[] | undefined): boolean {
+  return (
+    VILLAINS.find((each) => each.id === villain)!.box === "core" &&
+    (modules ?? []).every((id) => MODULES.some((each) => each.id === id))
+  );
+}
 
 /**
  * A player's card in play facedown as a minion: an Ultron Drone ("put the top card of your deck into play facedown,
@@ -1215,10 +1284,9 @@ function openingTurn({
   // A Core scenario with Core modules is built by the Core Set's own builder, exactly as always. A scenario pack's, or a
   // Core scenario given one of a pack's modules in Free Play (Rhino with Power Drain), by the wave's, whose card pool
   // holds the pack's cards.
-  const core =
-    VILLAINS.find((each) => each.id === villain)!.box === "core" &&
-    (modules ?? []).every((id) => MODULES.some((each) => each.id === id));
-  const created = createGame(core ? coreScenario(villain, options) : wave1Scenario(villain, options), TABLE_DEPS);
+  const core = isCoreDeal(villain, modules);
+  if (!core && !packScenario) throw new PackBuilderNotLoaded();
+  const created = createGame(core ? coreScenario(villain, options) : packScenario!(villain, options), TABLE_DEPS);
   if (!created.ok) throw Error(created.error.message);
   const state = created.state;
   const setup = setupNotesOf(state, created.events);

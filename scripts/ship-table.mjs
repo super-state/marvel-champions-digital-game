@@ -139,6 +139,8 @@ run("pnpm", ["--filter", "@mc/client", "build"], {
   MC_CARD_ART: "pool",
   NODE_ENV: "production",
   MC_TABLE_E2E_BUILD: "",
+  // The table's page alone (vite.config.ts): with the old game beside it, every box's cards load before the table draws.
+  MC_TABLE_ONLY: "1",
 });
 const assetsDir = path.join(dist, "assets");
 const testHooks = readdirSync(assetsDir).some(
