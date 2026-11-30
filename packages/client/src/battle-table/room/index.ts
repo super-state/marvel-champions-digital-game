@@ -34,7 +34,7 @@ import {
 import { shelfPictures } from "./places/hero-shelf.js";
 import { scenarioShelfPictures } from "./places/scenario-shelf.js";
 import { prefetchImages } from "./canvas.js";
-import { play, stepOutro, type ShelfHost } from "./places/campaign-play.js";
+import { beginPlay, play, stepOutro, type ShelfHost } from "./places/campaign-play.js";
 import { decks } from "./places/decks.js";
 import { freePlay, mountFreePlay } from "./places/free-play.js";
 import type { Place, PlaceId } from "./places/place.js";
@@ -46,6 +46,7 @@ import {
   cutVeil,
   menuKey,
   menuView,
+  refreshMenu,
   resetTitle,
   showMenu,
   showPlayer,
@@ -110,6 +111,17 @@ configureTitle({
   go: (id) => {
     if (heldBack(id)) say(`${places[id].label} is coming soon.`);
     else void go(id);
+  },
+  kept: () => play.host?.kept?.()?.line ?? null,
+  continueGame: () => {
+    const kept = play.host?.kept?.();
+    if (!kept || heading || play.outro) return;
+    if (beginPlay({ villain: kept.villain, resume: true })) return;
+    // It didn't play back the same on this version of the table: it is gone, and the menu goes on without it.
+    say(
+      "Your last game couldn't be picked up on this version of the table. Start a new one from Campaign or Free Play.",
+    );
+    refreshMenu();
   },
 });
 setGo((id) => void go(id));
@@ -344,6 +356,9 @@ export async function openShelf(over: ShelfHost, start?: PlaceId): Promise<void>
     requestAnimationFrame(frame);
   }
 }
+
+/** A line read out in the room (and shown there a moment). */
+export const sayInRoom = say;
 
 /** Whether the room is up over the table. */
 export const shelfShown = () => !root.hidden;
