@@ -92,8 +92,8 @@ type check, a whole test run) through `bash scripts/heavy-turn.sh <command>` so 
   a full reload: the game in progress comes back where it was, `record/in-progress.ts`, unless the fix changed what its
   moves do, and then it is dropped and the room opens). Don't batch fixes or hold one back
   for another. End with one line: "Live in your game now" (or why not). If main moved while you worked, merge it into
-  your branch and let the push check re-test; if another task is mid-edit on the same lines of `main.ts` or
-  `table.ts`, finish after it rather than both editing at once. Bigger or riskier work still asks Adam first.
+  your branch and let the push check re-test; if another task is mid-edit on the same file in `page/` or `table/`
+  (see Git below), finish after it rather than both editing at once. Bigger or riskier work still asks Adam first.
 - A browser test of the 3D table goes in `packages/client/e2e/` with `battle` in its file name
   (`battle-controller.spec.ts`): that name is how the push check finds it. The old game's other browser tests never
   open the 3D table.
@@ -143,7 +143,7 @@ type check, a whole test run) through `bash scripts/heavy-turn.sh <command>` so 
   <base url> [runs] [throttle]` plays a fixed script (first open, a hero turn, Rhino, Klaw and Ultron villain phases,
   the room) in a visible Edge on the graphics card, `4` slowing the CPU to stand in for the handheld. Measure there,
   never in the Claude app's browser pane (no GPU). Card pictures go to the GPU as bitmaps decoded off the main thread,
-  and every shader the table compiles is kept (`table.ts` `#keepPrograms`, `#warmUp`): keep it that way.
+  and every shader the table compiles is kept (`table/render.ts` `keepPrograms`, `warmUp`): keep it that way.
 - Tests run silently.
 
 ## Git
@@ -156,8 +156,17 @@ type check, a whole test run) through `bash scripts/heavy-turn.sh <command>` so 
 - Commit under this PC's own git name. Don't set a name for this repo, and don't sign commits as Quin Carter (Adam,
   2026-11-21: "we don't need to be Quin Carter, this is our own project"). The `commit-msg` hook removes tool credit
   lines from commit messages; leave it.
-- Work in your own worktree and check nobody else is mid-edit on the same files: `main.ts` and `table.ts` in the 3D
-  table are large and often open in another session.
+- Work in your own worktree and check nobody else is mid-edit on the same files. The 3D table's two big files were
+  split by area on 30 Nov 2026, so fixes in different areas no longer touch the same file:
+  - the page (`main.ts`) is `page/`: the dock (`dock.ts`) and its questions (`questions.ts`), presenting beats
+    (`present.ts`, `present-effects.ts`, `reveal-steps.ts`), nameplates and labels (`nameplates.ts`,
+    `place-labels.ts`), reading and picking cards, rendering, dealing, the menu, the layout, the shelf, the studio.
+    `main.ts` keeps only the start-up, in its old order, and the dev hooks. A value written from more than one area
+    lives in `page/state.ts` with a setter (`setState(...)`, not `state = ...`): an imported `let` can't be assigned.
+  - the table (`table.ts`) keeps the `BattleTable` class's fields, constructor and small methods; each large method is
+    a `function name(this: BattleTable)` in `table/<area>.ts` (`layout.ts`, `draw.ts`, `cards.ts`, `events.ts`,
+    `reveals.ts`, `markers.ts`, `flights.ts`, `pointer.ts`...), and its old private `#name` members are `_name`, for
+    `table/` only.
 
 ## Rules questions
 
