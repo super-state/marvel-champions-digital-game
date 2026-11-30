@@ -97,70 +97,81 @@ if [ -n "$specs" ]; then
   # playwright.config.ts), not the dev server: a page then loads a few bundled files instead of a thousand modules the
   # dev server transforms on request, which ran it out of memory past two browsers and made a ship's browser tests take
   # 12 to 31 minutes (2026-11-30). `NODE_ENV=development` keeps the dev-only hooks the specs use (`?scene=`, the play
-  # hook) in that build; `vite build` makes it in under a minute. A spec whose first line says
-  # `// release check: dev server` needs a dev-server-only route and still runs on the dev server, after the rest.
-  # `BATTLE_E2E_DEV=1` runs every spec on the dev server, as before.
+  # hook) in that build, which takes about ten seconds. Two kinds of spec say so on their first line and run in a side
+  # lane, beside the rest:
+  #   `// release check: dev server`   needs a dev-server-only route: on the dev server, two at a time (three ran it out
+  #                                    of memory on a busy PC);
+  #   `// release check: one at a time` times its presses by the clock (the pad's repeat starts after 400 ms), which a
+  #                                    page slowed by many browsers at once misreads: on the build, alone.
+  # Everything else runs on the build four at a time (`BATTLE_E2E_WORKERS`). Measured 2026-11-30 on this PC with other
+  # sessions busy: 78 specs took 4.6 to 7.7 minutes five or six at a time, but the controller spec's pad steps then
+  # failed now and then; four plus the side lane is the most that passed every run. `BATTLE_E2E_DEV=1` runs every spec
+  # on the dev server, as before.
   client="$root/packages/client"
-  # Browsers at a time against the build (`BATTLE_E2E_WORKERS` overrides): measured 2026-11-30 on this PC with other
-  # sessions busy, 78 specs took 7.7 minutes four at a time and 5.2 six at a time, but six starved a controller spec's
-  # timed pad presses once; five is the most that passed every run.
-  BUILT_WORKERS=5
   built=""
   devonly=""
+  alone=""
   for s in $specs; do
-    if [ "${BATTLE_E2E_DEV:-}" != "1" ] && ! head -n 1 "$client/e2e/$s" | grep -q '^// release check: dev server'; then
-      built="$built $s"
-    else
+    first="$(head -n 1 "$client/e2e/$s")"
+    if [ "${BATTLE_E2E_DEV:-}" = "1" ] || [ "$first" != "${first#// release check: dev server}" ]; then
       devonly="$devonly $s"
+    elif [ "$first" != "${first#// release check: one at a time}" ]; then
+      alone="$alone $s"
+    else
+      built="$built $s"
     fi
   done
-  reports=""
-  trap 'rm -f $reports; rm -rf "$lock"' EXIT INT TERM
+  preview="E2E_PREVIEW_DIR=$client/.e2e-dist"
 
-  # Run some specs (`$1`, one argument per spec) on `$2` workers, with any extra environment in `$3`, writing the
-  # report to `$4` and its traces and pictures under `test-results/release-$5` (each run its own folder: Playwright
-  # empties its output folder as it starts, which deleted the other run's traces mid-test). The verdict is read from the reports below, not the exit codes. Each run gets a port nobody is
-  # listening on, for the reason the e2e gate gives: a server left running by another checkout would have the specs
-  # test that checkout's code.
+  # Run some specs (`$1`, one argument per spec) on `$2` workers, with any extra environment in `$3`, under the name
+  # `$4`: its report joins `$reports`, and its traces and pictures go under `test-results/release-$4` (each run its own
+  # folder: Playwright empties its output folder as it starts, which deleted the other run's traces mid-test). The
+  # verdict is read from the reports below, not the exit codes. Each run gets a port nobody is listening on, for the
+  # reason the e2e gate gives: a server left running by another checkout would have the specs test that checkout's code.
   run_specs() {
     port="$(node -e 'const s=require("net").createServer();s.listen(0,()=>{console.log(s.address().port);s.close()})')"
     echo "3D table gate: browser tests ($(echo $1)), port $port, $2 at a time${3:+ ($3)}..."
     # shellcheck disable=SC2086 # one argument per spec, and the environment words
-    (cd "$client" && env $3 E2E_PORT="$port" PLAYWRIGHT_JSON_OUTPUT_NAME="$4"       pnpm exec playwright test $1 --workers="$2" --output="test-results/release-$5" --reporter=list,json) || true
+    (cd "$client" && env $3 E2E_PORT="$port" PLAYWRIGHT_JSON_OUTPUT_NAME="$tmp/$4.json" \
+      pnpm exec playwright test $1 --workers="$2" --output="test-results/release-$4" --reporter=list,json) || true
   }
+  tmp="$(mktemp -d -t battle-gate.XXXXXX)"
+  runs=0
+  for group in "$built" "$devonly" "$alone"; do if [ -n "$group" ]; then runs=$((runs + 1)); fi; done
+  trap 'rm -rf "$tmp"; rm -rf "$lock"' EXIT INT TERM
 
-  # The dev server's few specs run beside the build's, two at a time (three ran the dev server out of memory on a busy
-  # PC, 2026-11-30); their lines are printed once they finish, so the two runs' lines don't mix.
-  devlog=""
-  if [ -n "$devonly" ]; then
-    devreport="$(mktemp -t battle-gate.XXXXXX)"
-    devlog="$(mktemp -t battle-gate.XXXXXX)"
-    reports="$reports $devreport $devlog"
-    run_specs "$devonly" "${BATTLE_E2E_DEV_WORKERS:-2}" "" "$devreport" dev > "$devlog" 2>&1 &
-    devrun=$!
-  fi
-  if [ -n "$built" ]; then
+  if [ -n "$built$alone" ]; then
     echo "3D table gate: building the 3D table for the browser tests..."
     rm -rf "$client/.e2e-dist"
-    if (cd "$client" && unset VITE_TABLE_VERSION && NODE_ENV=development MC_TABLE_E2E_BUILD=1 MC_CARD_ART=none       pnpm exec vite build --outDir .e2e-dist --logLevel warn); then
-      builtreport="$(mktemp -t battle-gate.XXXXXX)"
-      reports="$reports $builtreport"
-      run_specs "$built" "${BATTLE_E2E_WORKERS:-$BUILT_WORKERS}" "E2E_PREVIEW_DIR=$client/.e2e-dist" "$builtreport" built
-    else
-      echo "3D table gate: the 3D table's test build failed."
-      builtreport="$client/.e2e-dist/no-report.json"
-    fi
+    (cd "$client" && unset VITE_TABLE_VERSION && NODE_ENV=development MC_TABLE_E2E_BUILD=1 MC_CARD_ART=none \
+      pnpm exec vite build --outDir .e2e-dist --logLevel error) || fail "the 3D table's test build failed"
   fi
-  if [ -n "$devonly" ]; then
-    wait "$devrun" || true
-    cat "$devlog"
+  # The side lane's lines are printed once it finishes, so the two lanes' lines don't mix.
+  side=""
+  if [ -n "$devonly$alone" ]; then
+    (
+      [ -n "$devonly" ] && run_specs "$devonly" "${BATTLE_E2E_DEV_WORKERS:-2}" "" dev
+      [ -n "$alone" ] && run_specs "$alone" 1 "$preview" alone
+      true
+    ) > "$tmp/side.log" 2>&1 &
+    side=$!
+  fi
+  [ -n "$built" ] && run_specs "$built" "${BATTLE_E2E_WORKERS:-4}" "$preview" built
+  if [ -n "$side" ]; then
+    wait "$side" || true
+    cat "$tmp/side.log"
   fi
 
   # Every test that ran passed, and some did run.
   node -e '
     const fs = require("fs");
     const total = { expected: 0, unexpected: 0, flaky: 0, skipped: 0 };
-    for (const file of process.argv.slice(1)) {
+    const [runs, ...files] = process.argv.slice(1);
+    if (files.length !== Number(runs)) {
+      console.log(`3D table gate: ${runs} browser-test runs, but ${files.length} left a report.`);
+      process.exit(1);
+    }
+    for (const file of files) {
       let stats;
       try { stats = JSON.parse(fs.readFileSync(file, "utf8")).stats; } catch { stats = null; }
       if (!stats) { console.log(`3D table gate: a browser-test run left no report (${file}).`); process.exit(1); }
@@ -169,7 +180,7 @@ if [ -n "$specs" ]; then
     const ok = total.expected > 0 && total.unexpected === 0 && total.flaky === 0;
     console.log(`3D table gate: ${total.expected} passed, ${total.unexpected} failed, ${total.flaky} flaky, ${total.skipped} skipped.`);
     process.exit(ok ? 0 : 1);
-  ' ${builtreport:-} ${devreport:-} || fail "the 3D table's browser tests did not pass"
+  ' "$runs" $(ls "$tmp"/*.json 2>/dev/null) || fail "the 3D table's browser tests did not pass"
 fi
 
 # Remembered only when every browser test ran: a narrowed run vouches for this change, not for the code as a whole.

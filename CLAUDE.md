@@ -65,9 +65,10 @@ type check, a whole test run) through `bash scripts/heavy-turn.sh <command>` so 
   - **The release check** is every 3D table browser test (all `packages/client/e2e/*battle*.spec.ts`): `pnpm
     table:check` runs it alone, and `pnpm table:ship` runs it before deploying a version to the test site and refuses
     to ship on a failure. Since 2026-11-30 it tests a test build of the table (`vite build` with `NODE_ENV=development`
-    into `packages/client/.e2e-dist`, served by `vite preview`), five browsers at a time, not the dev server, which
-    ran out of memory past two; a spec whose first line is `// release check: dev server` needs a dev-server-only
-    route and runs on the dev server beside the rest. The type check and unit tests are skipped when the push of the
+    into `packages/client/.e2e-dist`, served by `vite preview`), four browsers at a time, not the dev server, which
+    ran out of memory past two. A spec whose first line is `// release check: dev server` (it needs a dev-server-only
+    route) or `// release check: one at a time` (its presses are timed by the clock) runs in a side lane beside the
+    rest (`.githooks/battle-gate.sh` explains). The type check and unit tests are skipped when the push of the
     same code already passed them. About 5 to 7 minutes on a busy PC (12 to 31 before). A failure there covers every
     fix since the last version: find which one broke it and fix it before shipping. One browser-test run at a time on
     this PC (a run waits its turn on a lock shared by every checkout).
