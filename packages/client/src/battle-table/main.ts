@@ -55,6 +55,7 @@ import {
 } from "./test-site/player.js";
 import { spreadPlates, type Obstacle, type Plate, type PlateShift } from "./plate-spread.js";
 import { installReport } from "./report/report.js";
+import { installCrashWatch, noteDrift } from "./report/crash-notice.js";
 import { installPatchNotesButton, offerPatchNotes } from "./patch-notes/patch-notes.js";
 import { takeNewVersion } from "./test-site/update-check.js";
 import { momentOf } from "./report/capture.js";
@@ -2043,13 +2044,13 @@ function throwConfetti() {
 }
 
 /**
- * Dev and tests only: once a move's beats have all played, every health and threat number on the table must already
- * read what the game says. A number that only comes right when the table redraws afterwards was wrong on screen while
- * the beats played (the Ultron report of 2026-11-25: 8/10 shown, 5/10 real). Logged as "[table drift]", which fails
- * every 3D table browser test (`e2e/battle-test.ts`).
+ * Once a move's beats have all played, every health and threat number on the table must already read what the game
+ * says. A number that only comes right when the table redraws afterwards was wrong on screen while the beats played
+ * (the Ultron report of 2026-11-25: 8/10 shown, 5/10 real). Logged as "[table drift]", which fails every 3D table
+ * browser test (`e2e/battle-test.ts`); a player's table offers a report of it (`report/crash-notice.ts`, 2026-11-30).
  */
 function checkShownNumbers(game: Snapshot = state, when = "as the move ended") {
-  if (!import.meta.env.DEV || discardOpen || studioPlaying) return;
+  if (discardOpen || studioPlaying) return;
   const wrong: string[] = [];
   for (const card of [game.hero, game.villain, ...game.enemyCards, ...game.inPlay]) {
     const label = labels.get(card.id);
@@ -2064,7 +2065,8 @@ function checkShownNumbers(game: Snapshot = state, when = "as the move ended") {
   if (!wrong.length) return;
   const message = `[table drift] ${when}: ${wrong.join("; ")}`;
   console.error(message);
-  keepDrift(message);
+  if (import.meta.env.DEV) keepDrift(message);
+  noteDrift(message);
 }
 
 /**
@@ -5301,6 +5303,16 @@ element<HTMLButtonElement>("menu-resume").onclick = () => gameMenu.close();
 installReport({
   menu: gameMenu,
   capture: () => captureMoment(),
+});
+// When the table breaks mid-game, it says so and offers that report ready-filled (report/crash-notice.ts).
+installCrashWatch({
+  capture: () => captureMoment(),
+  game: () => `${heroDealt}|${villainDealt}|${model.seed}`,
+  // Busy playing a move out, but not while a revealed card waits for the player's Continue.
+  table: () => ({
+    busy: (presenting && readReveal.hidden !== false) || flying || discarding,
+    progress: `${presenting}|${flying}|${discarding}|${beatsToCome.length}`,
+  }),
 });
 /** The moment on the table, as Report a bug sends it (and a kept drift, above). */
 function captureMoment(): ReportMoment {

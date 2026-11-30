@@ -148,11 +148,13 @@ describe("bug reports on the test site", () => {
 
 /** A pretend GitHub: answers the issue calls the site makes, and keeps what it was sent. */
 function fakeGitHub(answers: { create?: (n: number) => Response | Error } = {}) {
-  const issues: { title: string; body: string; labels: { name: string }[]; html_url: string }[] = [];
+  const issues: { number: number; title: string; body: string; labels: { name: string }[]; html_url: string }[] = [];
+  const comments = new Map<number, { body: string }[]>();
   const calls: { method: string; url: string; headers: Headers }[] = [];
   let creates = 0;
   const made = (sent: { title: string; body: string; labels: string[] }) => {
     const issue = {
+      number: 900 + issues.length,
       title: sent.title,
       body: sent.body,
       labels: sent.labels.map((name) => ({ name })),
@@ -177,10 +179,20 @@ function fakeGitHub(answers: { create?: (n: number) => Response | Error } = {}) 
       return Response.json(made(sent), { status: 201 });
     }
     if (method === "GET" && url.includes("/issues?labels=player%20report&state=all")) return Response.json(issues);
+    if (method === "GET" && url.includes("/issues?labels=crash&state=all"))
+      return Response.json(issues.filter((issue) => issue.labels.some((label) => label.name === "crash")));
+    const thread = /\/issues\/(\d+)\/comments/.exec(url);
+    if (thread) {
+      const list = comments.get(Number(thread[1])) ?? [];
+      comments.set(Number(thread[1]), list);
+      if (method === "GET") return Response.json(list);
+      list.push({ body: (JSON.parse(String(init.body)) as { body: string }).body });
+      return Response.json({}, { status: 201 });
+    }
     return new Response("not found", { status: 404 });
   });
   vi.stubGlobal("fetch", fetch);
-  return { issues, calls, fetch, creates: () => creates };
+  return { issues, comments, calls, fetch, creates: () => creates };
 }
 
 /** The Worker's waitUntil, kept so a test can wait for the filing to finish. */
@@ -293,6 +305,48 @@ describe("the test site files reports on GitHub itself", () => {
     expect((await post(env, "/api/reports", cookie, { text: "Hi", moment: moment() }, ctx)).status).toBe(200);
     await settle();
     expect(github.fetch).not.toHaveBeenCalled();
+  });
+
+  it("labels a crash the table offered, and adds the same crash on the same version to that issue", async () => {
+    const github = fakeGitHub();
+    const env = withToken();
+    const { ctx, settle } = workerContext();
+    const crash = {
+      kind: "error",
+      message: "TypeError: Cannot read properties of undefined (reading 'id')",
+      stack: "TypeError: x\n    at present (https://table.example/assets/main-A1.js:1:99)",
+      signature: "anything",
+      repeats: 0,
+    };
+    const send = async (name: string, text: string, version = "0.2.3") =>
+      idOf(
+        await post(env, "/api/reports", await newPlayer(env, name), { text, moment: moment({ version, crash }) }, ctx),
+      );
+    // No words: a crash report needs none.
+    const first = await send("Sam", "");
+    await settle();
+    expect(github.issues).toHaveLength(1);
+    const [issue] = github.issues;
+    expect(issue!.title).toBe("Crash: TypeError: Cannot read properties of undefined (reading 'id')");
+    expect(issue!.labels).toEqual([{ name: "player report" }, { name: "crash" }]);
+    expect(await issueOf(env, first)).toBe(issue!.html_url);
+
+    // A second player, same fault, same version: a comment on that issue, not a new one; marked filed as it.
+    const second = await send("Jo", "it froze when Rhino charged");
+    await settle();
+    expect(github.issues).toHaveLength(1);
+    expect(github.comments.get(issue!.number)).toHaveLength(1);
+    expect(github.comments.get(issue!.number)![0]!.body).toContain(`report \`${second}\``);
+    expect(github.comments.get(issue!.number)![0]!.body).toContain("it froze when Rhino charged");
+    expect(await issueOf(env, second)).toBe(issue!.html_url);
+
+    // The next version may have brought it back: a new issue.
+    await send("Kim", "", "0.2.4");
+    await settle();
+    expect(github.issues).toHaveLength(2);
+
+    const adminIn = cookieOf(await call(env, `/admin/${ADMIN}`));
+    expect(await (await call(env, "/admin", adminIn)).text()).toContain("<b>Crash:</b> TypeError");
   });
 
   it("opens a report's engine state to Adam only", async () => {
