@@ -1,8 +1,8 @@
-import { statHue } from "../tokens.js";
+import { statHue } from "./inherited/tokens.js";
 import { searchQuestion } from "./search-question.js";
 import { plainQuestion, tagsQuestion, type PlainQuestion } from "./question-check.js";
 // The game's printed symbols as letters (resource icons in a spend's bar and on the cards picked to pay it).
-import "../fonts/champions-icons.css";
+import "./inherited/fonts/champions-icons.css";
 import "./design.css";
 import "./battle.css";
 import { padActive, startController } from "./pad/controller.js";

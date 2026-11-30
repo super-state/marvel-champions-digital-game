@@ -52,9 +52,9 @@ import {
   type TriggerEvent,
 } from "@mc/engine";
 import { CORE_STARTER_DECKS, WAVE1_CARDS, type CoreAspect } from "@mc/content";
-import { useGamePool } from "../content/game-deps.js";
-import { artFor, CARD_BACKS, standInArt } from "../art/art-source.js";
-import { abilityLabelOf, abilityShortLabelOf } from "../view/ability-label.js";
+import { useGamePool } from "./inherited/content/game-deps.js";
+import { artFor, CARD_BACKS, standInArt } from "./inherited/art/art-source.js";
+import { abilityLabelOf, abilityShortLabelOf } from "./inherited/view/ability-label.js";
 import {
   countersOf,
   faceOf,
@@ -62,22 +62,22 @@ import {
   printedStatsOf,
   profileStatTiles,
   schemePanel,
-} from "../view/board-model.js";
-import { answeredEventsOf, triggerEffectOf, triggerWindowContextOf } from "../view/trigger-window-context.js";
-import { plainRulesTextOf } from "../view/card-search-document.js";
+} from "./inherited/view/board-model.js";
+import { answeredEventsOf, triggerEffectOf, triggerWindowContextOf } from "./inherited/view/trigger-window-context.js";
+import { plainRulesTextOf } from "./inherited/view/card-search-document.js";
 import { missLineOf } from "./deck-reveal.js";
 import { readTraitMarker, traitMarker, traitMarkerWords, traitTitle, type TraitSpan } from "./trait-marker.js";
-import { choiceSourcePanelOf } from "../view/choice-source-panel.js";
-import { choiceSourceOf, promptTitleOf } from "../view/choice-source.js";
+import { choiceSourcePanelOf } from "./inherited/view/choice-source-panel.js";
+import { choiceSourceOf, promptTitleOf } from "./inherited/view/choice-source.js";
 import { choiceAffects } from "./choice-affects.js";
 import {
   faceUpName as printedNameOf,
   optionLabelOf as printedOptionLabelOf,
   shortIdentityNameOf,
-} from "../view/names.js";
-import { beginPayment, paymentView, togglePayment, type PaymentState } from "../view/payment-model.js";
+} from "./inherited/view/names.js";
+import { beginPayment, paymentView, togglePayment, type PaymentState } from "./inherited/view/payment-model.js";
 
-import { paymentSheetView } from "../view/payment-sheet.js";
+import { paymentSheetView } from "./inherited/view/payment-sheet.js";
 
 /**
  * The scripts the table plays by: the Core Set's and wave 1's (Green Goblin, The Wrecking Crew and their heroes),

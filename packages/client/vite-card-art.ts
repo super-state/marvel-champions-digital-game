@@ -43,9 +43,14 @@ import { existsSync } from "node:fs";
 import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { runnerImport, type Plugin, type Connect } from "vite";
-import { CARD_ART_ROUTE } from "./src/art/art-source.js";
-import { BASE_CARD_LANGUAGE, CARD_LANGUAGES, isCardLanguage, type CardLanguage } from "./src/art/card-language.js";
-import { normalScansFor } from "./src/art/balanced-fallback.js";
+import { CARD_ART_ROUTE } from "./src/battle-table/inherited/art/art-source.js";
+import {
+  BASE_CARD_LANGUAGE,
+  CARD_LANGUAGES,
+  isCardLanguage,
+  type CardLanguage,
+} from "./src/battle-table/inherited/art/card-language.js";
+import { normalScansFor } from "./src/battle-table/inherited/art/balanced-fallback.js";
 
 export { CARD_ART_ROUTE };
 
@@ -132,8 +137,8 @@ async function readArt(
  * resolves it exactly as the app does — and the dev server never pays for it.
  */
 async function poolArtPaths(): Promise<{ readonly cardCount: number; readonly paths: readonly string[] }> {
-  const entry = path.resolve(import.meta.dirname, "src/art/bundled-art.ts");
-  const { module } = await runnerImport<typeof import("./src/art/bundled-art.js")>(entry, {
+  const entry = path.resolve(import.meta.dirname, "src/battle-table/inherited/art/bundled-art.ts");
+  const { module } = await runnerImport<typeof import("./src/battle-table/inherited/art/bundled-art.js")>(entry, {
     root: import.meta.dirname,
     // Not this config again: it would only re-enter this plugin.
     configFile: false,

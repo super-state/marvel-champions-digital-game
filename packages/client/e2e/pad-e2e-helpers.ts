@@ -1,5 +1,11 @@
 import type { Page } from "@playwright/test";
-import type { Rect } from "./wave6-helpers-b.js";
+/** A box on screen, in page pixels (as `wave6-helpers-b.ts` has it). */
+interface Rect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
 
 /**
  * A fake Xbox pad for the specs that play with a controller alone (`controller-picks.spec.ts`,
