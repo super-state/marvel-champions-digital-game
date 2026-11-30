@@ -10,6 +10,13 @@
  *
  * Nothing here changes engine, card or model code. A move the model accepts but the UI cannot reach is not a way
  * forward, so stuck detection counts only UI-reachable gestures.
+ *
+ * The games are split across `battle-fuzz-1.test.ts` … `battle-fuzz-<FUZZ_SLICES>.test.ts`, each calling
+ * `fuzzSlice(k)`, so they run on several cores at once (vitest runs one file's tests one after another; as one file
+ * they took over three minutes of the push check). Every family's game list is built in full first, exactly as when
+ * it was one file, and then dealt round the slices by position, so each seed still gets its own policy, hero, villain
+ * and encounter. Each slice has its own copy of this module (vitest isolates test files), so the seed spy and the
+ * results never cross between slices, and each slice runs the summary check over its own games.
  */
 import { writeFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
@@ -34,8 +41,8 @@ type Payment = NonNullable<Snap["payment"]>;
 type Source = Payment["sources"][number];
 type Policy = "random" | "aggressive" | "defender" | "decliner" | "careful";
 
-// Every fuzz game is watched for anything happening unseen (`shown-check.ts`).
-watchThisFile({ name: "battle-fuzz" });
+/** How many `battle-fuzz-<k>.test.ts` files share the games. A new slice file needs this raised, and the reverse. */
+export const FUZZ_SLICES = 10;
 
 const POLICIES: readonly Policy[] = ["random", "aggressive", "defender", "decliner", "careful"];
 // 15 deals keep the unit run quick; FUZZ_GAMES=250 is the deep run (15,000 moves clean on 2026-11-19).
@@ -122,19 +129,22 @@ let lastEngineState: engine.GameState | undefined;
 const realCreate = engine.createGame;
 const realLegal = engine.legalActions;
 
-beforeAll(() => {
-  vi.spyOn(engine, "createGame").mockImplementation(((...args: Parameters<typeof engine.createGame>) => {
-    const [config, ...rest] = args;
-    return realCreate(dealSeed === null ? config : { ...config, seed: dealSeed }, ...rest);
-  }) as typeof engine.createGame);
-  vi.spyOn(engine, "legalActions").mockImplementation(((...args: Parameters<typeof engine.legalActions>) => {
-    lastEngineState = args[0];
-    return realLegal(...args);
-  }) as typeof engine.legalActions);
-});
-afterAll(() => {
-  vi.restoreAllMocks();
-});
+/** The seed spy and the engine-state spy, on for the whole slice file. */
+function spyOnTheEngine() {
+  beforeAll(() => {
+    vi.spyOn(engine, "createGame").mockImplementation(((...args: Parameters<typeof engine.createGame>) => {
+      const [config, ...rest] = args;
+      return realCreate(dealSeed === null ? config : { ...config, seed: dealSeed }, ...rest);
+    }) as typeof engine.createGame);
+    vi.spyOn(engine, "legalActions").mockImplementation(((...args: Parameters<typeof engine.legalActions>) => {
+      lastEngineState = args[0];
+      return realLegal(...args);
+    }) as typeof engine.legalActions);
+  });
+  afterAll(() => {
+    vi.restoreAllMocks();
+  });
+}
 
 function mulberry(seed: number) {
   let a = seed >>> 0;
@@ -1051,163 +1061,203 @@ function playGame(
 // Tests
 // ---------------------------------------------------------------------------------------------------------------
 
-const results: GameResult[] = [];
+/**
+ * Registers this slice's share of the fuzz: the games whose place in the full run (every family's list in turn, as
+ * built below) falls to slice `slice` of FUZZ_SLICES, one test each with the same name as ever, and a summary of them.
+ */
+export function fuzzSlice(slice: number): void {
+  if (!Number.isInteger(slice) || slice < 1 || slice > FUZZ_SLICES)
+    throw Error(`battle-fuzz: slice ${slice} is not one of 1 to ${FUZZ_SLICES} (FUZZ_SLICES)`);
+  // Every fuzz game is watched for anything happening unseen (`shown-check.ts`), each slice under its own name so
+  // their shards sit side by side for the Core Set ledger.
+  watchThisFile({ name: `battle-fuzz-${slice}` });
+  spyOnTheEngine();
 
-test("the seed spy changes the deal, and a seed replays identically", () => {
-  const first = (seed: number) => {
-    dealSeed = seed;
-    const m = new BattleModel();
-    m.reset();
-    return m
-      .snapshot()
-      .hand.map((c) => c.id + c.name)
-      .join(",");
+  const results: GameResult[] = [];
+  /** Place of the next family's first game in the full run. */
+  let position = 0;
+  /** This slice's games of one family (its full list, policies and all already given out), then FUZZ_ONLY. */
+  const mine = <T extends { seed: number }>(games: readonly T[]): T[] => {
+    const first = position;
+    position += games.length;
+    return games.filter(
+      (g, i) =>
+        (first + i) % FUZZ_SLICES === slice - 1 && (!process.env.FUZZ_ONLY || String(g.seed) === process.env.FUZZ_ONLY),
+    );
   };
-  expect(first(1)).not.toBe(first(2));
-  expect(first(1001)).toBe(first(1001));
-  const a = playGame(1037, "random");
-  const b = playGame(1037, "random");
-  expect(a.trace).toEqual(b.trace);
-  expect(a.trace.length).toBeGreaterThan(5);
-});
 
-test.each(
-  FUZZ_SEEDS.map((seed, i) => ({ seed, policy: POLICIES[i % POLICIES.length]! })).filter(
-    (g) => !process.env.FUZZ_ONLY || String(g.seed) === process.env.FUZZ_ONLY,
-  ),
-)(
-  "fuzz game seed $seed ($policy)",
-  ({ seed, policy }) => {
-    const game = playGame(seed, policy);
-    results.push(game);
-  },
-  60_000,
-);
+  // The two single-game checks take about ten seconds each alone (over thirty with every core busy, hence the same
+  // minute as a game): they go to the last two slices, which have a game fewer.
+  if (slice === FUZZ_SLICES - 1)
+    test("the seed spy changes the deal, and a seed replays identically", { timeout: 60_000 }, () => {
+      const first = (seed: number) => {
+        dealSeed = seed;
+        const m = new BattleModel();
+        m.reset();
+        return m
+          .snapshot()
+          .hand.map((c) => c.id + c.name)
+          .join(",");
+      };
+      expect(first(1)).not.toBe(first(2));
+      expect(first(1001)).toBe(first(1001));
+      const a = playGame(1037, "random");
+      const b = playGame(1037, "random");
+      expect(a.trace).toEqual(b.trace);
+      expect(a.trace.length).toBeGreaterThan(5);
+    });
 
-test.each(
-  KLAW_SEEDS.map((seed, i) => ({ seed, policy: POLICIES[i % POLICIES.length]! })).filter(
-    (g) => !process.env.FUZZ_ONLY || String(g.seed) === process.env.FUZZ_ONLY,
-  ),
-)(
-  "fuzz game against Klaw, seed $seed ($policy)",
-  ({ seed, policy }) => {
-    const game = playGame(seed, policy, "klaw");
-    results.push(game);
-  },
-  60_000,
-);
-
-test.each(
-  ULTRON_SEEDS.map((seed, i) => ({ seed, policy: POLICIES[i % POLICIES.length]! })).filter(
-    (g) => !process.env.FUZZ_ONLY || String(g.seed) === process.env.FUZZ_ONLY,
-  ),
-)(
-  "fuzz game against Ultron, seed $seed ($policy)",
-  ({ seed, policy }) => {
-    const game = playGame(seed, policy, "ultron");
-    results.push(game);
-  },
-  60_000,
-);
-
-test.each(
-  HERO_GAMES.map(({ hero, seed, i }) => ({
-    hero,
-    seed,
-    policy: POLICIES[i % POLICIES.length]!,
-    villain: VILLAIN_ROTA[i % VILLAIN_ROTA.length]!,
-  })).filter((g) => !process.env.FUZZ_ONLY || String(g.seed) === process.env.FUZZ_ONLY),
-)(
-  "fuzz game as $hero against $villain, seed $seed ($policy)",
-  ({ hero, seed, policy, villain }) => {
-    const game = playGame(seed, policy, villain, hero);
-    results.push(game);
-  },
-  60_000,
-);
-
-test.each(
-  FREE_PLAY_SEEDS.map((seed, i) => ({
-    seed,
-    policy: POLICIES[i % POLICIES.length]!,
-    villain: VILLAIN_ROTA[i % VILLAIN_ROTA.length]!,
-    hero: HEROES[Math.floor(i / VILLAIN_ROTA.length) % HEROES.length]!.id,
-    encounter: FREE_PLAY_ROTA[i % FREE_PLAY_ROTA.length]!,
-    label: JSON.stringify(FREE_PLAY_ROTA[i % FREE_PLAY_ROTA.length]),
-  })).filter((g) => !process.env.FUZZ_ONLY || String(g.seed) === process.env.FUZZ_ONLY),
-)(
-  "fuzz game in Free Play ($label) as $hero against $villain, seed $seed ($policy)",
-  ({ seed, policy, villain, hero, encounter }) => {
-    const game = playGame(seed, policy, villain, hero, encounter);
-    results.push(game);
-  },
-  60_000,
-);
-
-test.each(
-  GOBLIN_SEEDS.map((seed, i) => ({
-    seed,
-    policy: POLICIES[i % POLICIES.length]!,
-    villain: GOBLIN_ROTA[i % GOBLIN_ROTA.length]!,
-    hero: HEROES[Math.floor(i / GOBLIN_ROTA.length) % HEROES.length]!.id,
-    // Every third on Expert, and every fourth with a Core module in place of the recommended one.
-    encounter: {
-      ...(i % 3 === 2 ? { difficulty: "expert" as const } : {}),
-      ...(i % 4 === 3 ? { modules: ["bomb_scare" as const] } : {}),
+  test.each(mine(FUZZ_SEEDS.map((seed, i) => ({ seed, policy: POLICIES[i % POLICIES.length]! }))))(
+    "fuzz game seed $seed ($policy)",
+    ({ seed, policy }) => {
+      const game = playGame(seed, policy);
+      results.push(game);
     },
-  })).filter((g) => !process.env.FUZZ_ONLY || String(g.seed) === process.env.FUZZ_ONLY),
-)(
-  "fuzz game as $hero against $villain, seed $seed ($policy)",
-  ({ seed, policy, villain, hero, encounter }) => {
-    const game = playGame(seed, policy, villain, hero, encounter);
-    results.push(game);
-  },
-  60_000,
-);
+    60_000,
+  );
 
-test("fuzz summary: no failure kinds outside the known set", () => {
-  const byKind = new Map<string, Finding[]>();
-  for (const g of results) for (const f of g.failures) byKind.set(f.kind, [...(byKind.get(f.kind) ?? []), f]);
-  const distinct = new Map<string, Finding & { count: number }>();
-  for (const f of [...byKind.values()].flat()) {
-    const k = `${f.kind}|${f.key}`;
-    const prev = distinct.get(k);
-    if (prev) prev.count++;
-    else distinct.set(k, { ...f, count: 1 });
-  }
-  const noteMap = new Map<string, Finding & { count: number }>();
-  for (const g of results)
-    for (const f of g.notes) {
+  test.each(mine(KLAW_SEEDS.map((seed, i) => ({ seed, policy: POLICIES[i % POLICIES.length]! }))))(
+    "fuzz game against Klaw, seed $seed ($policy)",
+    ({ seed, policy }) => {
+      const game = playGame(seed, policy, "klaw");
+      results.push(game);
+    },
+    60_000,
+  );
+
+  test.each(mine(ULTRON_SEEDS.map((seed, i) => ({ seed, policy: POLICIES[i % POLICIES.length]! }))))(
+    "fuzz game against Ultron, seed $seed ($policy)",
+    ({ seed, policy }) => {
+      const game = playGame(seed, policy, "ultron");
+      results.push(game);
+    },
+    60_000,
+  );
+
+  test.each(
+    mine(
+      HERO_GAMES.map(({ hero, seed, i }) => ({
+        hero,
+        seed,
+        policy: POLICIES[i % POLICIES.length]!,
+        villain: VILLAIN_ROTA[i % VILLAIN_ROTA.length]!,
+      })),
+    ),
+  )(
+    "fuzz game as $hero against $villain, seed $seed ($policy)",
+    ({ hero, seed, policy, villain }) => {
+      const game = playGame(seed, policy, villain, hero);
+      results.push(game);
+    },
+    60_000,
+  );
+
+  test.each(
+    mine(
+      FREE_PLAY_SEEDS.map((seed, i) => ({
+        seed,
+        policy: POLICIES[i % POLICIES.length]!,
+        villain: VILLAIN_ROTA[i % VILLAIN_ROTA.length]!,
+        hero: HEROES[Math.floor(i / VILLAIN_ROTA.length) % HEROES.length]!.id,
+        encounter: FREE_PLAY_ROTA[i % FREE_PLAY_ROTA.length]!,
+        label: JSON.stringify(FREE_PLAY_ROTA[i % FREE_PLAY_ROTA.length]),
+      })),
+    ),
+  )(
+    "fuzz game in Free Play ($label) as $hero against $villain, seed $seed ($policy)",
+    ({ seed, policy, villain, hero, encounter }) => {
+      const game = playGame(seed, policy, villain, hero, encounter);
+      results.push(game);
+    },
+    60_000,
+  );
+
+  test.each(
+    mine(
+      GOBLIN_SEEDS.map((seed, i) => ({
+        seed,
+        policy: POLICIES[i % POLICIES.length]!,
+        villain: GOBLIN_ROTA[i % GOBLIN_ROTA.length]!,
+        hero: HEROES[Math.floor(i / GOBLIN_ROTA.length) % HEROES.length]!.id,
+        // Every third on Expert, and every fourth with a Core module in place of the recommended one.
+        encounter: {
+          ...(i % 3 === 2 ? { difficulty: "expert" as const } : {}),
+          ...(i % 4 === 3 ? { modules: ["bomb_scare" as const] } : {}),
+        },
+      })),
+    ),
+  )(
+    "fuzz game as $hero against $villain, seed $seed ($policy)",
+    ({ seed, policy, villain, hero, encounter }) => {
+      const game = playGame(seed, policy, villain, hero, encounter);
+      results.push(game);
+    },
+    60_000,
+  );
+
+  test("fuzz summary: no failure kinds outside the known set", () => {
+    const byKind = new Map<string, Finding[]>();
+    for (const g of results) for (const f of g.failures) byKind.set(f.kind, [...(byKind.get(f.kind) ?? []), f]);
+    const distinct = new Map<string, Finding & { count: number }>();
+    for (const f of [...byKind.values()].flat()) {
       const k = `${f.kind}|${f.key}`;
-      const prev = noteMap.get(k);
+      const prev = distinct.get(k);
       if (prev) prev.count++;
-      else noteMap.set(k, { ...f, count: 1 });
+      else distinct.set(k, { ...f, count: 1 });
     }
-  const outcomes: Record<string, number> = {};
-  const coverage: Record<string, number> = {};
-  for (const g of results) for (const [k, v] of Object.entries(g.coverage)) coverage[k] = (coverage[k] ?? 0) + v;
-  for (const g of results) outcomes[g.ended] = (outcomes[g.ended] ?? 0) + 1;
-  const moves = results.reduce((t, g) => t + g.moves, 0);
-  const lines = [
-    `COVERAGE ${JSON.stringify(coverage)}`,
-    ...results.map(
-      (g) =>
-        `GAME seed=${g.seed} ${g.policy} moves=${g.moves} rounds=${g.rounds} stage=${g.stage} ${g.ended} ${g.reason}`,
-    ),
-    `REPLAYS ${replaySizes.length}, biggest ${JSON.stringify([...replaySizes].sort((x, y) => y.bytes - x.bytes)[0] ?? null)}`,
-    `games=${results.length} moves=${moves} ms=${Math.round(results.reduce((t, g) => t + g.ms, 0))} outcomes=${JSON.stringify(outcomes)} distinctDeals=${new Set(results.map((g) => g.firstHand)).size}`,
-    ...[...distinct.values()].map(
-      (f) => `FAIL ${f.kind} x${f.count} first seed=${f.seed} (${f.policy}) move=${f.move}: ${f.detail}`,
-    ),
-    ...[...noteMap.values()].map((f) => `NOTE ${f.kind} x${f.count} first seed=${f.seed} move=${f.move}: ${f.detail}`),
-  ];
-  if (process.env.FUZZ_REPORT) writeFileSync(process.env.FUZZ_REPORT, lines.join("\n"));
-  const unknown = [...distinct.values()].filter((f) => !KNOWN_FAILURE_KINDS.has(f.kind));
-  expect(
-    unknown.map((f) => `${f.kind} x${f.count} seed=${f.seed} (${f.policy}) move=${f.move}: ${f.detail}`),
-    lines.join("\n"),
-  ).toEqual([]);
-});
+    const noteMap = new Map<string, Finding & { count: number }>();
+    for (const g of results)
+      for (const f of g.notes) {
+        const k = `${f.kind}|${f.key}`;
+        const prev = noteMap.get(k);
+        if (prev) prev.count++;
+        else noteMap.set(k, { ...f, count: 1 });
+      }
+    const outcomes: Record<string, number> = {};
+    const coverage: Record<string, number> = {};
+    for (const g of results) for (const [k, v] of Object.entries(g.coverage)) coverage[k] = (coverage[k] ?? 0) + v;
+    for (const g of results) outcomes[g.ended] = (outcomes[g.ended] ?? 0) + 1;
+    const moves = results.reduce((t, g) => t + g.moves, 0);
+    const lines = [
+      `COVERAGE ${JSON.stringify(coverage)}`,
+      ...results.map(
+        (g) =>
+          `GAME seed=${g.seed} ${g.policy} moves=${g.moves} rounds=${g.rounds} stage=${g.stage} ${g.ended} ${g.reason}`,
+      ),
+      `REPLAYS ${replaySizes.length}, biggest ${JSON.stringify([...replaySizes].sort((x, y) => y.bytes - x.bytes)[0] ?? null)}`,
+      `games=${results.length} moves=${moves} ms=${Math.round(results.reduce((t, g) => t + g.ms, 0))} outcomes=${JSON.stringify(outcomes)} distinctDeals=${new Set(results.map((g) => g.firstHand)).size}`,
+      ...[...distinct.values()].map(
+        (f) => `FAIL ${f.kind} x${f.count} first seed=${f.seed} (${f.policy}) move=${f.move}: ${f.detail}`,
+      ),
+      ...[...noteMap.values()].map(
+        (f) => `NOTE ${f.kind} x${f.count} first seed=${f.seed} move=${f.move}: ${f.detail}`,
+      ),
+    ];
+    // One report per slice: FUZZ_REPORT=fuzz.txt writes fuzz-1.txt, fuzz-2.txt and so on.
+    if (process.env.FUZZ_REPORT)
+      writeFileSync(process.env.FUZZ_REPORT.replace(/(\.[^./\\]*)?$/, `-${slice}$1`), lines.join("\n"));
+    const unknown = [...distinct.values()].filter((f) => !KNOWN_FAILURE_KINDS.has(f.kind));
+    expect(
+      unknown.map((f) => `${f.kind} x${f.count} seed=${f.seed} (${f.policy}) move=${f.move}: ${f.detail}`),
+      lines.join("\n"),
+    ).toEqual([]);
+  });
+
+  // Oddity, not a crash: a card drawn this move ends up tucked under a side scheme in the villain area and appears on
+  // no zone of the table (not in snapshot().hand / inPlay / enemyCards). Seed 2258, policy "careful", move ~109.
+  // Passes while the oddity exists; when it starts failing, the snapshot now shows the card, so delete this test.
+  // Seed 2258: Highway Robbery tucks a just-drawn card facedown. It leaves every zone on purpose; the scheme counts it.
+  if (slice === FUZZ_SLICES)
+    test(
+      "a drawn card tucked under a side scheme is not an orphan beat (seed 2258, careful)",
+      { timeout: 60_000 },
+      () => {
+        const game = playGame(2258, "careful");
+        const orphan = game.notes.find((n) => n.kind === "beat-orphan" && n.key === "draw");
+        expect(orphan?.detail).toBeUndefined();
+      },
+    );
+}
 
 function isTucked(id: string): boolean {
   const st = lastEngineState;
@@ -1223,13 +1273,3 @@ function orphanZone(id: string): string {
   const host = zone.hostInstanceId as engine.InstanceId;
   return `${JSON.stringify(zone)} (${name}) host=${engine.cardOf(st, host)?.name} hostType=${engine.cardOf(st, host)?.type} hostZone=${JSON.stringify(engine.locateCard(st, host))}`;
 }
-
-// Oddity, not a crash: a card drawn this move ends up tucked under a side scheme in the villain area and appears on
-// no zone of the table (not in snapshot().hand / inPlay / enemyCards). Seed 2258, policy "careful", move ~109.
-// Passes while the oddity exists; when it starts failing, the snapshot now shows the card, so delete this test.
-// Seed 2258: Highway Robbery tucks a just-drawn card facedown. It leaves every zone on purpose; the scheme counts it.
-test("a drawn card tucked under a side scheme is not an orphan beat (seed 2258, careful)", () => {
-  const game = playGame(2258, "careful");
-  const orphan = game.notes.find((n) => n.kind === "beat-orphan" && n.key === "draw");
-  expect(orphan?.detail).toBeUndefined();
-});

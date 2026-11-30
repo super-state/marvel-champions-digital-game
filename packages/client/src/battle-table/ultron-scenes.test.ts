@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { arrangeScene, sceneNames, sceneVillain } from "./debug-scenes.js";
 import { BattleModel, EITHER_OTHERWISE, EITHER_SPEND, type BattleSnapshot } from "./model.js";
+import { deal, drones, ultronScenes } from "./ultron-scenes-deal.js";
 
 type Beat = BattleSnapshot["beats"][number];
 
@@ -33,32 +33,15 @@ function throughVillainPhase(battle: BattleModel, prefer: RegExp | null = null) 
   return { beats, asked, texts: beats.map((beat) => beat.text).filter(Boolean) };
 }
 
-function deal(scene: string, seed = 7): BattleModel {
-  const battle = new BattleModel();
-  battle.reset({ villain: "ultron", seed, arrange: arrangeScene(scene)! });
-  return battle;
-}
-
-const drones = (view: BattleSnapshot) => view.enemyCards.filter((card) => card.drone);
-
-/** Ultron's dev scenes (`/battle/?scene=ultron…`) must deal on any shuffle: the cards under the Drones vary by seed. */
+/**
+ * Ultron's dev scenes (`/battle/?scene=ultron…`). Each is also dealt on twenty shuffles, in the slice files
+ * `ultron-scenes-deal-<k>.test.ts` (`ultron-scenes-deal.ts`), so those deals run on several cores.
+ */
 describe("Ultron's dev scenes", () => {
-  const ultron = sceneNames().filter((name) => sceneVillain(name) === "ultron");
+  const ultron = ultronScenes();
 
   test("there are scenes for Ultron", () => {
     expect(ultron.length).toBeGreaterThanOrEqual(12);
-  });
-
-  // Twenty deals of a crowded scene take a while on a busy PC: a minute and a half, not the default thirty seconds.
-  test.each(ultron)("%s deals on twenty different shuffles", { timeout: 90_000 }, (name) => {
-    for (let seed = 1; seed <= 20; seed++) {
-      const view = deal(name, seed).snapshot();
-      expect(view.villain.name).toBe("Ultron");
-      expect(view.turn).toBe("player");
-      // Setup's own Drone is always there, on the villain's side and never among the player's cards.
-      expect(drones(view).length).toBeGreaterThanOrEqual(1);
-      expect(view.inPlay.some((card) => card.drone)).toBe(false);
-    }
   });
 
   // What each scene shows, in words, for reading while building (ULTRON_SCENES_REPORT=<file>).
