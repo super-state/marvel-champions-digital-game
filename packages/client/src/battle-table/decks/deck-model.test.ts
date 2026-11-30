@@ -13,6 +13,8 @@ import {
   copiesLeft,
   corePlayerOf,
   deckChart,
+  deckSplit,
+  heroBand,
   legalityOf,
   ownCardsDraft,
   quantityOf,
@@ -78,14 +80,16 @@ describe("starting a deck", () => {
 });
 
 describe("the binder", () => {
-  it("shows the hero's own cards as fixed: none can be added or taken out", () => {
+  it("never offers the hero's own cards: they are the deck's locked band, none added or taken out", () => {
     const draft = ownCardsDraft(SPIDER_MAN);
-    const page = binderPage(draft, "hero");
-    expect(page.length).toBeGreaterThan(0);
-    expect(page.every((c) => c.fixed && !c.canAdd && !c.canRemove && c.inDeck > 0)).toBe(true);
-    const first = page[0]!.cardId;
+    const band = heroBand(draft);
+    expect(band.count).toBe(15);
+    const pages = [...binderPage(draft, "aspect", "justice"), ...binderPage(draft, "basic")];
+    expect(pages.some((c) => band.lines.some((l) => l.cardId === c.cardId))).toBe(false);
+    const first = band.lines[0]!.cardId;
     expect(removeCopy(draft, first)).toBe(draft);
     expect(addCopy(draft, first)).toBe(draft);
+    expect(canRemove(draft, first)).toBe(false);
   });
 
   it("offers no aspect card until an aspect is chosen, and basic cards always", () => {
@@ -196,17 +200,23 @@ describe("legality", () => {
 });
 
 describe("the tray and the chart", () => {
-  it("groups the deck by kind with a count each, adding up to the deck", () => {
+  it("groups the player's own picks by kind with a count each; the hero's 15 are the band, apart", () => {
     const draft = starterDraft(SPIDER_MAN);
     const groups = trayGroups(draft);
     expect(groups.map((g) => g.kind)).toEqual(["ally", "event", "support", "upgrade", "resource"]);
-    expect(groups.reduce((n, g) => n + g.count, 0)).toBe(cardCount(draft));
-    expect(
-      groups
-        .flatMap((g) => g.lines)
-        .filter((l) => l.fixed)
-        .reduce((n, l) => n + l.quantity, 0),
-    ).toBe(15);
+    const band = heroBand(draft);
+    expect(band.count).toBe(15);
+    expect(groups.reduce((n, g) => n + g.count, 0)).toBe(cardCount(draft) - 15);
+    expect(deckSplit(draft)).toEqual({ total: 40, hero: 15, yours: 25 });
+    const picked = new Set(groups.flatMap((g) => g.lines.map((l) => l.cardId)));
+    expect(band.lines.some((l) => picked.has(l.cardId))).toBe(false);
+  });
+
+  it("names what comes with the hero but is not in the deck: Spider-Man's obligation and nemesis", () => {
+    const band = heroBand(starterDraft(SPIDER_MAN));
+    expect(band.hero).toBe("Spider-Man");
+    expect(band.obligation).toBe("Eviction Notice");
+    expect(band.nemesis).toBe("Vulture");
   });
 
   it("charts costs (resources left out) and printed resource icons", () => {
@@ -214,6 +224,9 @@ describe("the tray and the chart", () => {
     const chart = deckChart(draft);
     const resources = trayGroups(draft).find((g) => g.kind === "resource")!.count;
     expect(chart.costs.reduce((a, b) => a + b, 0)).toBe(cardCount(draft) - resources);
+    // The hero's own cards are shaded apart: Spider-Man's 15 all have a cost.
+    expect(chart.heroCosts.reduce((a, b) => a + b, 0)).toBe(15);
+    expect(chart.heroCosts.every((n, i) => n <= chart.costs[i]!)).toBe(true);
     const icons = chart.resources;
     expect(icons.physical + icons.mental + icons.energy + icons.wild).toBeGreaterThan(cardCount(draft) - 1);
   });

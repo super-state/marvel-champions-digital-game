@@ -58,7 +58,8 @@ test("build a legal deck by mouse, save it, and open it again", async ({ page })
   await expect(page.locator("#card-panel-img")).toHaveAttribute("src", /01019a\.png$/);
   await page.getByRole("button", { name: /Spider-Man/ }).click();
   await page.getByRole("button", { name: /New deck/ }).click();
-  await expect(total(page)).toHaveText("15 cards (40 to 50)");
+  await expect(total(page)).toHaveText("15 cards");
+  await expect(page.locator("#tray-split")).toHaveText("15 Spider-Man + 0 yours · 40 to 50");
   await expect(legality(page)).toContainText("The deck has 15 cards; a deck must have between 40 and 50");
 
   await page.getByRole("tab", { name: "Aspect" }).click();
@@ -72,7 +73,7 @@ test("build a legal deck by mouse, save it, and open it again", async ({ page })
   const built = await total(page).textContent();
 
   // A click on a tray line takes a copy out; a click in the binder puts it back.
-  const line = page.locator(".tray-line:not([data-fixed])").first();
+  const line = page.locator(".tray-line").first();
   const cardId = await line.getAttribute("data-deck-card");
   const copies = page.locator(`.tray-line[data-deck-card="${cardId}"] .tray-qty`);
   const before = Number((await copies.textContent())!.replace("×", ""));
@@ -106,7 +107,7 @@ test("build a legal deck by keyboard alone", async ({ page }) => {
   await page.keyboard.press("ArrowRight");
   await expect(page.locator(":focus")).toContainText("New deck");
   await page.keyboard.press("Enter");
-  await expect(total(page)).toHaveText("15 cards (40 to 50)");
+  await expect(total(page)).toHaveText("15 cards");
 
   // [ turns back a page to the aspects; up to the aspect choices, along to Protection, Enter chooses it.
   await page.keyboard.press("BracketLeft");
@@ -169,14 +170,17 @@ test("an illegal deck says, in the engine's words, the one thing to fix first", 
   await expect(legality(page)).toHaveAttribute("data-legal", "false");
   await expect(legality(page)).toContainText(/The deck has \d+ cards; a deck must have between 40 and 50/);
 
-  // The hero's own cards are fixed: shown, never taken out.
-  await page.getByRole("tab", { name: "Spider-Man's cards" }).click();
-  const own = page.locator(".binder-card").first();
-  await expect(own).toHaveAttribute("data-fixed", "");
+  // The hero's own cards are apart, in the deck's locked band (never in the binder): one opens full size, and can't
+  // be added or taken out.
+  await expect(page.locator("#hero-band")).toContainText("Comes with Spider-Man · 15");
+  await expect(page.locator("#hero-band")).toContainText("Not in the deck: Eviction Notice (obligation) and Vulture");
   const count = await total(page).textContent();
-  // A player can still click it (it only looks fixed), so the click is forced past Playwright's aria-disabled check.
-  await own.click({ force: true });
-  await expect(page.locator("#builder-notice")).toHaveText("The hero's own cards are fixed.");
+  await page.locator(".hero-mini").first().click();
+  await expect(page.locator("#zoom")).toHaveAttribute("open", "");
+  await expect(page.locator("#zoom-count")).toContainText("one of Spider-Man's own cards");
+  await expect(page.locator("#zoom-add")).toBeDisabled();
+  await expect(page.locator("#zoom-remove")).toBeDisabled();
+  await page.locator("#zoom-close").click();
   await expect(total(page)).toHaveText(count!);
 
   // An illegal deck saves all the same, and the deck choice says it is not legal yet.
@@ -211,9 +215,9 @@ test("a controller: D-pad through the binder, A adds, X takes out, Y full size, 
   const ring = await page.locator(":focus").evaluate((el) => getComputedStyle(el).outlineStyle);
   expect(ring).not.toBe("none");
   await press(PAD.a);
-  await expect(total(page)).toHaveText("16 cards (40 to 50)");
+  await expect(total(page)).toHaveText("16 cards");
   await press(PAD.x);
-  await expect(total(page)).toHaveText("15 cards (40 to 50)");
+  await expect(total(page)).toHaveText("15 cards");
   await press(PAD.y);
   await expect(page.locator("#zoom")).toHaveAttribute("open", "");
   await press(PAD.b);
@@ -279,9 +283,9 @@ test.describe("at phone width", () => {
     await expect(page.locator("#zoom")).toHaveAttribute("open", "");
     await page.locator("#zoom-add").tap();
     await expect(page.locator("#zoom-count")).toHaveText("1 in the deck.");
-    await expect(total(page)).toHaveText("16 cards (40 to 50)");
+    await expect(total(page)).toHaveText("16 cards");
     await page.locator("#zoom-remove").tap();
-    await expect(total(page)).toHaveText("15 cards (40 to 50)");
+    await expect(total(page)).toHaveText("15 cards");
     await page.locator("#zoom-close").tap();
     await expect(page.locator("#zoom")).not.toHaveAttribute("open", "");
   });
@@ -305,7 +309,7 @@ test.describe("at phone width", () => {
     await cdp.detach();
     await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
     await frames(page, 6);
-    await expect(total(page)).toHaveText("15 cards (40 to 50)");
+    await expect(total(page)).toHaveText("15 cards");
     await expect(page.locator("#zoom")).not.toHaveAttribute("open", "");
   });
 });

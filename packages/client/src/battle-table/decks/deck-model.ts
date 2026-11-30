@@ -204,8 +204,12 @@ export function chooseAspect(draft: Draft, aspect: CoreAspect): { readonly draft
   return { draft: { ...draft, aspects, cards }, removed };
 }
 
-export type BinderTab = "hero" | "aspect" | "basic";
-export const BINDER_TABS: readonly BinderTab[] = ["hero", "aspect", "basic"];
+/**
+ * The binder's pages: the aspect and Basic. The hero's own cards are not a page: they are not a choice, so they show in
+ * the deck's locked band instead (`heroBand`; deck builder design, 2026-11-30).
+ */
+export type BinderTab = "aspect" | "basic";
+export const BINDER_TABS: readonly BinderTab[] = ["aspect", "basic"];
 
 export interface BinderCard {
   readonly cardId: string;
@@ -213,8 +217,6 @@ export interface BinderCard {
   readonly name: string;
   /** Copies of this card in the deck now. */
   readonly inDeck: number;
-  /** One of the hero's own cards: shown, never added or taken out. */
-  readonly fixed: boolean;
   readonly canAdd: boolean;
   readonly canRemove: boolean;
 }
@@ -225,7 +227,6 @@ export interface BinderCard {
  */
 export function binderPage(draft: Draft, tab: BinderTab, aspect?: CoreAspect): readonly BinderCard[] {
   const shown = (card: PlayerCard): boolean => {
-    if (tab === "hero") return isOwnCard(draft, card);
     if (tab === "basic") return card.aspect === "basic";
     const wanted = aspect ?? draft.aspects[0];
     return wanted !== undefined && card.aspect === wanted;
@@ -235,15 +236,13 @@ export function binderPage(draft: Draft, tab: BinderTab, aspect?: CoreAspect): r
     .sort((a, b) => kindOrder(a) - kindOrder(b) || costOf(a) - costOf(b) || a.name.localeCompare(b.name))
     .map((card) => {
       const cardId = card.id as string;
-      const fixed = tab === "hero";
       return {
         cardId,
         card,
         name: uniqueLabel(card),
         inDeck: quantityOf(draft, cardId),
-        fixed,
-        canAdd: !fixed && copiesLeft(draft, cardId) > 0,
-        canRemove: !fixed && canRemove(draft, cardId),
+        canAdd: copiesLeft(draft, cardId) > 0,
+        canRemove: canRemove(draft, cardId),
       };
     });
 }
@@ -279,7 +278,6 @@ export interface TrayLine {
   readonly cardId: string;
   readonly name: string;
   readonly quantity: number;
-  readonly fixed: boolean;
   readonly cost: number;
 }
 
@@ -290,17 +288,22 @@ export interface TrayGroup {
   readonly lines: readonly TrayLine[];
 }
 
-/** The deck grouped by kind, with a count each, for the tray. Empty kinds are left out. */
+/**
+ * The cards the player chose, grouped by kind with a count each, for the tray. The hero's own cards are not here: they
+ * are the locked band above (`heroBand`). Empty kinds are left out.
+ */
 export function trayGroups(draft: Draft): readonly TrayGroup[] {
   return DECK_KINDS.flatMap((kind) => {
     const lines = draft.cards
       .map((line) => ({ line, card: byId.get(line.cardId) }))
-      .filter((entry): entry is { line: DeckCardEntry; card: PlayerCard } => entry.card?.type === kind)
+      .filter(
+        (entry): entry is { line: DeckCardEntry; card: PlayerCard } =>
+          entry.card?.type === kind && !isOwnCard(draft, entry.card),
+      )
       .map(({ line, card }) => ({
         cardId: line.cardId as string,
         name: uniqueLabel(card),
         quantity: line.quantity,
-        fixed: isOwnCard(draft, card),
         cost: costOf(card),
       }))
       .sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name));
@@ -309,12 +312,78 @@ export function trayGroups(draft: Draft): readonly TrayGroup[] {
   });
 }
 
+export interface HeroBand {
+  /** The hero face's name ("Spider-Man"). */
+  readonly hero: string;
+  /** The hero's own cards, by kind then cost, as many copies as the deck holds. */
+  readonly lines: readonly (TrayLine & { readonly kind: DeckKind })[];
+  readonly count: number;
+  /** What comes with the hero but is not in the deck (RRG 1.8 Appendix I p. 50): the obligation and the nemesis. */
+  readonly obligation: string | null;
+  readonly nemesis: string | null;
+}
+
+/** The hero's own cards, fixed in every deck of theirs, and what comes with them outside the deck. */
+export function heroBand(draft: Draft): HeroBand {
+  const hero = heroOf(draft.identityCardId);
+  const lines = draft.cards
+    .map((line) => ({ line, card: byId.get(line.cardId) }))
+    .filter(
+      (entry): entry is { line: DeckCardEntry; card: PlayerCard } =>
+        entry.card !== undefined && isOwnCard(draft, entry.card),
+    )
+    .map(({ line, card }) => ({
+      cardId: line.cardId as string,
+      name: uniqueLabel(card),
+      quantity: line.quantity,
+      cost: costOf(card),
+      kind: card.type as DeckKind,
+    }))
+    .sort(
+      (a, b) =>
+        DECK_KINDS.indexOf(a.kind) - DECK_KINDS.indexOf(b.kind) || a.cost - b.cost || a.name.localeCompare(b.name),
+    );
+  const identity = hero.identity;
+  const obligation = byId.get(identity.obligationCardId as string)?.name ?? null;
+  const nemesisSet = identity.nemesisEncounterSetId as string;
+  const nemesis =
+    BUILDER_POOL.find(
+      (card) =>
+        card.type === "minion" &&
+        "encounterSetIds" in card &&
+        (card.encounterSetIds as readonly string[]).includes(nemesisSet),
+    )?.name ?? null;
+  return { hero: hero.name, lines, count: lines.reduce((n, l) => n + l.quantity, 0), obligation, nemesis };
+}
+
+export interface DeckSplit {
+  readonly total: number;
+  /** The hero's own cards. */
+  readonly hero: number;
+  /** The cards the player chose. */
+  readonly yours: number;
+}
+
+/** The deck's size split into the hero's fixed cards and the player's own picks ("15 hero + 25 yours"). */
+export function deckSplit(draft: Draft): DeckSplit {
+  let hero = 0;
+  let total = 0;
+  for (const line of draft.cards) {
+    total += line.quantity;
+    const card = byId.get(line.cardId);
+    if (card && isOwnCard(draft, card)) hero += line.quantity;
+  }
+  return { total, hero, yours: total - hero };
+}
+
 /** Cost buckets for the chart: 0, 1, 2, 3, 4 and 5+ (resources, which have no cost, are not in it). */
 export const COST_BUCKETS = ["0", "1", "2", "3", "4", "5+"] as const;
 
 export interface DeckChart {
   /** Copies at each cost, in `COST_BUCKETS` order. */
   readonly costs: readonly number[];
+  /** Of those, the hero's own cards, so the chart can shade them apart. */
+  readonly heroCosts: readonly number[];
   /** Printed resource icons across the deck (`printedResources`), copies counted. */
   readonly resources: {
     readonly physical: number;
@@ -326,19 +395,24 @@ export interface DeckChart {
 
 export function deckChart(draft: Draft): DeckChart {
   const costs = COST_BUCKETS.map(() => 0);
+  const heroCosts = COST_BUCKETS.map(() => 0);
   const resources = { physical: 0, mental: 0, energy: 0, wild: 0 };
   for (const line of draft.cards) {
     const card = byId.get(line.cardId);
     if (!card) continue;
     const cost = costOf(card);
-    if (cost >= 0) costs[Math.min(cost, COST_BUCKETS.length - 1)]! += line.quantity;
+    if (cost >= 0) {
+      const bucket = Math.min(cost, COST_BUCKETS.length - 1);
+      costs[bucket]! += line.quantity;
+      if (isOwnCard(draft, card)) heroCosts[bucket]! += line.quantity;
+    }
     const printed = printedResources(card);
     resources.physical += printed.physical * line.quantity;
     resources.mental += printed.mental * line.quantity;
     resources.energy += printed.energy * line.quantity;
     resources.wild += printed.wild * line.quantity;
   }
-  return { costs, resources };
+  return { costs, heroCosts, resources };
 }
 
 /**
