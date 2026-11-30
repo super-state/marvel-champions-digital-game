@@ -66,6 +66,7 @@ import {
 import { answeredEventsOf, triggerEffectOf, triggerWindowContextOf } from "./inherited/view/trigger-window-context.js";
 import { plainRulesTextOf } from "./inherited/view/card-search-document.js";
 import { missLineOf } from "./deck-reveal.js";
+import { perfOn, perfRecord, perfTime, perfVillain } from "./perf.js";
 import { readTraitMarker, traitMarker, traitMarkerWords, traitTitle, type TraitSpan } from "./trait-marker.js";
 import { choiceSourcePanelOf } from "./inherited/view/choice-source-panel.js";
 import { choiceSourceOf, promptTitleOf } from "./inherited/view/choice-source.js";
@@ -939,8 +940,24 @@ function partOfAttack(beat: BattleBeat, attacker: string): boolean {
 }
 
 function apply(state: GameState, command: Command) {
-  const result = applyCommand(state, command, TABLE_DEPS);
+  const result = engineApply(state, command);
   if (!result.ok) throw Error(result.error.message);
+  return result;
+}
+
+/** One engine move on the page's main thread; timed by the frame-time recorder under `?perf` (`perf.ts`). */
+function engineApply(state: GameState, command: Command): ReturnType<typeof applyCommand> {
+  if (!perfOn) return applyCommand(state, command, TABLE_DEPS);
+  const started = performance.now();
+  const result = applyCommand(state, command, TABLE_DEPS);
+  const ms = performance.now() - started;
+  const after = result.ok ? result.state.step.phase : state.step.phase;
+  const villain =
+    state.step.phase === "villain" ||
+    after === "villain" ||
+    (result.ok && result.events.some((event) => event.type === "stepChanged" && event.to.phase === "villain"));
+  perfRecord(villain ? "engine.villain" : `engine.${command.type}`, ms);
+  if (villain) perfVillain(ms, after !== "villain");
   return result;
 }
 
@@ -1287,7 +1304,9 @@ function openingTurn({
   // holds the pack's cards.
   const core = isCoreDeal(villain, modules);
   if (!core && !packScenario) throw new PackBuilderNotLoaded();
-  const created = createGame(core ? coreScenario(villain, options) : packScenario!(villain, options), TABLE_DEPS);
+  const created = perfTime("engine.create", () =>
+    createGame(core ? coreScenario(villain, options) : packScenario!(villain, options), TABLE_DEPS),
+  );
   if (!created.ok) throw Error(created.error.message);
   const state = created.state;
   const setup = setupNotesOf(state, created.events);
@@ -1427,7 +1446,9 @@ export class BattleModel {
   }
   #legalNow() {
     if (!this.#legal) {
-      const actions = legalActions(this.#game, this.#game.players[0]!.playerId, TABLE_DEPS);
+      const actions = perfTime("engine.legal", () =>
+        legalActions(this.#game, this.#game.players[0]!.playerId, TABLE_DEPS),
+      );
       const plays = new Map<string, LegalAction>();
       if (actions.kind === "turn")
         for (const entry of actions.legal)
@@ -1669,7 +1690,7 @@ export class BattleModel {
 
   /** Sends a command to the engine, which may refuse it; one it takes is remembered for the replay once it goes in. */
   #try(command: Command): ReturnType<typeof applyCommand> {
-    const result = applyCommand(this.#game, command, TABLE_DEPS);
+    const result = engineApply(this.#game, command);
     this.#sent = result.ok ? command : null;
     return result;
   }
@@ -1694,6 +1715,11 @@ export class BattleModel {
   }
 
   #accept(result: ReturnType<typeof apply>): void {
+    if (perfOn) perfTime("model.accept", () => this.#acceptMove(result));
+    else this.#acceptMove(result);
+  }
+
+  #acceptMove(result: ReturnType<typeof apply>): void {
     // The move as the player made it, for the replay (the forced answers below are the engine's, made again on replay).
     const sent = this.#sent;
     this.#sent = null;
@@ -1726,16 +1752,12 @@ export class BattleModel {
       )
         break;
       const only = choice.options[0]!;
-      const next = applyCommand(
-        result.state,
-        {
-          type: "resolveChoice",
-          playerId: choice.playerId,
-          choiceId: choice.choiceId,
-          selectedOptionIds: [only.optionId],
-        },
-        TABLE_DEPS,
-      );
+      const next = engineApply(result.state, {
+        type: "resolveChoice",
+        playerId: choice.playerId,
+        choiceId: choice.choiceId,
+        selectedOptionIds: [only.optionId],
+      });
       if (!next.ok) break;
       events.push(...next.events);
       result = next;
@@ -3041,6 +3063,10 @@ export class BattleModel {
 
   snapshot(): BattleSnapshot {
     if (this.#view) return this.#view;
+    return perfOn ? perfTime("model.snapshot", () => this.#snapshotNow()) : this.#snapshotNow();
+  }
+
+  #snapshotNow(): BattleSnapshot {
     const state = this.#game;
     const player = state.players[0]!;
     const villain = state.villains[0]!;

@@ -10,6 +10,7 @@ import { besideSpot, dockSpot } from "./dock-spot.js";
 import { whileStillThere } from "./beat-order.js";
 import { handBetweenBeats } from "./hand-flow.js";
 import { nextOfferIndex } from "./offer-queue.js";
+import { perfTime } from "./perf.js";
 import { cardPlaces, pickOrder } from "./pick-order.js";
 import { indirectClick, indirectShares } from "./indirect-split.js";
 import { holdsEncounter, revealWindowFor, type Reaction } from "./reveal-hold.js";
@@ -4569,6 +4570,10 @@ function letGoOfEncounter(id: string, upcoming: readonly Beat[]) {
 }
 
 function render() {
+  perfTime("main.render", renderNow);
+}
+
+function renderNow() {
   if (presenting) return;
   if (model.engineState !== engineSettled) {
     engineBefore = engineSettled;
@@ -5224,9 +5229,9 @@ function deal(kept: InProgress | null = null) {
       onLanded: landed,
       onDismissDiscard: () => setDiscardOpen(false),
       onDraw: () => {
-        placeLabels();
-        placeDock();
-        placeHoverCard();
+        perfTime("main.labels", placeLabels);
+        perfTime("main.dock", placeDock);
+        perfTime("main.hover", placeHoverCard);
       },
       onDiscardLanded: (count) => {
         pileCount.textContent = String(count);
