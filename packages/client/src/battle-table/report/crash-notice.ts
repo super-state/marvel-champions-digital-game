@@ -115,7 +115,7 @@ export function installCrashWatch({ capture, game, table }: CrashNoticeOptions):
   const ask = make(
     "p",
     "crash-ask",
-    "Send a report and it goes straight to the people making the game, with what's on the table now. Reload starts this game again.",
+    "Send a report and it goes straight to the people making the game, with what's on the table now. Reload picks this game up where you were.",
   );
   const box = make("textarea", "crash-text");
   box.id = "crash-text";
