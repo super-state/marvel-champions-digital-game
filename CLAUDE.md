@@ -51,12 +51,14 @@ type check, a whole test run) through `bash scripts/heavy-turn.sh <command>` so 
 
 - `pnpm battle` starts the dev server and opens the 3D table. In the Claude app, start the `battle-table` preview and
   go to `/battle/`.
-- `pnpm battle:test` runs the 3D table's own tests (under a minute). Run this after a 3D change, not `pnpm test`, which
-  runs the whole old game.
+- `pnpm battle:test` runs the 3D table's own tests (2 to 3 minutes on this PC while other sessions keep it busy; 4½
+  before the long games were split, 2026-11-30). Run this after a 3D change, not `pnpm test`, which runs the whole old
+  game. The longest games are split into slice files so they run on several cores at once (`battle-fuzz.ts`,
+  `ultron-scenes-deal.ts`; `vitest.config.ts` starts them first): add new long games to a slice, not one big file.
 - `pnpm battle:check` is the type check plus those tests. It is what a push runs.
 - The push check (`.githooks/pre-push`) is quick, so each fix goes live in about two minutes; the browser tests run
   once per version instead (Adam, 2026-11-23: "run the tests when we ... cut a version"):
-  - any change under `packages/`: the type check and the 3D table's unit tests (`.githooks/battle-gate.sh`, 1 to 3
+  - any change under `packages/`: the type check and the 3D table's unit tests (`.githooks/battle-gate.sh`, 2 to 3
     minutes);
   - the rules or cards changed (`packages/engine`, `content`, `cards`, or `pnpm-lock.yaml`), first: their type
     check, the core set's card tests, the test beside any other card file changed, and every engine test if the
@@ -84,7 +86,8 @@ type check, a whole test run) through `bash scripts/heavy-turn.sh <command>` so 
   opens a task per thing he spots, often several at once. Each task: its own worktree and branch, the fix, a look in
   the browser, push (the push check), PR, merge right away, then `git -C D:/AdamsWorkspace/mc pull --ff-only` at once:
   the dev server sees the files change and Adam's open table reloads by itself within seconds (checked 2026-11-22;
-  a full reload, so the game in progress restarts). Don't batch fixes or hold one back
+  a full reload: the game in progress comes back where it was, `record/in-progress.ts`, unless the fix changed what its
+  moves do, and then it is dropped and the room opens). Don't batch fixes or hold one back
   for another. End with one line: "Live in your game now" (or why not). If main moved while you worked, merge it into
   your branch and let the push check re-test; if another task is mid-edit on the same lines of `main.ts` or
   `table.ts`, finish after it rather than both editing at once. Bigger or riskier work still asks Adam first.
@@ -114,8 +117,11 @@ type check, a whole test run) through `bash scripts/heavy-turn.sh <command>` so 
   game). `pnpm table:game` lists the latest games; `pnpm table:game <game id or player name>` saves one to
   `packages/client/.table-games/` and prints how to replay it with `record/replay.ts` (the model, so beats and log come
   out as the player saw them). Replay on the code of the game's version (`git checkout table-v<version>`): a later fix
-  can change what a move does. Adam can open one from `/admin` (Latest games, "Whole game"). A game is saved only when
-  it ends; one left mid-way isn't kept.
+  can change what a move does. Adam can open one from `/admin` (Latest games, "Whole game"). A game is saved on the site
+  only when it ends. A game in progress is kept in the player's own browser (`record/in-progress.ts`, localStorage,
+  deal plus moves plus a fingerprint) so a reload or a reopened tab picks it up: straight back in on a reload at the
+  table, "Continue" at the top of the room's menu in a reopened tab. A kept game this code plays differently is
+  dropped, never shown half-right.
 - **The Windows app** (Adam, 2026-11-29, for his ROG Xbox Ally): `apps/table-desktop`, the test site in a full-screen
   window of its own, so one build serves every later version. `pnpm table:app` builds the installer; it sits on the
   `table-v0.3.0` GitHub release. Rebuild only when that folder changes (its README).

@@ -8,6 +8,6 @@ set -euo pipefail
 cd "$(dirname "$0")/../packages/client"
 out="$(mktemp -d "${TMPDIR:-/tmp}/core-set-shown.XXXXXX")"
 SHOWN_OUT="$out" SHOWN_BASELINE=update VITEST_MAX_WORKERS="${VITEST_MAX_WORKERS:-2}" \
-  pnpm exec vitest run src/battle-table/battle-fuzz.test.ts src/battle-table/deck-audit-
+  pnpm exec vitest run src/battle-table/battle-fuzz- src/battle-table/deck-audit-
 SHOWN_IN="$out" pnpm exec vitest run src/battle-table/core-set-shown.test.ts
 echo "core-set-shown: docs/project/core-set-shown.md and the baselines written (shards in $out)"

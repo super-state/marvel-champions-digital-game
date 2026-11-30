@@ -38,12 +38,19 @@ export interface RoomGame {
   hero?: HeroId;
   difficulty?: Difficulty;
   modules?: readonly ModuleId[];
+  /** Continue, on the title: the game kept in this browser is picked up instead of a new one dealt. */
+  resume?: boolean;
 }
 type Corners = THREE.Vector3[];
 /** What the shelf reads of the table page it lies over (`main.ts`). */
 export interface ShelfHost {
-  /** Deals this game on the table under the shelf. */
-  deal(game: RoomGame): void;
+  /** Deals this game on the table under the shelf; false when it couldn't (a kept game that didn't pick up). */
+  deal(game: RoomGame): boolean | void;
+  /**
+   * The game kept in this browser, for Continue at the top of the title's menu: its villain, and its line
+   * ("Spider-Man vs. Rhino · round 3"). Null when there is none.
+   */
+  kept?(): { villain: VillainId; line: string } | null;
   /** The table, once a game has been dealt on it. */
   table(): Pick<BattleTable, "matOutline" | "enter"> | null;
   /** The shelf has faded away: the table is the page. */
@@ -76,17 +83,18 @@ export const play = {
   stopped: false,
 };
 
-export function beginPlay(game: RoomGame) {
-  if (play.outro || !play.host) return;
-  el(".shelf-opened").hidden = true;
+export function beginPlay(game: RoomGame): boolean {
+  if (play.outro || !play.host) return false;
   // The game is dealt now, under the shelf, and waits out of sight until the table brings it in.
-  play.host.deal(game);
+  if (play.host.deal(game) === false) return false;
+  el(".shelf-opened").hidden = true;
   play.outro = {
     u: 0,
     launched: false,
     done: false,
     hold: Number(new URLSearchParams(location.search).get("hold") ?? Infinity),
   };
+  return true;
 }
 
 /** The four corners of an outline the table reported (a rounded rectangle, or four points, in canvas pixels). */
