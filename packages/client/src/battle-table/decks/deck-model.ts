@@ -481,3 +481,102 @@ export function sameDeck(a: Draft, b: Draft): boolean {
       .join();
   return lines(a) === lines(b);
 }
+
+// ── The sample hand ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The hero's two hand sizes, as printed on each face (Spider-Man 5, Peter Parker 6). */
+export interface HandSizes {
+  readonly heroName: string;
+  readonly hero: number;
+  readonly alterEgoName: string;
+  readonly alterEgo: number;
+}
+
+export function handSizesOf(identityCardId: string): HandSizes {
+  const { identity } = heroOf(identityCardId);
+  return {
+    heroName: identity.hero.faceName,
+    hero: identity.hero.handSize,
+    alterEgoName: identity.alterEgo.faceName,
+    alterEgo: identity.alterEgo.handSize,
+  };
+}
+
+/** A small seeded shuffle (mulberry32), so a test hand can be drawn again exactly. */
+function seeded(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** The deck shuffled by `seed`, one card id per copy: a test hand is its first few. Only for the builder's look. */
+export function shuffledDeck(draft: Draft, seed: number): readonly string[] {
+  const cards = draft.cards.flatMap((line) => Array.from({ length: line.quantity }, () => line.cardId as string));
+  const random = seeded(seed);
+  for (let i = cards.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [cards[i], cards[j]] = [cards[j]!, cards[i]!];
+  }
+  return cards;
+}
+
+/** n choose k, as a float (decks stay under a hundred cards). */
+function choose(n: number, k: number): number {
+  if (k < 0 || k > n) return 0;
+  let result = 1;
+  for (let i = 1; i <= k; i++) result = (result * (n - k + i)) / i;
+  return result;
+}
+
+/** The chance a hand of `drawn` from `deckSize` cards holds at least one of `hits` cards (hypergeometric). */
+export function chanceOfAtLeastOne(deckSize: number, hits: number, drawn: number): number {
+  if (deckSize <= 0 || drawn <= 0 || hits <= 0) return 0;
+  const n = Math.min(drawn, deckSize);
+  return 1 - choose(deckSize - hits, n) / choose(deckSize, n);
+}
+
+export interface OpeningOdds {
+  /** At least one ally in the opening hand. */
+  readonly ally: number;
+  /** At least one of the hero's own cards. */
+  readonly own: number;
+}
+
+/** The two numbers the sample hand gives, for a hand of `drawn` cards. */
+export function openingOdds(draft: Draft, drawn: number): OpeningOdds {
+  let allies = 0;
+  let own = 0;
+  let size = 0;
+  for (const line of draft.cards) {
+    const card = byId.get(line.cardId);
+    size += line.quantity;
+    if (card?.type === "ally") allies += line.quantity;
+    if (card && isOwnCard(draft, card)) own += line.quantity;
+  }
+  return { ally: chanceOfAtLeastOne(size, allies, drawn), own: chanceOfAtLeastOne(size, own, drawn) };
+}
+
+/** What the list view shows of a card beyond its name: the resources it pays with and its traits. */
+export function resourcesOf(card: AnyCard): readonly ("physical" | "mental" | "energy" | "wild")[] {
+  const printed = printedResources(card);
+  return (["physical", "mental", "energy", "wild"] as const).flatMap((kind) =>
+    Array.from({ length: printed[kind] }, () => kind),
+  );
+}
+
+/** A card's traits as printed ("Hero for Hire", "S.H.I.E.L.D."): the data keeps them in capitals. */
+export function traitsOf(card: AnyCard): string {
+  if (!("traits" in card) || !Array.isArray(card.traits)) return "";
+  const word = (w: string, i: number): string =>
+    w.includes(".")
+      ? w
+      : i > 0 && ["FOR", "OF", "THE"].includes(w)
+        ? w.toLowerCase()
+        : w.charAt(0) + w.slice(1).toLowerCase();
+  return (card.traits as readonly string[]).map((trait) => trait.split(" ").map(word).join(" ")).join(", ");
+}

@@ -13,6 +13,12 @@ import {
   copiesLeft,
   corePlayerOf,
   NO_FILTER,
+  chanceOfAtLeastOne,
+  handSizesOf,
+  openingOdds,
+  resourcesOf,
+  shuffledDeck,
+  traitsOf,
   aspectCardCount,
   copiesLeavingFor,
   deckChart,
@@ -195,6 +201,43 @@ describe("the pool", () => {
     expect(copiesLeavingFor(draft, "aggression")).toBe(14);
     expect(copiesLeavingFor(draft, "justice")).toBe(0);
     expect(aspectCardCount("justice")).toBe(8);
+  });
+});
+
+describe("the sample hand", () => {
+  it("draws at the hero's hand size, from the deck as it stands, the same way for the same seed", () => {
+    const draft = starterDraft(SPIDER_MAN);
+    expect(handSizesOf(SPIDER_MAN)).toEqual({
+      heroName: "Spider-Man",
+      hero: 5,
+      alterEgoName: "Peter Parker",
+      alterEgo: 6,
+    });
+    const deck = shuffledDeck(draft, 7);
+    expect(deck).toHaveLength(40);
+    expect(shuffledDeck(draft, 7)).toEqual(deck);
+    expect(shuffledDeck(draft, 8)).not.toEqual(deck);
+    expect([...deck].sort()).toEqual(draft.cards.flatMap((l) => Array(l.quantity).fill(l.cardId)).sort());
+  });
+
+  it("gives the odds of an ally and of a hero card in the opening hand", () => {
+    // Spider-Man's starter: 5 allies (Black Cat and four others) and 15 of his own cards in 40.
+    const odds = openingOdds(starterDraft(SPIDER_MAN), 5);
+    expect(Math.round(odds.ally * 100)).toBe(51);
+    expect(Math.round(odds.own * 100)).toBe(92);
+    expect(chanceOfAtLeastOne(40, 0, 5)).toBe(0);
+    expect(chanceOfAtLeastOne(10, 10, 1)).toBe(1);
+  });
+});
+
+describe("the list view", () => {
+  it("names a card's traits as printed and the resources it pays", () => {
+    const pool = poolPage(starterDraft(SPIDER_MAN));
+    const fury = pool.find((c) => c.card.name === "Nick Fury")!;
+    expect(traitsOf(fury.card)).toBe("S.H.I.E.L.D., Spy");
+    expect(resourcesOf(fury.card)).toEqual(["mental"]);
+    const mansion = pool.find((c) => c.card.name === "Avengers Mansion")!;
+    expect(traitsOf(mansion.card)).toBe("Avenger, Location");
   });
 });
 

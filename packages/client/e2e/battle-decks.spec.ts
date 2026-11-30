@@ -239,6 +239,47 @@ test("a controller: D-pad through the binder, A adds, X takes out, Y full size, 
   await expect(page.getByRole("button", { name: "All", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
+test("the list view sets copies straight, and the sample hand draws the hero's hand size", async ({ page }) => {
+  await page.goto("/battle/decks.html?hero=01001a&deck=starter");
+  // V switches the pool to a list; the same cards, a row each, with cost, kind, aspect, resources and traits.
+  await page.locator(".binder-card").first().focus();
+  await page.keyboard.press("v");
+  await expect(page.locator("#view-list")).toHaveAttribute("aria-pressed", "true");
+  const rows = page.locator(".pool-row");
+  await expect(rows).toHaveCount(19);
+  const fury = rows.filter({ hasText: "Nick Fury" });
+  await expect(fury).toContainText("S.H.I.E.L.D., Spy");
+  // The copies picker: Haymaker from one copy to three, then none.
+  const haymaker = rows.filter({ hasText: "Haymaker" });
+  await expect(haymaker.locator(".row-count")).toHaveText("1/3");
+  await haymaker.getByRole("button", { name: "3 copies" }).click();
+  await expect(haymaker.locator(".row-count")).toHaveText("3/3");
+  await expect(total(page)).toHaveText("42 cards");
+  await haymaker.getByRole("button", { name: "0 copies" }).click();
+  await expect(total(page)).toHaveText("39 cards");
+  await expect(legality(page)).toHaveAttribute("data-legal", "false");
+
+  // The sample hand: five cards as Spider-Man, six as Peter Parker, one more on request, and the odds in words.
+  await page.getByRole("button", { name: "Test hand" }).click();
+  await expect(page.locator("#tray-tab-hand")).toHaveAttribute("aria-selected", "true");
+  const hand = page.locator(".hand-card");
+  await expect(hand).toHaveCount(5);
+  await page.getByRole("button", { name: "As Peter Parker · 6" }).click();
+  await expect(hand).toHaveCount(6);
+  await page.getByRole("button", { name: "+1 card" }).click();
+  await expect(hand).toHaveCount(7);
+  await page.getByRole("button", { name: "Draw again" }).click();
+  await expect(hand).toHaveCount(6);
+  await expect(page.locator("#tray-hand")).toContainText("In an opening hand of 6: at least one ally");
+  // A card in the hand opens full size.
+  await hand.first().click();
+  await expect(page.locator("#zoom")).toHaveAttribute("open", "");
+  await page.keyboard.press("Escape");
+  // T goes back to the deck.
+  await page.keyboard.press("t");
+  await expect(page.locator("#tray-tab-deck")).toHaveAttribute("aria-selected", "true");
+});
+
 test("save, rename, duplicate and delete a deck", async ({ page }) => {
   await page.goto("/battle/decks.html?hero=01001a&deck=starter");
   const name = page.getByLabel("Deck name");
