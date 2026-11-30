@@ -1120,8 +1120,7 @@ function choose(row: ShelfRow) {
     setTimeout(() => departing === leaving && pick(row), DEPART_POP * 1000);
     return;
   }
-  if (row.status === "beaten") say(`${row.name} is beaten. Play it again in Free Play.`);
-  else if (row.status === "locked") say(`${row.name} is locked. ${row.line}.`);
+  if (row.status === "locked") say(`${row.name} is locked. ${row.line}.`);
   else say(`${row.name} isn't on the table yet.`);
 }
 

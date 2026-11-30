@@ -78,8 +78,8 @@ async function choose(page: Page, name: RegExp): Promise<void> {
 
 /** Campaign, Rhino's box, Play: the game dealt on the table. */
 /**
- * Campaign, the road's next scenario (Klaw: the seeded record has beaten Rhino, who is replayed in Free Play, not
- * Campaign), Play: the game dealt on the table. The room's table is bare until then (no mat lying there to be rolled
+ * Campaign, the road's next scenario (Klaw: the seeded record has beaten Rhino, which stays playable
+ * too), Play: the game dealt on the table. The room's table is bare until then (no mat lying there to be rolled
  * out onto), and the mat that rolls out is the chosen one.
  */
 async function dealNext(page: Page, mat: string): Promise<void> {
@@ -193,6 +193,10 @@ test.describe("battle table: trophies and mats", () => {
     await expect(ultron).toHaveAttribute("aria-disabled", "true");
     await expect(ultron).toContainText("Complete Klaw");
     await expect(room(page).locator('[data-scn="scenario:klaw"]')).not.toHaveAttribute("aria-disabled", "true");
+    // Rhino, beaten, is ticked and still played again from Campaign (Free Play isn't on the table yet).
+    const rhino = room(page).locator('[data-scn="scenario:rhino"]');
+    await expect(rhino).not.toHaveAttribute("aria-disabled", "true");
+    await expect(rhino).toContainText("Beaten");
 
     // The radio's switch: seen as a friend, the Klaw mat is locked again and gives way to the default.
     await page.keyboard.press("Escape");
