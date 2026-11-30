@@ -25,6 +25,27 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "0.3.3",
+    title: "Play it again",
+    changes: [
+      {
+        // PR 323 (friends couldn't replay a beaten scenario: it pointed to Free Play, still to come).
+        kind: "fixed",
+        text: "Scenarios you have beaten can be played again from Campaign, as often as you like, alongside the next one on the road.",
+      },
+      {
+        // PR 322.
+        kind: "fixed",
+        text: "A card's stat changes now sit beside the stat they change, so they no longer cover its DEF.",
+      },
+      {
+        // PR 322.
+        kind: "better",
+        text: "When a hero gains a trait for a while (Iron Man's Rocket Boots make him Aerial), the card shows it until it wears off.",
+      },
+    ],
+  },
+  {
     version: "0.3.2",
     title: "A quicker start",
     changes: [
