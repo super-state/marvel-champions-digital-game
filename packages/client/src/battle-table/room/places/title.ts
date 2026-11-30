@@ -124,6 +124,10 @@ interface TitleHooks {
   heldBack(id: PlaceId): boolean;
   /** Go there (the room checks it is ready). */
   go(id: PlaceId): void;
+  /** The game kept in this browser, as Continue's line under it; null when there is none to continue. */
+  kept?(): string | null;
+  /** Continue: pick the kept game up on the table. */
+  continueGame?(): void;
 }
 let hooks: TitleHooks | null = null;
 let shownAt = 0;
@@ -217,6 +221,31 @@ export const waitingForPress = () => atPress && !panel.hidden;
 
 function paintMenu() {
   menu.replaceChildren();
+  // A game left mid-way in this browser comes first: Continue picks it up where it was (`record/in-progress.ts`).
+  const kept = hooks?.kept?.() ?? null;
+  if (kept) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "room-choice room-continue";
+    button.dataset.go = "continue";
+    const name = document.createElement("span");
+    name.className = "room-choice-name";
+    name.textContent = "Continue";
+    const line = document.createElement("span");
+    line.className = "room-choice-line";
+    line.textContent = kept;
+    button.append(name, line);
+    button.onclick = () => {
+      if (performance.now() - shownAt < MENU_GUARD_MS) return;
+      hooks?.continueGame?.();
+    };
+    // The camera stays in the doorway while it is lit: the game is on the table it looks at.
+    button.addEventListener("focus", () => {
+      clearTimeout(idleTimer);
+      lean = null;
+    });
+    menu.append(button);
+  }
   for (const place of hooks?.choices() ?? []) {
     const button = document.createElement("button");
     button.type = "button";
@@ -308,6 +337,13 @@ const easeIn = (x: number) => x * x;
 const easeOut = (x: number) => 1 - (1 - x) * (1 - x);
 
 /** How soft and dim the cut has the picture now: 0 clear, 1 at the cut. */
+/** The menu drawn again where it stands (Continue gone, its game dropped), the first choice focused. */
+export function refreshMenu() {
+  if (atPress || menu.hidden) return;
+  paintMenu();
+  focusChoice();
+}
+
 export function cutVeil(): number {
   if (cutAt === null) return 0;
   if (cutAt < CUT_OUT_S) return easeIn(cutAt / CUT_OUT_S);

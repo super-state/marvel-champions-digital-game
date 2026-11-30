@@ -58,6 +58,7 @@ import { installReport } from "./report/report.js";
 import { installCrashWatch, noteDrift } from "./report/crash-notice.js";
 import { installPatchNotesButton, offerPatchNotes } from "./patch-notes/patch-notes.js";
 import { takeNewVersion } from "./test-site/update-check.js";
+import { addressAllows, capture, keep, loadKept, restore, type InProgress } from "./record/in-progress.js";
 import { momentOf } from "./report/capture.js";
 import type { ReportMoment } from "./report/moment.js";
 import { eventLook, offerDoes, spotOf, waitsOnDock, type GlowTone, type Spot } from "./spotlight.js";
@@ -5107,7 +5108,10 @@ let sceneDealt = false;
 /** The game on the table, as the test site saves it to the player's record (null when nothing is saved). */
 let gameSaved: GameHandle | null = null;
 
-function deal() {
+/** A kept game being picked up didn't play back the same on this code (`record/in-progress.ts`). */
+class NotPickedUp extends Error {}
+
+function deal(kept: InProgress | null = null) {
   if (gameMenu.open) gameMenu.close();
   lastQuestion = "";
   menuCard = null;
@@ -5141,27 +5145,51 @@ function deal() {
   }
   sceneDealt = true;
   // A scene names its own villain (Rhino unless it says Klaw).
-  const sceneName = params.get("scene") ?? "";
+  const sceneName = kept ? "" : (params.get("scene") ?? "");
   const arrange = import.meta.env.DEV ? arrangeScene(sceneName) : undefined;
-  const villain = arrange ? sceneVillain(sceneName) : villainChoice;
+  const villain = kept ? kept.replay.deal.villain : arrange ? sceneVillain(sceneName) : villainChoice;
   // The scenes are laid out with Spider-Man's cards. Otherwise the hero chosen now (the bench may have changed it since
   // the page opened), with their chosen deck when the table can deal it.
   const scene = sceneOptions(sceneName);
-  const hero = arrange && !scene.anyHero ? "spider-man" : (freePlayHero ?? initialHero());
-  const deck = arrange ? null : chosenBuiltDeck(hero);
-  model.reset(
-    arrange
-      ? { hero, villain, seed, arrange, ...(scene.modules ? { modules: scene.modules } : {}) }
-      : { hero, villain, seed, mulligan: true, ...encounterChoice, ...(deck?.deck ? { deck: deck.deck } : {}) },
-  );
+  const hero = kept
+    ? kept.replay.deal.hero
+    : arrange && !scene.anyHero
+      ? "spider-man"
+      : (freePlayHero ?? initialHero());
+  const deck = arrange || kept ? null : chosenBuiltDeck(hero);
+  // A kept game is played back, its log from the beats each move made (no beats shown): the table opens settled.
+  const pickedUp: Beat[][] = [];
+  keeping = false;
+  if (kept) {
+    if (!restore(kept, model, (played) => pickedUp.push([...played.beats]))) throw new NotPickedUp();
+    // Try again and a reload deal this game's matchup, as if it had been dealt from the room.
+    const { deal: was } = kept.replay;
+    setVillainChoice(villain);
+    freePlayHero = hero;
+    encounterChoice = { difficulty: was.difficulty, modules: was.modules };
+    rememberAtTable(villain);
+  } else
+    model.reset(
+      arrange
+        ? { hero, villain, seed, arrange, ...(scene.modules ? { modules: scene.modules } : {}) }
+        : { hero, villain, seed, mulligan: true, ...encounterChoice, ...(deck?.deck ? { deck: deck.deck } : {}) },
+    );
   heroDealt = hero;
-  deckDealt = deck?.deck?.name ?? null;
+  deckDealt = kept ? (kept.replay.deal.deck?.name ?? null) : (deck?.deck?.name ?? null);
   villainDealt = villain;
   // A set-up or a chosen shuffle is a check, not a game: it never goes on a record.
   // The finish scene is the exception when the address asks for it (`&record=1`, the driven win's browser test): it
   // is there to follow a win onto the record. Without it, opening the scene on Adam's table adds no win to his record.
   const recorded = scene.recorded && params.get("record") === "1";
-  gameSaved = (arrange && !recorded) || seedFromUrl() !== undefined ? null : startGame(villain);
+  gameSaved = kept
+    ? kept.record && { ...kept.record }
+    : (arrange && !recorded) || seedFromUrl() !== undefined
+      ? null
+      : startGame(villain);
+  // Kept in this browser as it is played (a set-up is a check, and leaves a kept game be): this game replaces it.
+  // A remote-played page (`?remote`, Claude's games) is never picked up again, so it isn't kept either.
+  keeping = !arrange && !params.has("remote");
+  keepGame();
   storyFrom = story.length;
   paintMatchup();
   // The table opens with what the scenario's setup already did (Ultron's Drones environment and the first Drone off
@@ -5174,9 +5202,18 @@ function deal() {
     story.push(deck.note);
     pushFeed({ text: deck.note, icon: "deck", tone: "hero" });
   }
-  paintFeed();
   state = model.snapshot();
   presented = state.beats;
+  if (kept) {
+    for (const beats of pickedUp) for (const beat of beats) if (beat.text) story.push(beat.text);
+    // The log shows the last few lines as they were (it holds six).
+    for (const beat of pickedUp.slice(-4).flat()) {
+      const line = feedLineOf(beat);
+      if (line) pushFeed(line);
+    }
+    pushFeed({ text: "Picked up where you left off", icon: "action", tone: "hero" });
+  }
+  paintFeed();
   if (!table) {
     table = new BattleTable(element("space"), boardViewport, {
       onPick: pick,
@@ -5203,9 +5240,46 @@ function deal() {
   table?.preload(model.pictures());
   layoutHand();
   render();
+  // Picked up mid-game: encounter cards dealt facedown and not yet revealed lie by their enemies, as after an undo.
+  if (kept)
+    for (const id of state.facedownEncounters)
+      table?.dealEncounter(id, state.facedownBoosts.find((boost) => boost.id === id)?.enemy ?? null);
   inspect(state.hand.find((card) => card.playable)?.id ?? state.hero.id);
   restart.disabled = false;
   placeLabels();
+}
+
+/** Whether the game on the table is kept in this browser as it is played (`record/in-progress.ts`). */
+let keeping = false;
+/** Keeps the game on the table as it stands now, or drops it once it has ended. */
+function keepGame() {
+  if (keeping) keep(capture(model, { version: import.meta.env.VITE_TABLE_VERSION ?? "dev", record: gameSaved }));
+}
+model.onChange = keepGame;
+
+/** The game kept in this browser that this page may pick up; null when there is none, or the address asks for another. */
+function keptGame(): InProgress | null {
+  const kept = loadKept();
+  return kept && addressAllows(kept, location.search) ? kept : null;
+}
+
+/**
+ * Picks the kept game up on the table. False, with the kept game dropped, when it doesn't play back the same on this
+ * code (an older version's, or a fix pulled since): the caller opens what it would have without it.
+ */
+function pickUp(kept: InProgress): boolean {
+  guardsCalled.clear();
+  pinCard(null);
+  table?.holdReveal(false);
+  try {
+    deal(kept);
+    return true;
+  } catch (error) {
+    if (!(error instanceof NotPickedUp)) console.error(error);
+    keeping = false;
+    keep(null);
+    return false;
+  }
 }
 
 function start() {
@@ -5255,7 +5329,10 @@ undoButton.onclick = () => {
 /** Undo the last move; `message` is what the feed says about it. */
 function undoMove(message = "Move undone") {
   if (presenting || flying || discarding || !model.undo()) return;
-  if (gameSaved) gameSaved.undone = true;
+  if (gameSaved) {
+    gameSaved.undone = true;
+    keepGame();
+  }
   state = model.snapshot();
   presented = state.beats;
   const view = moveViews.get(state.beats);
@@ -5977,12 +6054,25 @@ async function showShelf(at?: PlaceId) {
         settings: roomSettings,
         player: () => playerReady.then((profile) => profile?.name ?? null),
         deal: (game) => {
+          if (game.resume) {
+            const kept = keptGame();
+            return !!kept && pickUp(kept);
+          }
           const villain = game.villain;
           setVillainChoice(villain);
           // Free Play's tray names the hero and the encounter; a campaign box deals Standard with its module.
           chooseFreePlay(game.hero ? game : null);
           rememberAtTable(villain);
           start();
+        },
+        kept: () => {
+          const kept = keptGame();
+          if (!kept) return null;
+          const { hero, villain } = kept.replay.deal;
+          return {
+            villain,
+            line: `${heroName(hero)} vs. ${villainName(villain)} · ${kept.round > 1 ? `round ${kept.round}` : "just dealt"}`,
+          };
         },
         table: () => table ?? null,
         shown: () => {
@@ -6013,7 +6103,17 @@ function begin() {
   // Only there, never over a game (Adam, 2026-11-26): a page dealt straight onto the table (a reload mid-game, Try again
   // on a new version) shows them the next time the boxes come up.
   if (opensOnShelf()) void showShelf().then(offerPatchNotes);
-  else start();
+  else {
+    // A reload at the table (the page refreshed, a fix pulled, a new version) picks the game up where it was. A game
+    // this version doesn't play back the same is dropped, and the room opens instead of a half-right table.
+    const kept = keptGame();
+    if (!kept) start();
+    else if (!pickUp(kept))
+      void showShelf().then(() => {
+        room?.sayInRoom("Your last game couldn't be picked up on this version of the table.");
+        offerPatchNotes();
+      });
+  }
 }
 if (import.meta.env.VITE_TABLE_VERSION) void playerReady.then(begin);
 else begin();
