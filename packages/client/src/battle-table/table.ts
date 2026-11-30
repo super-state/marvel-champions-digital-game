@@ -656,6 +656,16 @@ export class BattleTable {
   readonly #pieces = new Map<string, Piece>();
   readonly #textures = new Map<string, THREE.Texture>();
   readonly #images = new THREE.ImageLoader();
+  /**
+   * Card pictures, fetched and decoded off the main thread into bitmaps where the browser can. Handed over as an <img>,
+   * each was decoded inside the frame that first showed its card, 8 to 13 ms apiece on a fast PC, so a villain phase
+   * bringing out a dozen new cards froze the table for 150 ms and more; a bitmap goes to the GPU in under 1 ms
+   * (measured 2026-11-30, `?perf`).
+   */
+  readonly #bitmaps =
+    typeof createImageBitmap === "function"
+      ? new THREE.ImageBitmapLoader().setOptions({ imageOrientation: "flipY", premultiplyAlpha: "none" })
+      : null;
   readonly #cardShape = roundedRect(1, HEIGHT, cardRadius(1, HEIGHT));
   readonly #outline = this.#cardShape.getPoints(5);
   readonly #face = faceGeometry(this.#cardShape, 1, HEIGHT);
@@ -801,21 +811,24 @@ export class BattleTable {
     dodged?: boolean;
   } | null = null;
 
+  /** A spark's or a vapour mote's own material (each fades on its own). */
+  #sparkMaterial(color: number): THREE.SpriteMaterial {
+    return new THREE.SpriteMaterial({
+      map: this.#sparkMap,
+      color,
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+    });
+  }
+
   /** Throw a burst of additive sparks from a point; they fly, fall and fade inside the frame loop. */
   #burst(at: THREE.Vector3, color: number, count: number, speed: number, rise: number): void {
     if (this.#reduced.matches) return;
     const now = performance.now();
     for (let i = 0; i < count; i++) {
-      const sprite = new THREE.Sprite(
-        new THREE.SpriteMaterial({
-          map: this.#sparkMap,
-          color,
-          blending: THREE.AdditiveBlending,
-          transparent: true,
-          depthWrite: false,
-          depthTest: false,
-        }),
-      );
+      const sprite = new THREE.Sprite(this.#sparkMaterial(color));
       sprite.renderOrder = 10;
       // Sparks fly over everything, the cards drawn on top included (see #render).
       sprite.layers.set(FRONT_LAYER);
@@ -2302,16 +2315,7 @@ export class BattleTable {
 
   /** One pale mote of vapour drifting up off an evaporating card. */
   #mote(at: THREE.Vector3, scale: number): void {
-    const sprite = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: this.#sparkMap,
-        color: Math.random() < 0.3 ? 0xffffff : VAPOUR_COLOR,
-        blending: THREE.AdditiveBlending,
-        transparent: true,
-        depthWrite: false,
-        depthTest: false,
-      }),
-    );
+    const sprite = new THREE.Sprite(this.#sparkMaterial(Math.random() < 0.3 ? 0xffffff : VAPOUR_COLOR));
     sprite.renderOrder = 10;
     sprite.layers.set(FRONT_LAYER);
     sprite.position.copy(at);
@@ -2563,33 +2567,21 @@ export class BattleTable {
       const made = new THREE.Texture();
       made.colorSpace = THREE.SRGBColorSpace;
       made.anisotropy = Math.min(8, this.#renderer.capabilities.getMaxAnisotropy());
+      const show = (picture: HTMLImageElement | ImageBitmap) => {
+        if (this.#disposed) return;
+        made.image = picture;
+        // A bitmap comes decoded upside down already (`#bitmaps`); an <img> is turned over on the way to the GPU.
+        made.flipY = !this.#bitmaps;
+        made.needsUpdate = true;
+        this.#requestFrame();
+      };
       // A picture that fails is asked for again a little later, rather than leaving the card black all game.
       loadWithRetry(
         url,
         (attemptUrl, onError) =>
-          this.#images.load(
-            attemptUrl,
-            (image) => {
-              const show = (picture: HTMLImageElement | ImageBitmap) => {
-                if (this.#disposed) return;
-                made.image = picture;
-                // A bitmap is decoded upside down already (below); an <img> is turned over on the way to the GPU.
-                made.flipY = !(typeof ImageBitmap !== "undefined" && picture instanceof ImageBitmap);
-                made.needsUpdate = true;
-                this.#requestFrame();
-              };
-              // Decoded off the main thread first: handed over as an <img>, each picture was decoded inside the frame
-              // that first showed its card, 11 to 13 ms apiece on a fast PC, so a villain phase bringing out a dozen
-              // new cards froze the table for 150 ms and more (measured 2026-11-30, `?perf`).
-              if (typeof createImageBitmap === "function")
-                createImageBitmap(image, { imageOrientation: "flipY", premultiplyAlpha: "none" }).then(show, () =>
-                  show(image),
-                );
-              else show(image);
-            },
-            undefined,
-            onError,
-          ),
+          this.#bitmaps
+            ? this.#bitmaps.load(attemptUrl, show, undefined, onError)
+            : this.#images.load(attemptUrl, show, undefined, onError),
         () => !this.#disposed,
       );
       this.#textures.set(url, made);
@@ -4933,9 +4925,31 @@ export class BattleTable {
    * the table pass already cast.
    */
   #render(): void {
+    if (!this.#warm.length) this.#warmUp();
     if (perfOn) perfRender(this.#renderer, () => this.#renderNow());
     else this.#renderNow();
     this.#keepPrograms();
+  }
+
+  /** What `#warmUp` compiled, kept so its materials (and so their shaders) are never let go. */
+  readonly #warm: THREE.Object3D[] = [];
+  /** The materials `#warmUp` made for itself (the others are the table's own), let go with the table. */
+  readonly #warmMaterials: THREE.Material[] = [];
+
+  /**
+   * Compiles, behind the first frame and off the main thread where the browser can, the shaders the table only uses
+   * later: the sparks and vapour, a hand card's aura, the sheen and puff of an interrupt. Compiled the first time one
+   * showed, each froze the table for 130 to 270 ms on this PC, mid-move (2026-11-30, `?perf`). Made by the same code
+   * the table uses, so each is the very shader it will ask for.
+   */
+  #warmUp(): void {
+    const spark = new THREE.Sprite(this.#sparkMaterial(0xffffff));
+    const aura = resourceAura(this.#auraPlane);
+    this.#warmMaterials.push(spark.material, aura.material);
+    this.#warm.push(spark, aura, this.#sheen.clone(), this.#interruptSheen.clone(), this.#interruptPuff.clone());
+    const group = new THREE.Group();
+    group.add(...this.#warm);
+    void this.#renderer.compileAsync(group, this.#camera, this.#scene).catch(() => {});
   }
 
   /** The shader programs compiled so far, each kept for the life of the table (`#keepPrograms`). */
@@ -5212,6 +5226,7 @@ export class BattleTable {
     for (const vapour of this.#vapours.splice(0)) this.#releaseVapour(vapour);
     for (const material of this.#dimMaterials.values()) material.dispose();
     for (const spark of this.#sparks) spark.sprite.material.dispose();
+    for (const material of this.#warmMaterials) material.dispose();
     this.#sparks.length = 0;
     this.#sparkMap.dispose();
     this.#observer.disconnect();
