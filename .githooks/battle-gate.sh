@@ -146,10 +146,13 @@ if [ -n "$specs" ]; then
     (cd "$client" && unset VITE_TABLE_VERSION && NODE_ENV=development MC_TABLE_E2E_BUILD=1 MC_CARD_ART=none \
       pnpm exec vite build --outDir .e2e-dist --logLevel error) || fail "the 3D table's test build failed"
   fi
-  # The side lane's lines are printed once it finishes, so the two lanes' lines don't mix.
+  # The side lane's lines are printed once it finishes, so the two lanes' lines don't mix. It starts 20 seconds after
+  # the main lane: each server writes the release history into public/ as it starts (vite-release-history.ts), and two
+  # starting at once collided on the same file and one never came up (2026-11-30).
   side=""
   if [ -n "$devonly$alone" ]; then
     (
+      if [ -n "$built" ]; then sleep 20; fi
       [ -n "$devonly" ] && run_specs "$devonly" "${BATTLE_E2E_DEV_WORKERS:-2}" "" dev
       [ -n "$alone" ] && run_specs "$alone" 1 "$preview" alone
       true
@@ -175,6 +178,11 @@ if [ -n "$specs" ]; then
       let stats;
       try { stats = JSON.parse(fs.readFileSync(file, "utf8")).stats; } catch { stats = null; }
       if (!stats) { console.log(`3D table gate: a browser-test run left no report (${file}).`); process.exit(1); }
+      // A run whose server never started writes a report with nothing in it.
+      if (!(stats.expected + stats.unexpected + stats.flaky > 0)) {
+        console.log(`3D table gate: a browser-test run ran no tests (${file}).`);
+        process.exit(1);
+      }
       for (const k of Object.keys(total)) total[k] += stats[k] ?? 0;
     }
     const ok = total.expected > 0 && total.unexpected === 0 && total.flaky === 0;
