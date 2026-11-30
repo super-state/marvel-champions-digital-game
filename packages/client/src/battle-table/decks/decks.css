@@ -9,7 +9,7 @@
   --leadership: #4d8ff0;
   --protection: #3fbf6a;
   --basic: #9aa5ae;
-  --own: var(--gold);
+  --own-stripes: repeating-linear-gradient(135deg, var(--hero) 0 4px, #3c86c7 4px 8px);
   --card-ratio: 63 / 88;
 }
 
@@ -62,9 +62,6 @@ body.decks-page {
 }
 .decks [data-aspect="basic"] {
   --tint: var(--basic);
-}
-.decks [data-aspect="hero"] {
-  --tint: var(--own);
 }
 
 .decks {
@@ -341,13 +338,13 @@ body.decks-page {
   transform: translateY(-3px) scale(1.03);
 }
 /* A card that can't go in is dimmed; one already in at its limit stays bright, ringed in gold. */
-.decks .binder-card[aria-disabled="true"]:not([data-fixed]) {
+.decks .binder-card[aria-disabled="true"] {
   cursor: var(--cursor-arrow, default);
 }
-.decks .binder-card[aria-disabled="true"]:not([data-fixed]):not([data-full]) {
+.decks .binder-card[aria-disabled="true"]:not([data-full]) {
   filter: saturate(0.5) brightness(0.62);
 }
-.decks .binder-card[aria-disabled="true"]:not([data-fixed]):hover {
+.decks .binder-card[aria-disabled="true"]:hover {
   transform: none;
 }
 .decks .binder-card[data-full] {
@@ -434,6 +431,44 @@ body.decks-page {
 .decks .tray-total[data-range="wrong"] {
   color: var(--threat);
 }
+/* The deck's size, split: the hero's own cards (striped, which every deck of theirs starts with), then the player's. */
+.decks .tray-split {
+  margin: 2px 0 0;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.decks .split-bar {
+  position: relative;
+  height: 10px;
+  margin: 8px 0 4px;
+  border-radius: 5px;
+  background: var(--bg-3);
+}
+.decks .split-bar i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.decks .split-hero {
+  left: 0;
+  width: var(--hero-w, 0);
+  border-radius: 5px 0 0 5px;
+  background: var(--own-stripes);
+}
+.decks .split-yours {
+  left: var(--hero-w, 0);
+  width: var(--yours-w, 0);
+  background: var(--gold);
+}
+.decks .split-range {
+  left: var(--range-from, 80%);
+  width: var(--range-w, 20%);
+  top: -4px !important;
+  bottom: -4px !important;
+  border: 1.5px dashed var(--heal);
+  border-radius: 4px;
+  box-sizing: border-box;
+}
 .decks .tray-chart {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -465,11 +500,29 @@ body.decks-page {
 .decks .cost-bar b {
   color: var(--text-2);
 }
-.decks .cost-bar i {
+.decks .cost-stack {
+  display: flex;
+  flex-direction: column;
   width: 100%;
   min-height: 2px;
+  overflow: hidden;
   border-radius: 3px 3px 0 0;
+}
+.decks .cost-stack i {
+  flex-basis: 0;
+}
+.decks .cost-yours {
   background: linear-gradient(180deg, var(--gold-hi), var(--gold-lo));
+}
+.decks .cost-hero {
+  background: var(--own-stripes);
+}
+.decks .chart-key {
+  margin-left: 6px;
+  padding-left: 16px;
+  background: var(--own-stripes) left center / 11px 9px no-repeat;
+  letter-spacing: 0.04em;
+  text-transform: none;
 }
 .decks .cost-bar small {
   color: var(--text-3);
@@ -506,11 +559,82 @@ body.decks-page {
 .decks .resource-chip[data-resource="wild"] {
   --res: var(--wild);
 }
-.decks .tray-groups {
+.decks .tray-scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+/* The hero's own cards: apart from the player's picks, locked, in the hero's blue. */
+.decks .hero-band {
+  padding: 8px 10px 10px;
+  border: 1px solid color-mix(in srgb, var(--hero) 40%, transparent);
+  border-radius: var(--r-md);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hero-deep) 75%, transparent), transparent);
+}
+.decks .hero-band-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 0 0 8px;
+  font: 800 13px/1.2 var(--font-ui);
+}
+.decks .hero-band-head em {
+  color: var(--hero);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+}
+.decks .hero-band-cards {
+  display: grid;
+  grid-template-columns: repeat(var(--per-row, 8), minmax(0, 1fr));
+  gap: 5px;
+}
+.decks .hero-mini {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: 1.5px solid var(--hero);
+  border-radius: 4px;
+  background: var(--bg-2);
+  aspect-ratio: var(--card-ratio);
+  overflow: hidden;
+  cursor: var(--cursor-hand, pointer);
+}
+.decks .hero-mini:hover {
+  border-color: var(--text);
+}
+.decks .hero-mini-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.decks .hero-mini-count {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: #070c12d9;
+  color: var(--text);
+  font: 800 10px/1.4 var(--font-ui);
+}
+.decks .hero-band-outside {
+  margin: 8px 0 0;
+  color: var(--text-3);
+  font-size: 12px;
+}
+.decks .tray-groups-title {
+  display: flex;
+  justify-content: space-between;
+  margin: 14px 0 0;
+  font: 800 13px/1.2 var(--font-ui);
+}
+.decks .tray-empty {
+  margin: 4px 0;
+  color: var(--text-3);
+  font-size: 13px;
 }
 .decks .tray-group h3 {
   display: flex;
@@ -543,14 +667,8 @@ body.decks-page {
   border-color: var(--line-strong);
   background: var(--bg-3);
 }
-.decks .tray-line[data-fixed] {
-  color: var(--text-2);
-  cursor: var(--cursor-arrow, default);
-}
-.decks .tray-line[data-fixed] .tray-qty {
-  color: var(--gold);
-}
 .decks .tray-qty {
+  color: var(--gold);
   font-weight: 900;
 }
 .decks .tray-cost {
@@ -689,7 +807,7 @@ body.decks-page {
   .decks .binder-cards {
     max-height: 62dvh;
   }
-  .decks .tray-groups {
+  .decks .tray-scroll {
     overflow: visible;
   }
   .decks .legality {

@@ -31,6 +31,8 @@ import { cardArtUrl, PLAYER_BACK_URL } from "./card-art.js";
 import {
   ASPECT_NAMES,
   BINDER_TABS,
+  deckSplit,
+  heroBand,
   BUILDER_ASPECTS,
   BUILDER_HEROES,
   COST_BUCKETS,
@@ -127,8 +129,15 @@ const TEMPLATE = `
         <h2>Your deck</h2>
         <p class="tray-total" id="tray-total"></p>
       </div>
+      <p class="tray-split" id="tray-split"></p>
+      <div class="split-bar" id="split-bar" aria-hidden="true">
+        <i class="split-hero"></i><i class="split-yours"></i><i class="split-range"></i>
+      </div>
       <div class="tray-chart" id="tray-chart" aria-label="Costs and resources"></div>
-      <div class="tray-groups" id="tray-groups"></div>
+      <div class="tray-scroll">
+        <section class="hero-band" id="hero-band" aria-labelledby="hero-band-title"></section>
+        <div class="tray-groups" id="tray-groups"></div>
+      </div>
     </aside>
   </div>
 
@@ -370,13 +379,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   }
 
   const tabLabel = (tab: BinderTab, b: BuilderState): string =>
-    tab === "hero"
-      ? `${heroName(b.draft.identityCardId)}'s cards`
-      : tab === "basic"
-        ? "Basic"
-        : aspectOfDraft(b.draft)
-          ? ASPECT_NAMES[aspectOfDraft(b.draft)!]
-          : "Aspect";
+    tab === "basic" ? "Basic" : aspectOfDraft(b.draft) ? ASPECT_NAMES[aspectOfDraft(b.draft)!] : "Aspect";
 
   function renderBuilder(): void {
     if (!builder) return;
@@ -384,7 +387,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     const b = builder;
     const aspect = aspectOfDraft(b.draft);
     const shownAspect = aspect ?? b.lookAspect;
-    $("binder").dataset.aspect = b.tab === "aspect" ? shownAspect : b.tab === "basic" ? "basic" : "hero";
+    $("binder").dataset.aspect = b.tab === "aspect" ? shownAspect : "basic";
 
     // Tabs.
     $("binder-tabs").replaceChildren(
@@ -425,21 +428,16 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
 
     // The help line over the cards.
     $("binder-help").textContent =
-      b.tab === "hero"
-        ? `${heroName(b.draft.identityCardId)}'s own cards are always in the deck, all of them.`
-        : b.tab === "aspect" && !aspect
-          ? "Choose the deck's one aspect to add its cards."
-          : "Click a card to add a copy. Click it in your deck to take one out.";
+      b.tab === "aspect" && !aspect
+        ? "Choose the deck's one aspect to add its cards."
+        : "Click a card to add a copy. Click it in your deck to take one out.";
 
     // The cards.
     const page = binderPage(b.draft, b.tab, b.tab === "aspect" ? shownAspect : undefined);
     $("binder-cards").replaceChildren(
       ...page.map((entry) => {
-        const left = entry.fixed ? 0 : copiesLeft(b.draft, entry.cardId);
-        const limit = entry.inDeck + left;
-        const label = entry.fixed
-          ? `${entry.name}, ${entry.inDeck} in the deck, fixed`
-          : `${entry.name}, ${entry.inDeck} in the deck${entry.canAdd ? ", add a copy" : ""}`;
+        const limit = entry.inDeck + copiesLeft(b.draft, entry.cardId);
+        const label = `${entry.name}, ${entry.inDeck} in the deck${entry.canAdd ? ", add a copy" : ""}`;
         const tile = h(
           "button",
           {
@@ -447,8 +445,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
             class: "binder-card",
             "data-deck-card": entry.cardId,
             "data-focus": `card:${entry.cardId}`,
-            "data-fixed": entry.fixed,
-            "data-full": !entry.fixed && !entry.canAdd && entry.inDeck > 0,
+            "data-full": !entry.canAdd && entry.inDeck > 0,
             "aria-disabled": String(!entry.canAdd),
             "aria-label": label,
           },
@@ -456,7 +453,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
           h("span", {
             class: "binder-count",
             "data-zero": entry.inDeck === 0,
-            text: entry.fixed ? `×${entry.inDeck}` : `${entry.inDeck}/${Math.max(limit, entry.inDeck)}`,
+            text: `${entry.inDeck}/${Math.max(limit, entry.inDeck)}`,
           }),
         );
         tile.addEventListener("click", () => add(entry.cardId));
@@ -486,27 +483,43 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   function renderTray(): void {
     if (!builder) return;
     const draft = builder.draft;
-    const count = cardCount(draft);
+    const split = deckSplit(draft);
     const total = $("tray-total");
-    total.textContent = `${count} cards (${DECK_MIN_CARDS} to ${DECK_MAX_CARDS})`;
+    total.textContent = `${split.total} cards`;
     // Coloured by the engine's verdict on size, not by a count of our own.
     const sizeWrong = legalityOf(draft).problems.some((problem) => problem.code === "deck_size");
     total.dataset.range = sizeWrong ? "wrong" : "ok";
+    $("tray-split").textContent =
+      `${split.hero} ${heroName(draft.identityCardId)} + ${split.yours} yours · ${DECK_MIN_CARDS} to ${DECK_MAX_CARDS}`;
+    // The bar fills from the hero's cards (which every deck of theirs starts with) and marks the legal size band.
+    const scale = Math.max(DECK_MAX_CARDS, split.total);
+    const pct = (n: number): string => `${((n / scale) * 100).toFixed(2)}%`;
+    const bar = $("split-bar");
+    bar.style.setProperty("--hero-w", pct(split.hero));
+    bar.style.setProperty("--yours-w", pct(split.yours));
+    bar.style.setProperty("--range-from", pct(DECK_MIN_CARDS));
+    bar.style.setProperty("--range-w", pct(DECK_MAX_CARDS - DECK_MIN_CARDS));
 
     const chart = deckChart(draft);
     const top = Math.max(1, ...chart.costs);
     const bars = h(
       "div",
-      { class: "cost-bars", role: "img", "aria-label": costSummary(chart.costs) },
-      ...chart.costs.map((n, i) =>
-        h(
+      { class: "cost-bars", role: "img", "aria-label": costSummary(chart.costs, chart.heroCosts) },
+      ...chart.costs.map((n, i) => {
+        const own = chart.heroCosts[i] ?? 0;
+        return h(
           "span",
           { class: "cost-bar" },
           h("b", { text: String(n) }),
-          h("i", { style: `height:${Math.round((n / top) * 100)}%` }),
+          h(
+            "span",
+            { class: "cost-stack", style: `height:${Math.round((n / top) * 100)}%` },
+            h("i", { class: "cost-yours", style: `flex-grow:${n - own}` }),
+            h("i", { class: "cost-hero", style: `flex-grow:${own}` }),
+          ),
           h("small", { text: COST_BUCKETS[i]! }),
-        ),
-      ),
+        );
+      }),
     );
     const resources = h(
       "div",
@@ -521,10 +534,26 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
         ),
       ),
     );
-    $("tray-chart").replaceChildren(h("p", { class: "chart-title", text: "Costs" }), bars, resources);
+    $("tray-chart").replaceChildren(
+      h(
+        "p",
+        { class: "chart-title" },
+        "Costs ",
+        h("span", { class: "chart-key", text: `${heroName(draft.identityCardId)}'s striped` }),
+      ),
+      bars,
+      resources,
+    );
 
+    renderHeroBand();
+
+    const groups = trayGroups(draft);
     $("tray-groups").replaceChildren(
-      ...trayGroups(draft).map((group) =>
+      h("h3", { class: "tray-groups-title" }, "Your cards", h("span", { text: String(split.yours) })),
+      ...(groups.length === 0
+        ? [h("p", { class: "tray-empty", text: "None yet. Pick cards on the left to add them." })]
+        : []),
+      ...groups.map((group) =>
         h(
           "section",
           { class: "tray-group" },
@@ -540,11 +569,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
                   class: "tray-line",
                   "data-deck-card": line.cardId,
                   "data-focus": `tray:${line.cardId}`,
-                  "data-fixed": line.fixed,
-                  "aria-disabled": String(line.fixed),
-                  "aria-label": line.fixed
-                    ? `${line.name}, ${line.quantity}, ${heroName(draft.identityCardId)}'s own card`
-                    : `${line.name}, ${line.quantity}, take one out`,
+                  "aria-label": `${line.name}, ${line.quantity}, take one out`,
                 },
                 h("span", { class: "tray-qty", text: `${line.quantity}×` }),
                 h("span", { class: "tray-name", text: line.name }),
@@ -559,8 +584,58 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     );
   }
 
-  const costSummary = (costs: readonly number[]): string =>
-    `Cards by cost: ${costs.map((n, i) => `${n} at ${COST_BUCKETS[i]}`).join(", ")}`;
+  /** The hero's own cards: shown apart, locked, each opening full size; and what comes with them outside the deck. */
+  function renderHeroBand(): void {
+    if (!builder) return;
+    const band = heroBand(builder.draft);
+    const outside = [
+      band.obligation ? `${band.obligation} (obligation)` : null,
+      band.nemesis ? `${band.nemesis} (nemesis)` : null,
+    ].filter((part): part is string => part !== null);
+    $("hero-band").replaceChildren(
+      h(
+        "h3",
+        { class: "hero-band-head", id: "hero-band-title" },
+        h("span", { text: `Comes with ${band.hero} · ${band.count}` }),
+        h("em", { text: "Locked" }),
+      ),
+      h(
+        "div",
+        {
+          class: "hero-band-cards",
+          role: "list",
+          // One row up to eight titles, else two even rows.
+          style: `--per-row:${band.lines.length <= 8 ? band.lines.length : Math.ceil(band.lines.length / 2)}`,
+        },
+        ...band.lines.map((line) => {
+          const card = cardById(line.cardId)!;
+          const button = h(
+            "button",
+            {
+              type: "button",
+              class: "hero-mini",
+              role: "listitem",
+              "data-deck-card": line.cardId,
+              "data-focus": `own:${line.cardId}`,
+              "aria-label": `${line.name}, ${line.quantity} in the deck, one of ${band.hero}'s own cards: full size`,
+            },
+            cardPicture(card, "hero-mini-art"),
+            h("span", { class: "hero-mini-count", text: `×${line.quantity}` }),
+          );
+          button.addEventListener("click", () => openZoom(line.cardId));
+          return button;
+        }),
+      ),
+      ...(outside.length > 0
+        ? [h("p", { class: "hero-band-outside", text: `Not in the deck: ${outside.join(" and ")}.` })]
+        : []),
+    );
+  }
+
+  const costSummary = (costs: readonly number[], heroCosts: readonly number[]): string =>
+    `Cards by cost: ${costs
+      .map((n, i) => `${n} at ${COST_BUCKETS[i]}${heroCosts[i] ? ` (${heroCosts[i]} the hero's own)` : ""}`)
+      .join(", ")}`;
 
   function renderLegality(): void {
     if (!builder) return;
@@ -829,7 +904,11 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   $("zoom").addEventListener("close", () => {
     const byKey = (key: string | null): HTMLElement | null =>
       key ? host.querySelector<HTMLElement>(`[data-focus="${CSS.escape(key)}"]`) : null;
-    const back = byKey(zoomOpener) ?? byKey(zoomed && `card:${zoomed}`) ?? byKey(zoomed && `tray:${zoomed}`);
+    const back =
+      byKey(zoomOpener) ??
+      byKey(zoomed && `card:${zoomed}`) ??
+      byKey(zoomed && `tray:${zoomed}`) ??
+      byKey(zoomed && `own:${zoomed}`);
     zoomed = null;
     zoomOpener = null;
     const target = back ?? $("binder-cards").querySelector<HTMLElement>(".binder-card");
