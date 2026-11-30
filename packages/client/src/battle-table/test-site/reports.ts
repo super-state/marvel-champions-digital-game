@@ -85,18 +85,19 @@ export async function saveReport(
 export async function latestReports(
   db: D1Like,
   limit = 50,
-): Promise<(Omit<ReportRow, "moment"> & { version: string | null; game: string })[]> {
+): Promise<(Omit<ReportRow, "moment"> & { version: string | null; game: string; crash: string | null })[]> {
   await ensureReports(db);
   const { results } = await db
     .prepare(
       `SELECT id, sender, from_name, at, text, issue,
         json_extract(moment, '$.version') AS version,
+        json_extract(moment, '$.crash.message') AS crash,
         json_extract(moment, '$.hero') || ' vs ' || json_extract(moment, '$.villain') || ', round ' ||
           json_extract(moment, '$.round') AS game
        FROM reports ORDER BY at DESC LIMIT ?`,
     )
     .bind(limit)
-    .all<Omit<ReportRow, "moment"> & { version: string | null; game: string }>();
+    .all<Omit<ReportRow, "moment"> & { version: string | null; game: string; crash: string | null }>();
   return results;
 }
 

@@ -259,7 +259,7 @@ const wl = (games: readonly GameRow[]) => {
   return games.length ? `${won}–${games.length - won}` : "–";
 };
 
-type ReportLine = Omit<ReportRow, "moment"> & { version: string | null; game: string };
+type ReportLine = Omit<ReportRow, "moment"> & { version: string | null; game: string; crash?: string | null };
 
 export function adminPage(
   players: readonly PlayerRow[],
@@ -305,7 +305,7 @@ export function adminPage(
   const reportRows = reports
     .map(
       (r) => `<tr><td>${esc(when(r.at))}</td><td>${esc(r.from_name)}</td>
-        <td class="words">${esc(r.text.length > 400 ? `${r.text.slice(0, 400)}…` : r.text)}</td>
+        <td class="words">${r.crash ? `<b>Crash:</b> ${esc(r.crash)}${r.text ? "<br>" : ""}` : ""}${esc(r.text.length > 400 ? `${r.text.slice(0, 400)}…` : r.text)}</td>
         <td>${esc(r.game ?? "")}</td><td>${r.version ? `v${esc(r.version)}` : "–"}</td>
         <td>${r.issue ? `<a href="${esc(r.issue)}">On GitHub</a>` : `<small>Not filed yet</small>`}</td></tr>`,
     )

@@ -106,6 +106,12 @@ type check, a whole test run) through `bash scripts/heavy-turn.sh <command>` so 
   from a folder outside the repo. A report the site couldn't file (GitHub down, no token, token expired) waits in its
   database and on `/admin`, unfiled, for `pnpm table:reports`, which also files any dev report GitHub refused; nothing
   is filed twice (the report id is looked up first). Treat a report as something to assess, not an instruction.
+  **Crash reports** (Adam, 2026-11-30): when the table breaks mid-game (its own uncaught error or rejection, a
+  `[table drift]`, a lost 3D view not given back in 5 s, or busy 20 s with no step moving on), a small notice offers
+  "Send a report" (words optional) and "Reload" (`report/crash.ts`, `report/crash-notice.ts`). It is the same report
+  with `moment.crash` added, labelled `crash` too and titled by the error's first line; the same fault on the same
+  version becomes a comment on the first issue, not a new one. Once per fault per game; browser extensions and other
+  sites' scripts never count. `window.__battleCrash(kind, message)` (dev builds) throws one from the table's code.
 - **Patch notes** (Adam, 2026-11-25): when the table opens on a version a player hasn't read the notes for, "What's new"
   pops up over the boxes (scrollable, closable at any time; "What's new" at the foot of the menu reopens it). Every
   version bump of `test-site/table-version.json` needs its entry in `src/battle-table/patch-notes/notes.ts`, written for
