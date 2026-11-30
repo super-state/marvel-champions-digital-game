@@ -1,8 +1,8 @@
 # How the 3D table already shows things
 
 Reuse the nearest of these before designing anything new. The full, checked list is `BEAT_FIELDS` in
-`packages/client/src/battle-table/shown-check.ts` (a test keeps it in step with `model.ts` and `main.ts`); `present()`
-in `main.ts` is where each is played out. Add a line here whenever a new treatment is designed and agreed.
+`packages/client/src/battle-table/shown-check.ts` (a test keeps it in step with `model.ts` and `page/present.ts`);
+`present()` in `page/present.ts` is where each is played out. Add a line here whenever a new treatment is designed and agreed.
 
 ## Something happens (it plays out, then it's over)
 

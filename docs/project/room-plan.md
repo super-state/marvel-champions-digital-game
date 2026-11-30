@@ -140,7 +140,7 @@ with Aggression), so its step ends with a few such games played through on the t
 - **The cabinet** shows each as an object: lit when earned, an outline when not, saying how to earn it.
 - **The record board** shows wins and losses by villain and by hero, fastest win, longest winning run.
 - **Rewards change what you see, never how the game plays.** Mats first: the mat is drawn by code (`matPrint` in
-  `table.ts`), so a new mat is cheap. Later: card sleeves, tokens, things that appear in the room.
+  `table/parts.ts`), so a new mat is cheap. Later: card sleeves, tokens, things that appear in the room.
 - A small "Achievement unlocked" pop-up at the table when one is earned.
 
 A first list, Core Set only (names to be written with Adam):
@@ -204,7 +204,8 @@ The order this plan first had (kept for the record, replaced by the table above)
 
 - The heroes touch different files from the room (the heroes are mostly `model.ts`, the table's card handling and
   tests; the room is the shelf's files), so a hero and a room step can be built at the same time as separate tasks.
-  Both touch `main.ts`: check nobody else is mid-edit there.
+  Both touch the page (`page/`, split by area from `main.ts` on 30 Nov 2026): check nobody else is mid-edit on the
+  same file there.
 - Adam's daily fixes go on as now and bump the last number. The numbers above are what the friend site gets.
 - A change to the numbering, for Adam to accept: until now the middle number went up only for a new hero or villain.
   Here the room, Free Play and Trophies each take one too, so that 1.0.0 still lands on "Core Set complete".
@@ -270,8 +271,9 @@ The last building round: the two heroes left, and the "still to check" list.
 
 - Each hero task lands its one line in `HEROES` and in the fuzz list as its own tiny pull request first, then adds to
   the shared audit driver without restructuring it.
-- `main.ts`, `model.ts` and `table.ts` are shared and large: small pull requests, merged often, and the main line
-  merged into the branch before each push.
+- `model.ts` is shared and large, and so are `page/present.ts` and `table/layout.ts` (the old `main.ts` and `table.ts`
+  were split by area on 30 Nov 2026): small pull requests, merged often, and the main line merged into the branch
+  before each push.
 - This PC (Nimbus) has 16 GB of memory and little disk: four tasks at once is the ceiling. While working, run only the
   test file being changed. Anything heavy (a push with its check, the type check, a whole test run) takes its turn
   through `bash scripts/heavy-turn.sh <command>`; `VITEST_MAX_WORKERS=3` in front of a push keeps its check inside
