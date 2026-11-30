@@ -12,7 +12,9 @@
  *                                 only the dev table's (vite-battle-report.ts runs this after each report)
  *
  * Never files a report twice: a report's id is in its issue, and the open and closed player reports are looked
- * through before each one is filed (a call GitHub answered with an error can still have made the issue).
+ * through before each one is filed (a call GitHub answered with an error can still have made the issue). A report the
+ * table offered because something went wrong is labelled "crash" too; one of the same fault on the same version as an
+ * earlier crash issue (`crashMarker`) is added to that issue as a comment, once, instead of opening another.
  *
  * TABLE_REPORTS_D1="--local --config <file> --persist-to <dir>" points it at a local D1 instead (testing).
  *
@@ -25,7 +27,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const { issueTitle, issueBody, ISSUE_REPO, ISSUE_LABEL } =
+const { issueTitle, issueBody, issueLabels, crashMarker, crashComment, ISSUE_REPO, ISSUE_LABEL, CRASH_LABEL } =
   await import("../packages/client/src/battle-table/report/issue.ts");
 const WRANGLER = join(root, "packages/sync-worker/node_modules/wrangler/bin/wrangler.js");
 const DATABASE = "champions-table-players";
@@ -35,24 +37,19 @@ const D1_WHERE = (process.env.TABLE_REPORTS_D1 ?? "--remote").split(" ").filter(
 const run = (cmd, args, options = {}) =>
   execFileSync(cmd, args, { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], ...options }).trim();
 
-/** Makes sure the label exists (once per run). */
+/** Makes sure the labels exist (once per run). */
 let labelled = false;
 function ensureLabel() {
   if (labelled) return;
-  try {
-    run("gh", [
-      "label",
-      "create",
-      ISSUE_LABEL,
-      "-R",
-      ISSUE_REPO,
-      "--color",
-      "5319e7",
-      "--description",
-      "Sent from the table's Report a bug",
-    ]);
-  } catch {
-    // Already there.
+  for (const [name, color, description] of [
+    [ISSUE_LABEL, "5319e7", "Sent from the table's Report a bug"],
+    [CRASH_LABEL, "d93f0b", "The table caught something going wrong and the player sent it"],
+  ]) {
+    try {
+      run("gh", ["label", "create", name, "-R", ISSUE_REPO, "--color", color, "--description", description]);
+    } catch {
+      // Already there.
+    }
   }
   labelled = true;
 }
@@ -82,10 +79,35 @@ function alreadyFiled(id) {
   return found.split(/\r?\n/)[0] || null;
 }
 
+/** The crash issue of the same fault on the same version (`crashMarker`), as [number, address], or null. */
+function crashIssue(marker) {
+  const found = run("gh", [
+    "api",
+    `repos/${ISSUE_REPO}/issues?labels=${encodeURIComponent(CRASH_LABEL)}&state=all&per_page=100`,
+    "--jq",
+    `.[] | select(.body | contains(${JSON.stringify(marker)})) | (.number | tostring) + " " + .html_url`,
+  ]).split(/\r?\n/)[0];
+  if (!found) return null;
+  const [number, url] = found.split(" ");
+  return { number, url };
+}
+
+/** Whether the crash issue already has this report as a comment. */
+function commented(number, id) {
+  return !!run("gh", [
+    "api",
+    `repos/${ISSUE_REPO}/issues/${number}/comments?per_page=100`,
+    "--jq",
+    `.[] | select(.body | contains("report \u0060${id}\u0060")) | .id`,
+  ]);
+}
+
 /** Files one report (`ReportRecord`), or finds the issue it already has; returns the issue's address. */
 function fileReport(report) {
   const before = alreadyFiled(report.id);
   if (before) return before;
+  const marker = crashMarker(report);
+  const crash = marker ? crashIssue(marker) : null;
   const work = mkdtempSync(join(tmpdir(), "table-report-"));
   try {
     let stateLink;
@@ -103,9 +125,18 @@ function fileReport(report) {
         console.warn(`  (no gist for the engine state: ${why})`);
       }
     }
+    // The same fault on the same version already has an issue: this report goes on it as a comment.
+    if (crash) {
+      if (!commented(crash.number, report.id)) {
+        const comment = join(work, "comment.json");
+        writeFileSync(comment, JSON.stringify({ body: crashComment(report, stateLink) }));
+        gh(["api", `repos/${ISSUE_REPO}/issues/${crash.number}/comments`, "--method", "POST", "--input", comment]);
+      }
+      return crash.url;
+    }
     // GitHub's REST call rather than `gh issue create` (GraphQL), which failed when REST didn't.
     const request = join(work, "issue.json");
-    const issue = { title: issueTitle(report), body: issueBody(report, stateLink), labels: [ISSUE_LABEL] };
+    const issue = { title: issueTitle(report), body: issueBody(report, stateLink), labels: issueLabels(report) };
     writeFileSync(request, JSON.stringify(issue));
     ensureLabel();
     for (let attempt = 1; ; attempt++) {

@@ -46,6 +46,61 @@ export interface ReportMoment {
   browser: string;
   /** The engine's own state at that moment (plain JSON), to load the moment again. Can be large. */
   state?: unknown;
+  /** Set when the table caught something going wrong by itself and offered the report (`crash.ts`). */
+  crash?: CrashInfo;
+}
+
+/**
+ * What the table caught going wrong (Adam, 2026-11-30: a crash on a friend's PC should reach him without the friend
+ * working out what to do):
+ *
+ * - `error`: an error thrown by the table's own scripts and not caught;
+ * - `rejection`: the same from a promise nobody waited on;
+ * - `drift`: a number on screen disagreed with the game once a move had played out (`main.ts` `checkShownNumbers`);
+ * - `webgl`: the graphics card dropped the table's 3D view and didn't give it back;
+ * - `stuck`: the table stayed busy with one step of a move far longer than any step takes.
+ */
+export type CrashKind = "error" | "rejection" | "drift" | "webgl" | "stuck";
+export const CRASH_KINDS: readonly CrashKind[] = ["error", "rejection", "drift", "webgl", "stuck"];
+
+export interface CrashInfo {
+  kind: CrashKind;
+  /** The error's first line. */
+  message: string;
+  /** Where it was thrown, as the browser gives it ("" for a drift, a lost view or a stall). */
+  stack: string;
+  /** The same for the same fault on every player's table (`crashSignature`). */
+  signature: string;
+  /** How many more times it happened on this table before the report was sent. */
+  repeats: number;
+}
+
+/** The first line of an error's message, as the issue's title and the notice use it. */
+export function firstLine(message: string, max = 300): string {
+  return (message.split(/\r?\n/).find((line) => line.trim()) ?? "").trim().slice(0, max);
+}
+
+/**
+ * One fault, whoever hits it: the kind, the first line of the message with its numbers taken out (a drift names the
+ * numbers it saw, a minified script its line and column) and the name of the function it was thrown in. A short hash,
+ * so it fits a title or a search. The site works it out again from what a report carries rather than trusting it.
+ */
+export function crashSignature(kind: CrashKind, message: string, stack = ""): string {
+  const words = firstLine(message, 400)
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/\d+/g, "#");
+  // The first frame's function: Chrome writes "    at name (where)", Firefox and Safari "name@where".
+  const frame = stack
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => /^at\s/.test(line) || /@\S+:\d+/.test(line));
+  const where = frame ? (/^at\s+([^\s(]+)\s+\(/.exec(frame)?.[1] ?? /^([^@\s]+)@/.exec(frame)?.[1] ?? "") : "";
+  let hash = 0x811c9dc5;
+  for (const char of `${kind}|${words}|${where}`) {
+    hash ^= char.codePointAt(0)!;
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return `${kind}-${hash.toString(16).padStart(8, "0")}`;
 }
 
 /** A report as sent by the table: the player's words and the moment. */
@@ -86,16 +141,37 @@ export function cleanText(raw: unknown): string {
   );
 }
 
+/** What a report says went wrong, read field by field; null when it says nothing went wrong. */
+export function parseCrash(raw: unknown): CrashInfo | null {
+  if (!raw || typeof raw !== "object") return null;
+  const c = raw as Record<string, unknown>;
+  const kind = CRASH_KINDS.find((each) => each === c.kind);
+  if (!kind) return null;
+  const message = firstLine(str(c.message, 2000));
+  if (!message) return null;
+  // eslint-disable-next-line no-control-regex
+  const stack = str(c.stack, 4000).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "");
+  return {
+    kind,
+    message,
+    stack,
+    signature: crashSignature(kind, message, stack),
+    repeats: Math.min(10_000, Math.max(0, Math.floor(num(c.repeats)))),
+  };
+}
+
 /**
  * A report as it arrives from a browser, read field by field so nothing but what's listed here is kept and nothing is
- * longer than it should be. Null when it has no words (a blank report says nothing).
+ * longer than it should be. Null when it has no words (a blank report says nothing), unless the table caught
+ * something going wrong: then the words are the player's to add or not.
  */
 export function parseReport(raw: unknown): ReportSent | null {
   if (!raw || typeof raw !== "object") return null;
   const body = raw as { text?: unknown; moment?: unknown };
   const text = cleanText(body.text);
-  if (!text) return null;
   const m = (body.moment && typeof body.moment === "object" ? body.moment : {}) as Record<string, unknown>;
+  const crash = parseCrash(m.crash);
+  if (!text && !crash) return null;
   const screen = (m.screen && typeof m.screen === "object" ? m.screen : {}) as Record<string, unknown>;
   const moment: ReportMoment = {
     version: typeof m.version === "string" ? m.version.slice(0, 20) : null,
@@ -123,6 +199,7 @@ export function parseReport(raw: unknown): ReportSent | null {
     input: str(m.input, 20),
     browser: str(m.browser, 300),
     ...(m.state !== undefined ? { state: m.state } : {}),
+    ...(crash ? { crash } : {}),
   };
   return { text, moment };
 }
