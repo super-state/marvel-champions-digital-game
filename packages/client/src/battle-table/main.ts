@@ -25,7 +25,10 @@ import {
   isHeroId,
   isModuleId,
   isVillainId,
+  loadPackBuilder,
   moduleName,
+  needsPackBuilder,
+  packBuilderLoaded,
   recommendedModule,
   VILLAINS,
   type BattleCard,
@@ -5268,6 +5271,8 @@ function keptGame(): InProgress | null {
  * code (an older version's, or a fix pulled since): the caller opens what it would have without it.
  */
 function pickUp(kept: InProgress): boolean {
+  // A pack game whose cards haven't loaded (`waitForPack` failed) is kept for the next try, not dropped as unplayable.
+  if (packNotReady(kept)) return false;
   guardsCalled.clear();
   pinCard(null);
   table?.holdReveal(false);
@@ -5282,7 +5287,54 @@ function pickUp(kept: InProgress): boolean {
   }
 }
 
+/** A kept game that deals from wave 1's builder before it has loaded (`model.ts`, `loadPackBuilder`). */
+function packNotReady(kept: InProgress): boolean {
+  return !packBuilderLoaded() && needsPackBuilder(kept.replay.deal.villain, kept.replay.deal.modules);
+}
+
+/**
+ * Loads wave 1's builder before `then` when `kept` needs it; `then` runs either way (a failed load leaves the kept game
+ * for the next try: `pickUp` refuses it without dropping it).
+ */
+function waitForPack(kept: InProgress | null, then: () => void): void {
+  if (!kept || !packNotReady(kept)) return then();
+  void loadPackBuilder().then(then, (error: unknown) => {
+    console.error(error);
+    then();
+  });
+}
+
+/** The villain and modules the next `deal()` of a new game deals: a dev set-up's own on the page's first deal. */
+function nextDealt(): { villain: VillainId; modules: readonly string[] | undefined } {
+  const sceneName = sceneDealt ? "" : (new URLSearchParams(location.search).get("scene") ?? "");
+  return import.meta.env.DEV && arrangeScene(sceneName)
+    ? { villain: sceneVillain(sceneName), modules: sceneOptions(sceneName).modules }
+    : { villain: villainChoice, modules: encounterChoice.modules };
+}
+
+let packWaiting = false;
 function start() {
+  // Green Goblin, or a Core villain with a pack's module, deals from every box's cards, which the page loads only for
+  // such a game (`loadPackBuilder`): fetch them first. A second press while they load does nothing.
+  const next = nextDealt();
+  if (!packBuilderLoaded() && needsPackBuilder(next.villain, next.modules)) {
+    if (packWaiting) return;
+    packWaiting = true;
+    restart.disabled = true;
+    void loadPackBuilder().then(
+      () => {
+        packWaiting = false;
+        start();
+      },
+      (error: unknown) => {
+        packWaiting = false;
+        dockTitle.textContent = "Couldn't load this game's cards. Reload the page to try again.";
+        restart.disabled = false;
+        console.error(error);
+      },
+    );
+    return;
+  }
   // A new game calls out its guard minions afresh (instance ids repeat from game to game).
   guardsCalled.clear();
   pinCard(null);
@@ -6036,6 +6088,8 @@ async function showShelf(at?: PlaceId) {
     if (shelfOpened && (await takeNewVersion())) return;
     shelfOpened = true;
     room = await import("./room/index.js");
+    // A kept pack game (the room's Continue) deals from cards the page loads only for it: have them before it's offered.
+    await new Promise<void>((done) => waitForPack(keptGame(), done));
     // Adam looking at his own table as a friend: his villains lock by his own record (`access.ts`).
     const asFriend = friendLocks(seeingAsFriend() ? ((await recordHome()?.games()) ?? null) : null);
     if (!freePlayMounted) {
@@ -6107,12 +6161,14 @@ function begin() {
     // A reload at the table (the page refreshed, a fix pulled, a new version) picks the game up where it was. A game
     // this version doesn't play back the same is dropped, and the room opens instead of a half-right table.
     const kept = keptGame();
-    if (!kept) start();
-    else if (!pickUp(kept))
-      void showShelf().then(() => {
-        room?.sayInRoom("Your last game couldn't be picked up on this version of the table.");
-        offerPatchNotes();
-      });
+    waitForPack(kept, () => {
+      if (!kept) start();
+      else if (!pickUp(kept))
+        void showShelf().then(() => {
+          room?.sayInRoom("Your last game couldn't be picked up on this version of the table.");
+          offerPatchNotes();
+        });
+    });
   }
 }
 if (import.meta.env.VITE_TABLE_VERSION) void playerReady.then(begin);

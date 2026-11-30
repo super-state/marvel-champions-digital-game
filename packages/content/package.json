@@ -5,6 +5,7 @@
   "description": "Card data schema and structured card content (text, stats, metadata) versioned by cycle/set. No art assets.",
   "license": "AGPL-3.0-or-later",
   "type": "module",
+  "sideEffects": false,
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {

@@ -17,7 +17,8 @@
 import {
   CORE_ENCOUNTER_SETS,
   CORE_SCENARIOS,
-  PLAYABLE_CARDS,
+  SCENARIO_SPECIFIC_SET_IDS as SCENARIO_SPECIFIC_SET_ID_LIST,
+  SIDED_SCENARIO_LEADER_NAMES,
   WAVE1_SCENARIOS,
   WAVE2_SCENARIOS,
   WAVE3_SCENARIOS,
@@ -157,15 +158,11 @@ const DIFFICULTY_SET_IDS: ReadonlySet<string> = new Set(
 
 /**
  * A set that belongs to one scenario (RRG 1.8 Appendix IV FAQ, "Modular Encounter Sets": a set is modular unless it is
- * scenario-specific): it holds a villain or main scheme card, which names the scenario it is for.
+ * scenario-specific): it holds a villain or main scheme card, which names the scenario it is for. Written out in
+ * `@mc/content` (`SCENARIO_SPECIFIC_SET_IDS`, checked against `PLAYABLE_CARDS` by its test) so setting up a game does not
+ * load every box's cards.
  */
-const SCENARIO_SPECIFIC_SET_IDS: ReadonlySet<string> = (() => {
-  const ids = new Set<string>();
-  for (const card of PLAYABLE_CARDS)
-    if ("encounterSetIds" in card && (card.type === "villain" || card.type === "main_scheme"))
-      for (const id of card.encounterSetIds as readonly string[]) ids.add(id);
-  return ids;
-})();
+const SCENARIO_SPECIFIC_SET_IDS: ReadonlySet<string> = new Set(SCENARIO_SPECIFIC_SET_ID_LIST);
 
 export function isScenarioSpecificSet(setId: string): boolean {
   return SCENARIO_SPECIFIC_SET_IDS.has(setId);
@@ -184,7 +181,7 @@ export function scenarioOwnSetIds(scenario: Scenario): ReadonlySet<string> {
  * leads the registration side". The leader is the scenario's villain card (docs/phase7-wave10.md §1.4).
  */
 export function scenarioSideClause(scenario: Scenario): string {
-  const leader = PLAYABLE_CARDS.find((card) => card.id === scenario.villainCardId)?.name ?? scenario.name;
+  const leader = SIDED_SCENARIO_LEADER_NAMES[scenario.villainCardId as string] ?? scenario.name;
   return `${leader} leads the ${scenario.side === "resistance" ? "resistance" : "registration side"}`;
 }
 
