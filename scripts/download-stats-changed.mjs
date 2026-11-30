@@ -3,7 +3,7 @@
  * Whether GitHub's download counts have changed since the landing site was last deployed: the scheduled run of
  * landing-deploy.yml (twice a day) asks this first, and skips the rebuild and deploy when they haven't.
  *
- * It counts the releases the way the landing build does (`packages/client/src/site/stats/`) and compares the result
+ * It counts the releases the way the landing build does (`packages/old-2d-game/src/site/stats/`) and compares the result
  * with the counts the live site published (`/stats/downloads.json`). A live site without that file, or one that can't
  * be read, counts as changed, so a deploy goes ahead; GitHub being out of reach counts as unchanged, since a rebuild
  * then would only show the page without its numbers.
@@ -20,9 +20,9 @@ import {
   STATS_JSON_PATH,
   STATS_SINCE,
   summarizeDownloads,
-} from "../packages/client/src/site/stats/download-stats.ts";
-import { fetchAllReleases } from "../packages/client/src/site/stats/github-releases.ts";
-import { LANDING_URL } from "../packages/client/src/site/site-urls.ts";
+} from "../packages/old-2d-game/src/site/stats/download-stats.ts";
+import { fetchAllReleases } from "../packages/old-2d-game/src/site/stats/github-releases.ts";
+import { LANDING_URL } from "../packages/old-2d-game/src/site/site-urls.ts";
 
 const at = process.argv.indexOf("--site");
 const site = at === -1 ? LANDING_URL : process.argv[at + 1];

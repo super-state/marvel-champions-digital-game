@@ -4,11 +4,12 @@
 # with `git push --no-verify` when you must.
 #
 # Which check, by what the push changes under `packages/` and `pnpm-lock.yaml`:
-#   - nothing there (docs, a script, a changelog fragment), or only new static files in `packages/client/public/`:
-#     no check; neither for deleting a branch or pushing a tag;
+#   - nothing there (docs, a script, a changelog fragment), only new static files in `packages/client/public/`, or
+#     only the old 2D game (`packages/old-2d-game/`, which the 3D table cannot import: `standalone.test.ts`): no
+#     check; neither for deleting a branch or pushing a tag;
 #   - the rules or cards (`packages/engine/`, `packages/content/`, `packages/cards/`) or `pnpm-lock.yaml`: the tests
 #     of what changed that the game we play can reach, then the 3D table's gate (`.githooks/rules-gate.sh`);
-#   - anything else under `packages/` (the 3D table, the client code it borrows from the old 2D game, other packages):
+#   - anything else under `packages/` (the 3D table, other packages):
 #     the 3D table's gate: the type check and its unit tests (`.githooks/battle-gate.sh`). Its browser tests run when
 #     a version is cut (`pnpm table:check`, `pnpm table:ship`), not on a push (Adam, 2026-11-23).
 # The old 2D game's own browser suite (`pnpm e2e:verify`) is never part of a push (Adam, 2026-11-22: the old game is
@@ -43,9 +44,9 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   gate="rules" # with nothing to compare against, the rules gate tests as if everything changed
   if [ -n "$base" ]; then
     # A file newly added under `packages/client/public/` is left out: a new static file (a font, a picture) cannot
-    # change a screen that does not ask for it. A changed or removed one still counts.
+    # change a screen that does not ask for it. A changed or removed one still counts. The old 2D game is left out too.
     changed="$(git diff --name-status --no-renames "$base" "$local_sha" -- packages pnpm-lock.yaml |
-      grep -vE "^A[[:space:]]+packages/client/public/" | cut -f2-)"
+      grep -vE "^A[[:space:]]+packages/client/public/|^[A-Z][[:space:]]+packages/old-2d-game/" | cut -f2-)"
     if [ -z "$changed" ]; then
       gate="none"
     elif ! printf '%s\n' "$changed" | grep -qE "$rules"; then

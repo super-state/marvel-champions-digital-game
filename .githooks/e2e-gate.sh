@@ -1,5 +1,5 @@
 #!/bin/sh
-# The e2e gate: the Playwright suite (`packages/client/e2e/`) must have passed on exactly the code being pushed.
+# The e2e gate: the Playwright suite (`packages/old-2d-game/e2e/`) must have passed on exactly the code being pushed.
 # It does not run in CI (the hosted runner's software WebGL made it slow and flaky: `.github/workflows/e2e.yml`
 # is dispatch-only), so this is where it is required. Used by the pre-push hook and by `pnpm e2e:verify`.
 #
@@ -33,7 +33,7 @@ report="$(mktemp -t e2e-gate.XXXXXX)"
 trap 'rm -f "$report"' EXIT
 
 echo "e2e gate: running the Playwright suite on $(git rev-parse --short "$sha"), port $port (a few minutes)..."
-(cd "$root/packages/client" &&
+(cd "$root/packages/old-2d-game" &&
   E2E_PORT="$port" PLAYWRIGHT_JSON_OUTPUT_NAME="$report" pnpm exec playwright test --reporter=list,json) || true
 
 # The verdict is read from the report, not the exit code: every test that ran passed, and some did run.

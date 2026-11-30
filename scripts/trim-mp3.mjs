@@ -5,8 +5,8 @@
  * still claim the full length. MPEG-1 Layer III only (what most MP3s are).
  *
  * Usage: node scripts/trim-mp3.mjs <in.mp3> <out.mp3> <seconds> [startSeconds]
- *   node scripts/trim-mp3.mjs ~/Downloads/impact.mp3 packages/client/src/audio/sfx/shield-toss.mp3 1.6
- *   node scripts/trim-mp3.mjs ~/Downloads/punch.mp3 packages/client/src/audio/sfx/basic-attack.mp3 1 0.62
+ *   node scripts/trim-mp3.mjs ~/Downloads/impact.mp3 packages/old-2d-game/src/audio/sfx/shield-toss.mp3 1.6
+ *   node scripts/trim-mp3.mjs ~/Downloads/punch.mp3 packages/old-2d-game/src/audio/sfx/basic-attack.mp3 1 0.62
  *
  * `seconds` is how much to keep, from `startSeconds` (default 0). Cut where the sound is silent: a hard cut through a
  * loud part clicks. Starting a frame or two before the sound begins lets the decoder settle (an MP3 frame can lean on

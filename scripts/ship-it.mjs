@@ -180,7 +180,7 @@ function resolveNextVersion(bumpType, currentVersion) {
 }
 
 function bumpAndroidVersionCode() {
-  const gradlePath = path.join(repoRoot, "packages", "client", "android", "app", "build.gradle");
+  const gradlePath = path.join(repoRoot, "packages", "old-2d-game", "android", "app", "build.gradle");
   if (!fs.existsSync(gradlePath)) return null;
 
   let content = fs.readFileSync(gradlePath, "utf8");

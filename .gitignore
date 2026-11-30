@@ -40,9 +40,11 @@ research/rules-audit/chunks/
 research/rules-audit/sources/
 
 # The release history page's data, written from the changelog (vite-release-history.ts)
-packages/client/public/releases/history/
+packages/old-2d-game/public/releases/history/
+# Left behind in a checkout from before the old game moved (30 Nov 2026); `pnpm table:ship` refuses while it is there.
+packages/client/public/releases/
 # Each Spanish report, written from its page and text map (docs/releases/es/reports/).
-packages/client/public/releases/*/index.es.html
+packages/old-2d-game/public/releases/*/index.es.html
 
 # Media lives in zip bundles on the content repo's releases (issue #495, assets/manifest.json); `pnpm assets:fetch`
 # puts it here. Only the media is ignored: READMEs, SOURCE.md, focus.json, the TSV manifests, .gitkeep files and the
@@ -74,8 +76,8 @@ packages/mod-sdk/*.tgz
 content-packs/community/
 
 # The site pages' builds (vite.site.config.ts)
-packages/client/dist-moved/
-packages/client/dist-landing/
+packages/old-2d-game/dist-moved/
+packages/old-2d-game/dist-landing/
 
 # Bug reports sent from the 3D table on the dev server (packages/client/vite-battle-report.ts)
 packages/client/.battle-reports/

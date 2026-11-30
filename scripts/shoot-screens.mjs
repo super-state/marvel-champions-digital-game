@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Screenshot every screen the client can reach through its dev-only `?screen=`
- * jumps (`packages/client/src/scenes/boot.ts`), at every device size — desktop,
+ * jumps (`packages/old-2d-game/src/scenes/boot.ts`), at every device size — desktop,
  * tablet and phone, the last two in both portrait and landscape — and write
  * them under `artifacts/app-screenshots/<device>/` with an index page.
  *
@@ -163,7 +163,7 @@ async function waitForServer(url, timeoutMs) {
 
 /** Starts the client's Vite dev server on `port`; resolves once it answers. */
 async function startServer(port) {
-  const child = spawn("pnpm", ["--filter", "@mc/client", "exec", "vite", "--port", String(port), "--strictPort"], {
+  const child = spawn("pnpm", ["--filter", "@mc/old-2d-game", "exec", "vite", "--port", String(port), "--strictPort"], {
     stdio: ["ignore", "pipe", "pipe"],
     // Its own process group, so stopping it also stops the vite process pnpm spawned.
     detached: true,

@@ -19,7 +19,7 @@ import { collectDesktopBundles, defaultReleaseDir, writeChecksumManifest } from 
 import { pnpm } from "./lib/run.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const clientDir = path.join(repoRoot, "packages", "client");
+const clientDir = path.join(repoRoot, "packages", "old-2d-game");
 const bundleDir = path.join(clientDir, "src-tauri", "target");
 const extraArgs = process.argv.slice(2);
 
