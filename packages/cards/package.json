@@ -5,6 +5,7 @@
   "description": "Card ability scripts: the ability DSL (compiles to plain-data AbilityDefinitions), per-set ability modules, the assembled registry, and scenario/deck builders.",
   "license": "AGPL-3.0-or-later",
   "type": "module",
+  "sideEffects": false,
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {

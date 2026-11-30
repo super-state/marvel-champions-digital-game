@@ -8,6 +8,20 @@ export * from "./core/index.js";
 export * from "./pool-version.js";
 export * from "./catalog.js";
 export * from "./catalog-codes.js";
+export { WAVE1_CARDS } from "./wave1-cards.js";
+export {
+  WAVE2_CARDS,
+  WAVE3_CARDS,
+  WAVE4_CARDS,
+  WAVE5_CARDS,
+  WAVE6_CARDS,
+  WAVE7_CARDS,
+  WAVE8_CARDS,
+  WAVE9_CARDS,
+  WAVE10_CARDS,
+  WAVE11_CARDS,
+  PLAYABLE_CARDS,
+} from "./card-pools.js";
 
 // ---------------------------------------------------------------------------------------------------------------
 // Wave 1 (PLAN.md Phase 7): the Green Goblin and The Wrecking Crew scenario packs, plus the Captain America,
@@ -47,22 +61,13 @@ export * from "./trors/index.js";
 export * from "./toafk/index.js";
 
 import type { AnyCard, Campaign, EncounterSet, Scenario, StarterDeck } from "../schema/index.js";
-import { CORE_CARDS } from "./core/cards.js";
-import { GOB_CARDS } from "./gob/cards.js";
 import { GOB_SCENARIOS } from "./gob/scenarios.js";
-import { TWC_CARDS } from "./twc/cards.js";
 import { TWC_SCENARIOS } from "./twc/scenarios.js";
-import { CAP_CARDS } from "./cap/cards.js";
 import { CAP_STARTER_DECKS } from "./cap/starterDecks.js";
-import { MSM_CARDS } from "./msm/cards.js";
 import { MSM_STARTER_DECKS } from "./msm/starterDecks.js";
-import { THOR_CARDS } from "./thor/cards.js";
 import { THOR_STARTER_DECKS } from "./thor/starterDecks.js";
-import { BKW_CARDS } from "./bkw/cards.js";
 import { BKW_STARTER_DECKS } from "./bkw/starterDecks.js";
-import { DRS_CARDS } from "./drs/cards.js";
 import { DRS_STARTER_DECKS } from "./drs/starterDecks.js";
-import { HLK_CARDS } from "./hlk/cards.js";
 import { HLK_STARTER_DECKS } from "./hlk/starterDecks.js";
 import { GOB_ENCOUNTER_SETS } from "./gob/encounterSets.js";
 import { TWC_ENCOUNTER_SETS } from "./twc/encounterSets.js";
@@ -72,19 +77,6 @@ import { THOR_ENCOUNTER_SETS } from "./thor/encounterSets.js";
 import { BKW_ENCOUNTER_SETS } from "./bkw/encounterSets.js";
 import { DRS_ENCOUNTER_SETS } from "./drs/encounterSets.js";
 import { HLK_ENCOUNTER_SETS } from "./hlk/encounterSets.js";
-
-/** Every card in the wave 1 pool: Core plus the eight wave 1 packs, in pack order. */
-export const WAVE1_CARDS: readonly AnyCard[] = [
-  ...CORE_CARDS,
-  ...GOB_CARDS,
-  ...TWC_CARDS,
-  ...CAP_CARDS,
-  ...MSM_CARDS,
-  ...THOR_CARDS,
-  ...BKW_CARDS,
-  ...DRS_CARDS,
-  ...HLK_CARDS,
-];
 
 /** Every wave 1 encounter set (Core's three villain sets are not included: Core's own scenarios/decks are unaffected by wave 1). */
 export const WAVE1_ENCOUNTER_SETS: readonly EncounterSet[] = [
@@ -111,37 +103,20 @@ export const WAVE1_STARTER_DECKS: readonly StarterDeck[] = [
   ...HLK_STARTER_DECKS,
 ];
 
-import { ANT_CARDS } from "./ant/cards.js";
 import { ANT_STARTER_DECKS } from "./ant/starterDecks.js";
 import { ANT_ENCOUNTER_SETS } from "./ant/encounterSets.js";
-import { WSP_CARDS } from "./wsp/cards.js";
 import { WSP_STARTER_DECKS } from "./wsp/starterDecks.js";
 import { WSP_ENCOUNTER_SETS } from "./wsp/encounterSets.js";
-import { QSV_CARDS } from "./qsv/cards.js";
 import { QSV_STARTER_DECKS } from "./qsv/starterDecks.js";
 import { QSV_ENCOUNTER_SETS } from "./qsv/encounterSets.js";
-import { SCW_CARDS } from "./scw/cards.js";
 import { SCW_STARTER_DECKS } from "./scw/starterDecks.js";
 import { SCW_ENCOUNTER_SETS } from "./scw/encounterSets.js";
-import { TRORS_CARDS } from "./trors/cards.js";
 import { TRORS_STARTER_DECKS } from "./trors/starterDecks.js";
 import { TRORS_ENCOUNTER_SETS } from "./trors/encounterSets.js";
 import { TRORS_SCENARIOS } from "./trors/scenarios.js";
 import { TRORS_CAMPAIGN } from "./trors/campaign.js";
-import { TOAFK_CARDS } from "./toafk/cards.js";
 import { TOAFK_ENCOUNTER_SETS } from "./toafk/encounterSets.js";
 import { TOAFK_SCENARIOS } from "./toafk/scenarios.js";
-
-/** Every card in the wave 2 (cycle 1) pool: Core plus the six cycle 1 packs, in release order. */
-export const WAVE2_CARDS: readonly AnyCard[] = [
-  ...CORE_CARDS,
-  ...TRORS_CARDS,
-  ...TOAFK_CARDS,
-  ...ANT_CARDS,
-  ...WSP_CARDS,
-  ...QSV_CARDS,
-  ...SCW_CARDS,
-];
 
 /** Every cycle 1 encounter set (Core's own villain sets are not included, matching `WAVE1_ENCOUNTER_SETS`). */
 export const WAVE2_ENCOUNTER_SETS: readonly EncounterSet[] = [
@@ -189,40 +164,20 @@ export * from "./drax/index.js";
 export * from "./vnm/index.js";
 export * from "./ron/index.js";
 
-import { GMW_CARDS } from "./gmw/cards.js";
 import { GMW_ENCOUNTER_SETS } from "./gmw/encounterSets.js";
 import { GMW_SCENARIOS } from "./gmw/scenarios.js";
 import { GMW_STARTER_DECKS } from "./gmw/starterDecks.js";
 import { GMW_CAMPAIGN } from "./gmw/campaign.js";
 import { MTS_CAMPAIGN } from "./mts/campaign.js";
-import { STLD_CARDS } from "./stld/cards.js";
 import { STLD_ENCOUNTER_SETS } from "./stld/encounterSets.js";
 import { STLD_STARTER_DECKS } from "./stld/starterDecks.js";
-import { GAM_CARDS } from "./gam/cards.js";
 import { GAM_ENCOUNTER_SETS } from "./gam/encounterSets.js";
 import { GAM_STARTER_DECKS } from "./gam/starterDecks.js";
-import { DRAX_CARDS } from "./drax/cards.js";
 import { DRAX_ENCOUNTER_SETS } from "./drax/encounterSets.js";
 import { DRAX_STARTER_DECKS } from "./drax/starterDecks.js";
-import { VNM_CARDS } from "./vnm/cards.js";
 import { VNM_ENCOUNTER_SETS } from "./vnm/encounterSets.js";
 import { VNM_STARTER_DECKS } from "./vnm/starterDecks.js";
-import { RON_CARDS } from "./ron/cards.js";
 import { RON_ENCOUNTER_SETS } from "./ron/encounterSets.js";
-
-/**
- * Every card in the wave 3 (cycle 2) pool: Core plus the six cycle 2 packs, in release order. Like `WAVE1_CARDS`/
- * `WAVE2_CARDS`, this is a sibling pool that starts from Core independently — see `PLAYABLE_CARDS`'s own comment.
- */
-export const WAVE3_CARDS: readonly AnyCard[] = [
-  ...CORE_CARDS,
-  ...GMW_CARDS,
-  ...STLD_CARDS,
-  ...GAM_CARDS,
-  ...DRAX_CARDS,
-  ...VNM_CARDS,
-  ...RON_CARDS,
-];
 
 /** Every cycle 2 encounter set (Core's own villain sets are not included, matching `WAVE1_ENCOUNTER_SETS`/`WAVE2_ENCOUNTER_SETS`). */
 export const WAVE3_ENCOUNTER_SETS: readonly EncounterSet[] = [
@@ -271,40 +226,19 @@ export * from "./vision/index.js";
 export * from "./hood/index.js";
 export * from "./valk/index.js";
 
-import { MTS_CARDS } from "./mts/cards.js";
 import { MTS_ENCOUNTER_SETS } from "./mts/encounterSets.js";
 import { MTS_SCENARIOS } from "./mts/scenarios.js";
 import { MTS_STARTER_DECKS } from "./mts/starterDecks.js";
-import { NEBU_CARDS } from "./nebu/cards.js";
 import { NEBU_ENCOUNTER_SETS } from "./nebu/encounterSets.js";
 import { NEBU_STARTER_DECKS } from "./nebu/starterDecks.js";
-import { WARM_CARDS } from "./warm/cards.js";
 import { WARM_ENCOUNTER_SETS } from "./warm/encounterSets.js";
 import { WARM_STARTER_DECKS } from "./warm/starterDecks.js";
-import { VISION_CARDS } from "./vision/cards.js";
 import { VISION_ENCOUNTER_SETS } from "./vision/encounterSets.js";
 import { VISION_STARTER_DECKS } from "./vision/starterDecks.js";
-import { HOOD_CARDS } from "./hood/cards.js";
 import { HOOD_ENCOUNTER_SETS } from "./hood/encounterSets.js";
 import { HOOD_SCENARIOS } from "./hood/scenarios.js";
-import { VALK_CARDS } from "./valk/cards.js";
 import { VALK_ENCOUNTER_SETS } from "./valk/encounterSets.js";
 import { VALK_STARTER_DECKS } from "./valk/starterDecks.js";
-
-/**
- * Every card in the wave 4 (cycle 3) pool: Core plus the six cycle 3 packs, in release order. Like `WAVE1_CARDS`/
- * `WAVE2_CARDS`/`WAVE3_CARDS`, this is a sibling pool that starts from Core independently — see `PLAYABLE_CARDS`'s
- * own comment.
- */
-export const WAVE4_CARDS: readonly AnyCard[] = [
-  ...CORE_CARDS,
-  ...MTS_CARDS,
-  ...NEBU_CARDS,
-  ...WARM_CARDS,
-  ...VISION_CARDS,
-  ...HOOD_CARDS,
-  ...VALK_CARDS,
-];
 
 /** Every cycle 3 encounter set (Core's own villain sets are not included, matching `WAVE1_ENCOUNTER_SETS`/`WAVE2_ENCOUNTER_SETS`/`WAVE3_ENCOUNTER_SETS`). */
 export const WAVE4_ENCOUNTER_SETS: readonly EncounterSet[] = [
@@ -366,37 +300,17 @@ export * from "./spdr/index.js";
 import { MOJO_CAMPAIGN } from "./mojo/campaign.js";
 import { MUT_GEN_CAMPAIGN } from "./mut_gen/campaign.js";
 import { SM_CAMPAIGN } from "./sm/campaign.js";
-import { SM_CARDS } from "./sm/cards.js";
 import { SM_ENCOUNTER_SETS } from "./sm/encounterSets.js";
 import { SM_SCENARIOS } from "./sm/scenarios.js";
 import { SM_STARTER_DECKS } from "./sm/starterDecks.js";
-import { NOVA_CARDS } from "./nova/cards.js";
 import { NOVA_ENCOUNTER_SETS } from "./nova/encounterSets.js";
 import { NOVA_STARTER_DECKS } from "./nova/starterDecks.js";
-import { IRONHEART_CARDS } from "./ironheart/cards.js";
 import { IRONHEART_ENCOUNTER_SETS } from "./ironheart/encounterSets.js";
 import { IRONHEART_STARTER_DECKS } from "./ironheart/starterDecks.js";
-import { SPIDERHAM_CARDS } from "./spiderham/cards.js";
 import { SPIDERHAM_ENCOUNTER_SETS } from "./spiderham/encounterSets.js";
 import { SPIDERHAM_STARTER_DECKS } from "./spiderham/starterDecks.js";
-import { SPDR_CARDS } from "./spdr/cards.js";
 import { SPDR_ENCOUNTER_SETS } from "./spdr/encounterSets.js";
 import { SPDR_STARTER_DECKS } from "./spdr/starterDecks.js";
-
-/**
- * Every card in the wave 5 (cycle 4, shipped-so-far) pool: Core plus `sm`, `nova`, `ironheart`, `spiderham` and
- * `spdr`, in release order. Like `WAVE1_CARDS`/`WAVE2_CARDS`/`WAVE3_CARDS`/`WAVE4_CARDS`, this is a sibling pool
- * that starts from Core independently — see `PLAYABLE_CARDS`'s own comment. `silk` is not included (see this
- * section's own header comment).
- */
-export const WAVE5_CARDS: readonly AnyCard[] = [
-  ...CORE_CARDS,
-  ...SM_CARDS,
-  ...NOVA_CARDS,
-  ...IRONHEART_CARDS,
-  ...SPIDERHAM_CARDS,
-  ...SPDR_CARDS,
-];
 
 /** Every wave 5 encounter set (Core's own villain sets are not included, matching the earlier waves' own `*_ENCOUNTER_SETS`). */
 export const WAVE5_ENCOUNTER_SETS: readonly EncounterSet[] = [
@@ -443,51 +357,30 @@ export * from "./mojo/index.js";
 export * from "./gambit/index.js";
 export * from "./rogue/index.js";
 
-import { MUT_GEN_CARDS } from "./mut_gen/cards.js";
 import { MUT_GEN_ENCOUNTER_SETS } from "./mut_gen/encounterSets.js";
 import { MUT_GEN_SCENARIOS } from "./mut_gen/scenarios.js";
 import { MUT_GEN_STARTER_DECKS } from "./mut_gen/starterDecks.js";
-import { CYCLOPS_CARDS } from "./cyclops/cards.js";
 import { CYCLOPS_ENCOUNTER_SETS } from "./cyclops/encounterSets.js";
 import { CYCLOPS_SCENARIOS } from "./cyclops/scenarios.js";
 import { CYCLOPS_STARTER_DECKS } from "./cyclops/starterDecks.js";
-import { PHOENIX_CARDS } from "./phoenix/cards.js";
 import { PHOENIX_ENCOUNTER_SETS } from "./phoenix/encounterSets.js";
 import { PHOENIX_SCENARIOS } from "./phoenix/scenarios.js";
 import { PHOENIX_STARTER_DECKS } from "./phoenix/starterDecks.js";
-import { WOLV_CARDS } from "./wolv/cards.js";
 import { WOLV_ENCOUNTER_SETS } from "./wolv/encounterSets.js";
 import { WOLV_SCENARIOS } from "./wolv/scenarios.js";
 import { WOLV_STARTER_DECKS } from "./wolv/starterDecks.js";
-import { STORM_CARDS } from "./storm/cards.js";
 import { STORM_ENCOUNTER_SETS } from "./storm/encounterSets.js";
 import { STORM_SCENARIOS } from "./storm/scenarios.js";
 import { STORM_STARTER_DECKS } from "./storm/starterDecks.js";
-import { MOJO_CARDS } from "./mojo/cards.js";
 import { MOJO_ENCOUNTER_SETS } from "./mojo/encounterSets.js";
 import { MOJO_SCENARIOS } from "./mojo/scenarios.js";
 import { MOJO_STARTER_DECKS } from "./mojo/starterDecks.js";
-import { GAMBIT_CARDS } from "./gambit/cards.js";
 import { GAMBIT_ENCOUNTER_SETS } from "./gambit/encounterSets.js";
 import { GAMBIT_SCENARIOS } from "./gambit/scenarios.js";
 import { GAMBIT_STARTER_DECKS } from "./gambit/starterDecks.js";
-import { ROGUE_CARDS } from "./rogue/cards.js";
 import { ROGUE_ENCOUNTER_SETS } from "./rogue/encounterSets.js";
 import { ROGUE_SCENARIOS } from "./rogue/scenarios.js";
 import { ROGUE_STARTER_DECKS } from "./rogue/starterDecks.js";
-
-/** Every card in the wave 6 (cycle 6) pool: Core plus the eight packs, in release order. A sibling pool that starts from Core, like `WAVE5_CARDS`. */
-export const WAVE6_CARDS: readonly AnyCard[] = [
-  ...CORE_CARDS,
-  ...MUT_GEN_CARDS,
-  ...CYCLOPS_CARDS,
-  ...PHOENIX_CARDS,
-  ...WOLV_CARDS,
-  ...STORM_CARDS,
-  ...MOJO_CARDS,
-  ...GAMBIT_CARDS,
-  ...ROGUE_CARDS,
-];
 
 /** Every wave 6 encounter set (Core's own villain sets are not included). */
 export const WAVE6_ENCOUNTER_SETS: readonly EncounterSet[] = [
@@ -540,36 +433,21 @@ export * from "./x23/index.js";
 export * from "./deadpool/index.js";
 
 import { NEXT_EVOL_CAMPAIGN } from "./next_evol/campaign.js";
-import { NEXT_EVOL_CARDS } from "./next_evol/cards.js";
 import { NEXT_EVOL_ENCOUNTER_SETS } from "./next_evol/encounterSets.js";
 import { NEXT_EVOL_SCENARIOS } from "./next_evol/scenarios.js";
 import { NEXT_EVOL_STARTER_DECKS } from "./next_evol/starterDecks.js";
-import { PSYLOCKE_CARDS } from "./psylocke/cards.js";
 import { PSYLOCKE_ENCOUNTER_SETS } from "./psylocke/encounterSets.js";
 import { PSYLOCKE_SCENARIOS } from "./psylocke/scenarios.js";
 import { PSYLOCKE_STARTER_DECKS } from "./psylocke/starterDecks.js";
-import { ANGEL_CARDS } from "./angel/cards.js";
 import { ANGEL_ENCOUNTER_SETS } from "./angel/encounterSets.js";
 import { ANGEL_SCENARIOS } from "./angel/scenarios.js";
 import { ANGEL_STARTER_DECKS } from "./angel/starterDecks.js";
-import { X23_CARDS } from "./x23/cards.js";
 import { X23_ENCOUNTER_SETS } from "./x23/encounterSets.js";
 import { X23_SCENARIOS } from "./x23/scenarios.js";
 import { X23_STARTER_DECKS } from "./x23/starterDecks.js";
-import { DEADPOOL_CARDS } from "./deadpool/cards.js";
 import { DEADPOOL_ENCOUNTER_SETS } from "./deadpool/encounterSets.js";
 import { DEADPOOL_SCENARIOS } from "./deadpool/scenarios.js";
 import { DEADPOOL_STARTER_DECKS } from "./deadpool/starterDecks.js";
-
-/** Every card in the wave 7 (cycle 7) pool: Core plus the five packs, in release order. A sibling pool that starts from Core, like `WAVE6_CARDS`. */
-export const WAVE7_CARDS: readonly AnyCard[] = [
-  ...CORE_CARDS,
-  ...NEXT_EVOL_CARDS,
-  ...PSYLOCKE_CARDS,
-  ...ANGEL_CARDS,
-  ...X23_CARDS,
-  ...DEADPOOL_CARDS,
-];
 
 /** Every wave 7 encounter set (Core's own villain sets are not included). */
 export const WAVE7_ENCOUNTER_SETS: readonly EncounterSet[] = [
@@ -613,36 +491,21 @@ export * from "./ncrawler/index.js";
 export * from "./magneto/index.js";
 
 import { AOA_CAMPAIGN } from "./aoa/campaign.js";
-import { AOA_CARDS } from "./aoa/cards.js";
 import { AOA_ENCOUNTER_SETS } from "./aoa/encounterSets.js";
 import { AOA_SCENARIOS } from "./aoa/scenarios.js";
 import { AOA_STARTER_DECKS } from "./aoa/starterDecks.js";
-import { ICEMAN_CARDS } from "./iceman/cards.js";
 import { ICEMAN_ENCOUNTER_SETS } from "./iceman/encounterSets.js";
 import { ICEMAN_SCENARIOS } from "./iceman/scenarios.js";
 import { ICEMAN_STARTER_DECKS } from "./iceman/starterDecks.js";
-import { JUBILEE_CARDS } from "./jubilee/cards.js";
 import { JUBILEE_ENCOUNTER_SETS } from "./jubilee/encounterSets.js";
 import { JUBILEE_SCENARIOS } from "./jubilee/scenarios.js";
 import { JUBILEE_STARTER_DECKS } from "./jubilee/starterDecks.js";
-import { NCRAWLER_CARDS } from "./ncrawler/cards.js";
 import { NCRAWLER_ENCOUNTER_SETS } from "./ncrawler/encounterSets.js";
 import { NCRAWLER_SCENARIOS } from "./ncrawler/scenarios.js";
 import { NCRAWLER_STARTER_DECKS } from "./ncrawler/starterDecks.js";
-import { MAGNETO_CARDS } from "./magneto/cards.js";
 import { MAGNETO_ENCOUNTER_SETS } from "./magneto/encounterSets.js";
 import { MAGNETO_SCENARIOS } from "./magneto/scenarios.js";
 import { MAGNETO_STARTER_DECKS } from "./magneto/starterDecks.js";
-
-/** Every card in the wave 8 (cycle 8) pool: Core plus the five packs, in release order. A sibling pool that starts from Core, like `WAVE7_CARDS`. */
-export const WAVE8_CARDS: readonly AnyCard[] = [
-  ...CORE_CARDS,
-  ...AOA_CARDS,
-  ...ICEMAN_CARDS,
-  ...JUBILEE_CARDS,
-  ...NCRAWLER_CARDS,
-  ...MAGNETO_CARDS,
-];
 
 /** Every wave 8 encounter set (Core's own villain sets are not included). */
 export const WAVE8_ENCOUNTER_SETS: readonly EncounterSet[] = [
@@ -686,41 +549,24 @@ export * from "./winter/index.js";
 export * from "./tt/index.js";
 
 import { AOS_CAMPAIGN } from "./aos/campaign.js";
-import { AOS_CARDS } from "./aos/cards.js";
 import { AOS_ENCOUNTER_SETS } from "./aos/encounterSets.js";
 import { AOS_SCENARIOS } from "./aos/scenarios.js";
 import { AOS_STARTER_DECKS } from "./aos/starterDecks.js";
-import { BP_CARDS } from "./bp/cards.js";
 import { BP_ENCOUNTER_SETS } from "./bp/encounterSets.js";
 import { BP_SCENARIOS } from "./bp/scenarios.js";
 import { BP_STARTER_DECKS } from "./bp/starterDecks.js";
-import { SILK_CARDS } from "./silk/cards.js";
 import { SILK_ENCOUNTER_SETS } from "./silk/encounterSets.js";
 import { SILK_SCENARIOS } from "./silk/scenarios.js";
 import { SILK_STARTER_DECKS } from "./silk/starterDecks.js";
-import { FALCON_CARDS } from "./falcon/cards.js";
 import { FALCON_ENCOUNTER_SETS } from "./falcon/encounterSets.js";
 import { FALCON_SCENARIOS } from "./falcon/scenarios.js";
 import { FALCON_STARTER_DECKS } from "./falcon/starterDecks.js";
-import { WINTER_CARDS } from "./winter/cards.js";
 import { WINTER_ENCOUNTER_SETS } from "./winter/encounterSets.js";
 import { WINTER_SCENARIOS } from "./winter/scenarios.js";
 import { WINTER_STARTER_DECKS } from "./winter/starterDecks.js";
-import { TT_CARDS } from "./tt/cards.js";
 import { TT_ENCOUNTER_SETS } from "./tt/encounterSets.js";
 import { TT_SCENARIOS } from "./tt/scenarios.js";
 import { TT_STARTER_DECKS } from "./tt/starterDecks.js";
-
-/** Every card in the wave 9 (cycle 9) pool: Core plus the six packs, in release order. A sibling pool that starts from Core, like `WAVE8_CARDS`. */
-export const WAVE9_CARDS: readonly AnyCard[] = [
-  ...CORE_CARDS,
-  ...AOS_CARDS,
-  ...BP_CARDS,
-  ...SILK_CARDS,
-  ...FALCON_CARDS,
-  ...WINTER_CARDS,
-  ...TT_CARDS,
-];
 
 /** Every wave 9 encounter set (Core's own villain sets are not included). */
 export const WAVE9_ENCOUNTER_SETS: readonly EncounterSet[] = [
@@ -768,34 +614,21 @@ export const WAVE9_STARTER_DECKS: readonly StarterDeck[] = [
 // ---------------------------------------------------------------------------------------------------------------
 export * from "./cw/index.js";
 
-import { CW_CARDS } from "./cw/cards.js";
 import { CW_ENCOUNTER_SETS } from "./cw/encounterSets.js";
 import { CW_SCENARIOS } from "./cw/scenarios.js";
 import { CW_STARTER_DECKS } from "./cw/starterDecks.js";
 export * from "./synthezoid/index.js";
 
-import { SYNTHEZOID_CARDS } from "./synthezoid/cards.js";
 import { SYNTHEZOID_ENCOUNTER_SETS } from "./synthezoid/encounterSets.js";
 import { SYNTHEZOID_SCENARIOS } from "./synthezoid/scenarios.js";
 export * from "./hercules/index.js";
 
-import { HERCULES_CARDS } from "./hercules/cards.js";
 import { HERCULES_ENCOUNTER_SETS } from "./hercules/encounterSets.js";
 import { HERCULES_STARTER_DECKS } from "./hercules/starterDecks.js";
 export * from "./wonder_man/index.js";
 
-import { WONDER_MAN_CARDS } from "./wonder_man/cards.js";
 import { WONDER_MAN_ENCOUNTER_SETS } from "./wonder_man/encounterSets.js";
 import { WONDER_MAN_STARTER_DECKS } from "./wonder_man/starterDecks.js";
-
-/** Every card in the wave 10 (cycle 10) pool: Core plus the packs shipped so far, in release order (`cw`, `synthezoid`, `wonder_man`, `hercules`). A sibling pool that starts from Core, like `WAVE9_CARDS`. */
-export const WAVE10_CARDS: readonly AnyCard[] = [
-  ...CORE_CARDS,
-  ...CW_CARDS,
-  ...SYNTHEZOID_CARDS,
-  ...WONDER_MAN_CARDS,
-  ...HERCULES_CARDS,
-];
 
 /** Every wave 10 encounter set (Core's own villain sets are not included). */
 export const WAVE10_ENCOUNTER_SETS: readonly EncounterSet[] = [
@@ -832,45 +665,25 @@ export * from "./elektra/index.js";
 export * from "./iron_fist/index.js";
 
 import { FNE_CAMPAIGN } from "./fne/campaign.js";
-import { FNE_CARDS } from "./fne/cards.js";
 import { FNE_ENCOUNTER_SETS } from "./fne/encounterSets.js";
 import { FNE_SCENARIOS } from "./fne/scenarios.js";
 import { FNE_STARTER_DECKS } from "./fne/starterDecks.js";
-import { JJ_CARDS } from "./jj/cards.js";
 import { JJ_ENCOUNTER_SETS } from "./jj/encounterSets.js";
 import { JJ_SCENARIOS } from "./jj/scenarios.js";
 import { JJ_STARTER_DECKS } from "./jj/starterDecks.js";
-import { LUKE_CAGE_CARDS } from "./luke_cage/cards.js";
 import { LUKE_CAGE_ENCOUNTER_SETS } from "./luke_cage/encounterSets.js";
 import { LUKE_CAGE_SCENARIOS } from "./luke_cage/scenarios.js";
 import { LUKE_CAGE_STARTER_DECKS } from "./luke_cage/starterDecks.js";
-import { ELEKTRA_CARDS } from "./elektra/cards.js";
 import { ELEKTRA_ENCOUNTER_SETS } from "./elektra/encounterSets.js";
 import { ELEKTRA_SCENARIOS } from "./elektra/scenarios.js";
 import { ELEKTRA_STARTER_DECKS } from "./elektra/starterDecks.js";
-import { IRON_FIST_CARDS } from "./iron_fist/cards.js";
 import { IRON_FIST_ENCOUNTER_SETS } from "./iron_fist/encounterSets.js";
 import { IRON_FIST_SCENARIOS } from "./iron_fist/scenarios.js";
 import { IRON_FIST_STARTER_DECKS } from "./iron_fist/starterDecks.js";
 import { SHADOWLAND_CAMPAIGN } from "./shadowland/campaign.js";
-import { SHADOWLAND_CARDS } from "./shadowland/cards.js";
 import { SHADOWLAND_ENCOUNTER_SETS } from "./shadowland/encounterSets.js";
 import { SHADOWLAND_SCENARIOS } from "./shadowland/scenarios.js";
 import { SHADOWLAND_STARTER_DECKS } from "./shadowland/starterDecks.js";
-
-/**
- * Every card in the wave 11 (cycle 11) pool: Core plus the packs shipped so far (`fne`, `jj`, `luke_cage`,
- * `shadowland`, `elektra`, `iron_fist`). A sibling pool that starts from Core, like `WAVE10_CARDS`.
- */
-export const WAVE11_CARDS: readonly AnyCard[] = [
-  ...CORE_CARDS,
-  ...FNE_CARDS,
-  ...JJ_CARDS,
-  ...LUKE_CAGE_CARDS,
-  ...SHADOWLAND_CARDS,
-  ...ELEKTRA_CARDS,
-  ...IRON_FIST_CARDS,
-];
 
 /** Every wave 11 encounter set (Core's own villain sets are not included). */
 export const WAVE11_ENCOUNTER_SETS: readonly EncounterSet[] = [
@@ -903,31 +716,6 @@ export const WAVE11_STARTER_DECKS: readonly StarterDeck[] = [
   ...SHADOWLAND_STARTER_DECKS,
   ...ELEKTRA_STARTER_DECKS,
   ...IRON_FIST_STARTER_DECKS,
-];
-
-/**
- * Every playable card: Core, the eight wave 1 packs, the six cycle 1 packs, the six cycle 2 packs, the six cycle
- * 3 packs, then the five cycle 4 packs shipped so far (`sm`, `nova`, `ironheart`, `spiderham`, `spdr` — `silk`, also
- * cycle 4, ships in a later wave), each exactly once. `WAVE1_CARDS` through `WAVE5_CARDS` are sibling pools that
- * each start from Core independently, so concatenating them would list Core (and each wave's own
- * `CORE_CARDS.length` prefix) more than once; this is the one pool a client that runs every scripted wave at
- * once sends to the engine. `sm`'s sixteen campaign-specific cards travel inside `WAVE5_CARDS` like every other
- * `sm` card — they stay out of standard play through `specificTo: { kind: "campaign" }` at deck-validation time
- * (`@mc/engine`'s `validateDeck`, proven with real MTS content in
- * `packages/cards/src/campaigns/mts-campaign-cards-availability.test.ts`), not through pool membership.
- */
-export const PLAYABLE_CARDS: readonly AnyCard[] = [
-  ...WAVE1_CARDS,
-  ...WAVE2_CARDS.slice(CORE_CARDS.length),
-  ...WAVE3_CARDS.slice(CORE_CARDS.length),
-  ...WAVE4_CARDS.slice(CORE_CARDS.length),
-  ...WAVE5_CARDS.slice(CORE_CARDS.length),
-  ...WAVE6_CARDS.slice(CORE_CARDS.length),
-  ...WAVE7_CARDS.slice(CORE_CARDS.length),
-  ...WAVE8_CARDS.slice(CORE_CARDS.length),
-  ...WAVE9_CARDS.slice(CORE_CARDS.length),
-  ...WAVE10_CARDS.slice(CORE_CARDS.length),
-  ...WAVE11_CARDS.slice(CORE_CARDS.length),
 ];
 
 /**
