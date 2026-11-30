@@ -128,6 +128,13 @@ type check, a whole test run) through `bash scripts/heavy-turn.sh <command>` so 
 - Claude can play the table itself (Adam watching in Surf) through the dev-only play hook `__battlePlay`
   (`src/battle-table/play.ts`): follow the `claude-player` skill, which starts every game from what earlier games
   taught (`.claude/skills/claude-player/lessons.md`) and condenses each game back into it.
+- **Where it stutters** (2026-11-30): `/battle/?perf` (dev server or test build only) records every frame and what
+  held it up (each engine call, the page's redraw, the 3D frame, shaders compiled, pictures uploaded) in
+  `__battlePerf.report()`, with a small readout bottom-left (`src/battle-table/perf.ts`). `node scripts/table-perf.mjs
+  <base url> [runs] [throttle]` plays a fixed script (first open, a hero turn, Rhino, Klaw and Ultron villain phases,
+  the room) in a visible Edge on the graphics card, `4` slowing the CPU to stand in for the handheld. Measure there,
+  never in the Claude app's browser pane (no GPU). Card pictures go to the GPU as bitmaps decoded off the main thread,
+  and every shader the table compiles is kept (`table.ts` `#keepPrograms`, `#warmUp`): keep it that way.
 - Tests run silently.
 
 ## Git

@@ -203,23 +203,38 @@ async function oneRun(browser, throttle) {
     await page.goto(`${base}/battle/?unlock&perf`);
     await page.waitForFunction(() => !!window.__battlePerf, null, { timeout: 120_000 });
     await settledAt(page, "title");
-    result.calibration = await calibrate(page);
     result.room = await timed(page, () => walkRoom(page));
+    await ctx.close();
+  }
+  {
+    // The PC itself, last (a page before the first open would warm the browser's shaders): two quiet seconds on the
+    // table at full speed should sit at the display's refresh.
+    const { ctx, page } = await context(browser, 1);
+    await page.goto(`${base}/battle/?seed=7&villain=rhino&perf`);
+    await page.locator("#dock-title").filter({ hasText: "Keep your hand?" }).waitFor({ timeout: 120_000 });
+    await hookReady(page);
+    await waitHook(page);
+    await page.waitForTimeout(1500);
+    result.calibration = await calibrate(page);
     await ctx.close();
   }
   return result;
 }
 
 // Edge (Chromium, on every Windows PC) in a visible window: Playwright's own headless shell draws WebGL without the GPU.
-const browser = await chromium.launch({
-  channel: process.env.PERF_CHANNEL ?? "msedge",
-  headless: false,
-  args: ["--use-angle=d3d11", "--ignore-gpu-blocklist", "--enable-gpu-rasterization", "--mute-audio"],
-});
+// A fresh browser, with its own empty profile, for every run: the browser keeps compiled shaders between pages, so
+// only a new one starts the way a player's first visit does.
+const launch = () =>
+  chromium.launch({
+    channel: process.env.PERF_CHANNEL ?? "msedge",
+    headless: false,
+    args: ["--use-angle=d3d11", "--ignore-gpu-blocklist", "--enable-gpu-rasterization", "--mute-audio"],
+  });
 const all = [];
 for (const throttle of THROTTLES) {
   for (let run = 1; run <= RUNS; run++) {
     process.stdout.write(`throttle ${throttle}x run ${run}... `);
+    const browser = await launch();
     try {
       const r = await oneRun(browser, throttle);
       all.push({ throttle, run, ...r });
@@ -232,8 +247,8 @@ for (const throttle of THROTTLES) {
       console.log(`failed: ${error.message.split("\n")[0]}`);
       all.push({ throttle, run, error: String(error.message) });
     }
+    await browser.close();
   }
 }
-await browser.close();
 if (out) writeFileSync(out, JSON.stringify(all, null, 2));
 console.log(`GPU: ${all.find((r) => r.gpu)?.gpu}`);

@@ -4925,31 +4925,37 @@ export class BattleTable {
    * the table pass already cast.
    */
   #render(): void {
-    if (!this.#warm.length) this.#warmUp();
+    const warming = this.#warm.length ? null : this.#warmUp();
     if (perfOn) perfRender(this.#renderer, () => this.#renderNow());
     else this.#renderNow();
+    warming?.removeFromParent();
     this.#keepPrograms();
   }
 
-  /** What `#warmUp` compiled, kept so its materials (and so their shaders) are never let go. */
+  /** What `#warmUp` drew, kept so its materials (and so their shaders) are never let go. */
   readonly #warm: THREE.Object3D[] = [];
   /** The materials `#warmUp` made for itself (the others are the table's own), let go with the table. */
   readonly #warmMaterials: THREE.Material[] = [];
 
   /**
-   * Compiles, behind the first frame and off the main thread where the browser can, the shaders the table only uses
-   * later: the sparks and vapour, a hand card's aura, the sheen and puff of an interrupt. Compiled the first time one
-   * showed, each froze the table for 130 to 270 ms on this PC, mid-move (2026-11-30, `?perf`). Made by the same code
-   * the table uses, so each is the very shader it will ask for.
+   * Draws, in the table's first frame, the shaders the table only uses later: the sparks and vapour, a hand card's
+   * aura, the sheen on a card played, the sheen and puff of an interrupt. Each is drawn once at no size at all, so
+   * nothing shows; compiled the first time one showed, each froze the table for 130 to 270 ms on this PC, mid-move.
+   * Only compiling them is not enough: the browser (ANGLE, on Windows) does the real work at the first draw, which
+   * still froze the first card played for 130 ms (2026-11-30, `?perf`). Made by the same code the table uses, so each
+   * is the very shader it will ask for. Returns what to take off the table again once the frame is drawn.
    */
-  #warmUp(): void {
+  #warmUp(): THREE.Object3D {
     const spark = new THREE.Sprite(this.#sparkMaterial(0xffffff));
     const aura = resourceAura(this.#auraPlane);
     this.#warmMaterials.push(spark.material, aura.material);
     this.#warm.push(spark, aura, this.#sheen.clone(), this.#interruptSheen.clone(), this.#interruptPuff.clone());
     const group = new THREE.Group();
+    group.scale.setScalar(0);
+    for (const object of this.#warm) object.frustumCulled = false;
     group.add(...this.#warm);
-    void this.#renderer.compileAsync(group, this.#camera, this.#scene).catch(() => {});
+    this.#scene.add(group);
+    return group;
   }
 
   /** The shader programs compiled so far, each kept for the life of the table (`#keepPrograms`). */
