@@ -136,13 +136,24 @@ export async function threatStep(beat: Beat, scheme: string, amount: number) {
 export function stampCard(
   id: string,
   text: string,
-  tone?: "status" | "confused" | "tough" | "surge" | "boost" | "guard" | "interrupt" | "interrupted" | "trait",
+  tone?:
+    | "status"
+    | "confused"
+    | "tough"
+    | "surge"
+    | "boost"
+    | "guard"
+    | "crisis"
+    | "interrupt"
+    | "interrupted"
+    | "trait",
   /** The card whose rule it is, under the stamp's word: "Can't ready" over "All Tied Up". Such a stamp stays longer. */
   cause?: string,
 ) {
   const node = make("div", "card-stamp", text);
   if (tone) node.dataset.tone = tone;
   if (tone === "guard") node.prepend(icon("guard"));
+  if (tone === "crisis") node.prepend(icon("crisis"));
   if (cause) node.append(make("small", "stamp-cause", cause));
   floatOver(id, node, cause ? 1700 : 1100, [
     { transform: "scale(2.4)", opacity: 0 },

@@ -84,7 +84,7 @@ import { act, discarding, spendSources, stagedAttachment } from "./picking.js";
 import { resourcePieceId } from "./game-view.js";
 import { paintDock, story, tagPlainQuestion } from "./dock.js";
 import { defenseQuestionDecline, dockView, offerIndex } from "./questions.js";
-import { announceGuards, dropGuardHint, synchronizeLabels, unmarkPicks } from "./nameplates.js";
+import { announceCrises, announceGuards, dropGuardHint, synchronizeLabels, unmarkPicks } from "./nameplates.js";
 import { showOutcome } from "./outcome.js";
 import { phaseIndicator } from "./present-effects.js";
 
@@ -268,6 +268,7 @@ function renderNow() {
   syncBoostTags();
   synchronizeLabels();
   announceGuards();
+  announceCrises();
   if (!state.choice?.guard) dropGuardHint();
   element("board-viewport").toggleAttribute("data-paying", !!state.payment);
   pile.disabled = !state.discard.length || flying || discarding || !!state.payment;

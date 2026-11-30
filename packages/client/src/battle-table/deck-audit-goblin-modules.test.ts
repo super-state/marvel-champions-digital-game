@@ -452,6 +452,12 @@ test("02046 Running Interference: its crisis icon locks the main scheme's threat
   expect(mainScheme(p).threatLock).toBe(
     "Crisis: no threat comes off the main scheme while Running Interference is in play",
   );
+  // The table can point from the locked main scheme to the side scheme locking it, which wears the crisis icon
+  // (player report #320).
+  const interference = enemy(p, "Running Interference")!;
+  expect(interference.crisis).toBe(true);
+  expect(mainScheme(p).crisisFrom).toEqual([interference.id]);
+  expect(mainScheme(p).crisis).toBeUndefined();
 });
 
 test("02046 Running Interference: thwarted to 0 it leaves play, and the main scheme's lock goes with it", () => {
@@ -474,6 +480,7 @@ test("02046 Running Interference: thwarted to 0 it leaves play, and the main sch
   expect(enemy(p, "Running Interference")).toBeUndefined();
   expect(p.snap.encounterDiscard.map((c) => c.name)).toContain("Running Interference");
   expect(mainScheme(p).threatLock).toBeUndefined();
+  expect(mainScheme(p).crisisFrom).toBeUndefined();
 });
 
 // Settled (rules expert, 2026-11-27): an encounter card bars only an option that needs a target and has none (RRG v1.8
