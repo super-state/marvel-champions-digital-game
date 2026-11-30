@@ -176,6 +176,8 @@ test("01037 Mark V Helmet: 1 threat off a scheme; Aerial, 1 off each scheme", ()
   suitUp(p);
   expect(fieldLabel(p, "Mark V Helmet")).toEqual(["Remove 1 threat from a scheme"]);
   takeOff(p);
+  // The button says what it does now (player report #332).
+  expect(fieldLabel(p, "Mark V Helmet")).toEqual(["Remove 1 threat from each scheme"]);
   const helmet = p.card("Mark V Helmet", "inPlay");
   const before = p.snap.enemyCards.filter((c) => c.threat !== null && c.threat > 0).map((c) => [c.id, c.threat]);
   p.mark();
@@ -185,7 +187,7 @@ test("01037 Mark V Helmet: 1 threat off a scheme; Aerial, 1 off each scheme", ()
   expect(new Set(removed).size).toBe(before.length);
 });
 
-test("01038 Powered Gauntlets: 1 damage to an enemy; Aerial, 2", () => {
+test("01038 Powered Gauntlets: 1 damage to an enemy; Aerial, 2, and its button says so", () => {
   const p = scenario(inPlay("01038"));
   suitUp(p);
   expect(fieldLabel(p, "Powered Gauntlets")).toEqual(["Deal 1 damage to an enemy"]);
@@ -198,6 +200,8 @@ test("01038 Powered Gauntlets: 1 damage to an enemy; Aerial, 2", () => {
   const q = scenario(handOf("01089"), inPlay("01038"), inPlay("01039"));
   suitUp(q);
   takeOff(q);
+  // The button says the 2 it will deal, not the printed 1 (player report #332).
+  expect(fieldLabel(q, "Powered Gauntlets")).toEqual(["Deal 2 damage to an enemy"]);
   const g = q.card("Powered Gauntlets", "inPlay");
   q.mark();
   expect(q.run(() => q.battle.fieldAction(g.id, q.battle.fieldActions(g.id)[0]!.kind))).toBe(true);

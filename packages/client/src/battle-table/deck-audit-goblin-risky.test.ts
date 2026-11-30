@@ -308,6 +308,21 @@ test("02006a Criminal Enterprise: the last infamy counter off flips Norman to Gr
   expect(cardName(game, villainId(p) as engine.InstanceId)).toBe("Green Goblin");
 });
 
+test("02001 Norman Osborn / Green Goblin and 02006 Criminal Enterprise: the card panel can show the other side, before and after the flip", () => {
+  // Player report #319: "preview both sides of him to double check when it's best to flip him".
+  const p = scenarioOf(deal(), infamy(1));
+  expect(p.snap.villain.art).toMatch(/02001a/);
+  expect(p.snap.villain.otherSideArt).toMatch(/02001b/);
+  expect(env(p).otherSideArt).toMatch(/02006b/);
+  // The 3D card keeps its own back: only the panel turns over.
+  expect(p.snap.villain.reverseArt).toBeNull();
+  p.form();
+  attackVillain(p);
+  expect(p.snap.villain.art).toMatch(/02001b/);
+  expect(p.snap.villain.otherSideArt).toMatch(/02001a/);
+  expect(env(p).otherSideArt).toMatch(/02006a/);
+});
+
 test("02006a Criminal Enterprise: the beats before the flip name Norman Osborn and Criminal Enterprise", () => {
   // BUG (table): a move's beats take their names from the faces up once the move has ended. Removing the last infamy
   // counter reads "Green Goblin interrupts" and "State of Madness · -1 infamy", though it was Norman Osborn's
@@ -662,6 +677,9 @@ test("02009 Collapsing Bridge: enters with 2 threat; its crisis icon stops threa
   expect(revealOf(p, "Collapsing Bridge")).toBeGreaterThanOrEqual(0);
   // RRG 1.8 "Crisis Icon": threat cannot be removed from the main scheme while it is in play.
   expect(mainScheme(p).threatLock).toBeTruthy();
+  // Shown like guard (player report #320): the bridge wears the crisis icon, and the main scheme points to it.
+  expect(enemy(p, "Collapsing Bridge")!.crisis).toBe(true);
+  expect(mainScheme(p).crisisFrom).toEqual([enemy(p, "Collapsing Bridge")!.id]);
 });
 
 test("02009 Collapsing Bridge as a boost card: no icons, and its [star] Boost places 1 infamy counter", () => {

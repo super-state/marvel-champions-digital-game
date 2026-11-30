@@ -47,7 +47,7 @@ import { table, undoMove } from "./deal.js";
 import { resourcePieceId } from "./game-view.js";
 import { say, toast } from "./dock.js";
 import { defenseQuestionDecline } from "./questions.js";
-import { showGuardHint } from "./nameplates.js";
+import { showCrisisHint, showGuardHint } from "./nameplates.js";
 import { render } from "./render.js";
 
 /** A targeted attachment (Spider-Tracer) staged while its host is chosen: it waits over the villain's side. */
@@ -85,6 +85,16 @@ export function pick(id: string) {
       sfx.play("error");
       setGuardHintAt(0);
       showGuardHint(id);
+      return;
+    }
+    // Picking a scheme to thwart, and the player clicks the main scheme a crisis icon locks: the side scheme doing it
+    // is called out, as a guard minion is when the villain is clicked (player report #320).
+    if (
+      !state.choice.options.some((option) => option.cardId === id) &&
+      state.enemyCards.some((card) => card.id === id && card.crisisFrom?.length)
+    ) {
+      sfx.play("error");
+      showCrisisHint(id);
       return;
     }
     // Dividing indirect damage: each click puts 1 more on the character, or takes its damage back off.
