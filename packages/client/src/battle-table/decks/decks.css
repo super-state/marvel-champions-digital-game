@@ -338,6 +338,241 @@ body.decks-page {
   text-align: center;
 }
 
+/* Cards or List: a two-part switch at the head of the pool. */
+.decks .view-toggle {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+}
+.decks .view-toggle button {
+  min-height: 32px;
+  padding: 0 12px;
+  border: none;
+  background: transparent;
+  color: var(--text-2);
+  font-weight: 700;
+  font-size: 13px;
+  cursor: var(--cursor-hand, pointer);
+}
+.decks .view-toggle button[aria-pressed="true"] {
+  background: var(--bg-4);
+  color: var(--text);
+}
+
+/* The list view: a row per card to scan, and a copies picker beside it. */
+.decks .binder-cards[data-view="list"] {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.decks .pool-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+}
+.decks .pool-row-main {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 30px minmax(120px, 1.6fr) 74px 90px 44px minmax(80px, 1.4fr) 44px;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 42px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: none;
+  text-align: left;
+  cursor: var(--cursor-hand, pointer);
+}
+.decks .pool-row-main:hover {
+  border-color: var(--line-strong);
+  background: var(--bg-3);
+}
+.decks .pool-row-main[aria-disabled="true"] {
+  cursor: var(--cursor-arrow, default);
+}
+.decks .pool-row-main[aria-disabled="true"]:not([data-full]) {
+  opacity: 0.55;
+}
+.decks .row-cost {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--tint);
+  border-radius: 50%;
+  font-weight: 900;
+  font-size: 13px;
+}
+.decks .row-name {
+  overflow: hidden;
+  font-weight: 800;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.decks .row-name small {
+  color: var(--text-3);
+  font-weight: 500;
+}
+.decks .row-kind,
+.decks .row-aspect {
+  color: var(--text-2);
+  font-size: 13px;
+}
+.decks .row-aspect::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 2px;
+  background: var(--tint);
+}
+.decks .row-res {
+  display: flex;
+  gap: 3px;
+}
+.decks .row-res i,
+.decks .resource-chip i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--res);
+}
+.decks .row-traits {
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 13px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.decks .row-count {
+  color: var(--gold);
+  font-weight: 900;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.decks .row-count[data-zero] {
+  color: var(--text-3);
+}
+.decks .row-qty {
+  display: inline-flex;
+  gap: 3px;
+  flex: none;
+  width: 112px;
+}
+.decks .row-qty button {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  background: var(--bg-2);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: var(--cursor-hand, pointer);
+}
+.decks .row-qty button[aria-pressed="true"] {
+  border-color: var(--gold);
+  background: var(--gold);
+  color: var(--gold-ink);
+}
+
+/* The deck pane's two tabs: the deck, and a sample opening hand. */
+.decks .tray-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 6px 0 4px;
+  border-bottom: 1px solid var(--line);
+}
+.decks .tray-tabs button {
+  min-height: 34px;
+  padding: 0 10px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-3);
+  font-weight: 700;
+  cursor: var(--cursor-hand, pointer);
+}
+.decks .tray-tabs button[aria-selected="true"] {
+  border-color: var(--gold);
+  color: var(--text);
+}
+.decks .tray-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.decks .tray-panel[hidden] {
+  display: none;
+}
+.decks .hand-panel {
+  gap: 10px;
+  padding-top: 6px;
+  overflow-y: auto;
+}
+.decks .hand-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.decks .hand-controls .pool-chip {
+  min-height: 32px;
+  font-size: 13px;
+}
+.decks .hand-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+  gap: 6px;
+}
+.decks .hand-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: left;
+  cursor: var(--cursor-hand, pointer);
+}
+.decks .hand-card-art {
+  display: block;
+  width: 100%;
+  border: 2px solid var(--line-strong);
+  border-radius: 5px;
+  aspect-ratio: var(--card-ratio);
+  object-fit: cover;
+}
+.decks .hand-card[data-own] .hand-card-art {
+  border-color: var(--hero);
+}
+.decks .hand-card-name {
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 11px;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.decks .hand-stat {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-2);
+  color: var(--text-2);
+  font-size: 13px;
+}
+.decks .hand-stat b {
+  color: var(--text);
+}
+
 /* The deck's aspect, beside its name: the pool takes its colour; pressing it opens the aspect choice. */
 .decks .aspect-badge {
   display: inline-flex;
@@ -680,6 +915,18 @@ body.decks-page {
   border-radius: 50%;
   background: var(--res);
 }
+.decks [data-resource="physical"] {
+  --res: var(--physical);
+}
+.decks [data-resource="mental"] {
+  --res: var(--mental);
+}
+.decks [data-resource="energy"] {
+  --res: var(--energy);
+}
+.decks [data-resource="wild"] {
+  --res: var(--wild);
+}
 .decks .resource-chip[data-resource="physical"] {
   --res: var(--physical);
 }
@@ -974,6 +1221,7 @@ body.decks-page {
     order: 2;
   }
   .decks .builder-actions {
+    flex-wrap: wrap;
     order: 3;
   }
   .decks .builder-actions .btn {
@@ -994,6 +1242,17 @@ body.decks-page {
     min-height: 32px;
     padding: 0 10px;
     font-size: 13px;
+  }
+  .decks .pool-row-main {
+    grid-template-columns: 28px minmax(0, 1fr) 40px 40px;
+  }
+  .decks .row-kind,
+  .decks .row-aspect,
+  .decks .row-traits {
+    display: none;
+  }
+  .decks .row-qty {
+    display: none;
   }
   .decks .binder-cards {
     grid-template-columns: repeat(3, minmax(0, 1fr));
