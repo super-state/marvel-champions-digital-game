@@ -3,6 +3,7 @@
  * written from more than one area lives here with a setter (`setX`): an imported `let` reads live but cannot be
  * assigned from another module, so each write elsewhere calls the setter.
  */
+import type { PadController } from "../pad/controller.js";
 import type { Reaction } from "../reveal-hold.js";
 import { BattleModel, type BattleCard, type HeroId } from "../model.js";
 import type { Beat, Snapshot } from "./dom.js";
@@ -202,4 +203,9 @@ export function setFreePlayHero(value: typeof freePlayHero) {
 export let dismissTarget: EventTarget | null = null;
 export function setDismissTarget(value: typeof dismissTarget) {
   dismissTarget = value;
+}
+// The controller (`main.ts` starts it as the page loads; `present.ts` rumbles it on a hit).
+export let pad: PadController | undefined;
+export function setPad(value: typeof pad) {
+  pad = value;
 }

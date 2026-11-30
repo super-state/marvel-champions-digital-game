@@ -52,13 +52,13 @@ import {
   setReleaseHeld,
   setRevealWindowHeld,
   setStaged,
+  pad,
   setThreatStepCalled,
   SPOT_FADE_MS,
   staged,
   state,
   threatStepCalled,
 } from "./state.js";
-import { pad } from "../main.js";
 import {
   convertThreat,
   leaveEncounter,
@@ -1026,7 +1026,7 @@ export async function present(beats: Snapshot["beats"]) {
         // A controller feels your side being hit (the hero, or an ally, there or just defeated), as the hit lands.
         const target = beat.hit.target;
         if (target === state.hero.id || [...state.inPlay, ...state.discard].some((card) => card.id === target))
-          pad.rumble(0.35 + beat.hit.amount * 0.15);
+          pad!.rumble(0.35 + beat.hit.amount * 0.15);
         table?.changeStatus(beat.hit.target, "damage", beat.hit.amount);
         const label = labels.get(beat.hit.target);
         if (label?.dataset.hp) {

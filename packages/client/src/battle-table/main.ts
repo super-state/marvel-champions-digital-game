@@ -88,6 +88,7 @@ import {
   setFreePlayHero,
   setMenuCard,
   setOverMenu,
+  setPad,
   setPanelFlippedFor,
   state,
 } from "./page/state.js";
@@ -408,7 +409,7 @@ new ResizeObserver(centerDecisionInViewport).observe(boardViewport);
 
 // ── Playing with a controller ─────────────────────────────────────────────────────────────────────────────────────
 // The pad presses the same buttons the mouse does; `controller.ts` reads the table through these.
-export const pad = startController({
+const pad = startController({
   table: () => table,
   back,
   settled,
@@ -444,6 +445,8 @@ export const pad = startController({
       : [],
   useAction: useCardAction,
 });
+// The page's areas reach the controller through `page/state.ts`: nothing imports this file.
+setPad(pad);
 if (import.meta.env.VITE_TABLE_VERSION) void playerReady.then(begin);
 else begin();
 
