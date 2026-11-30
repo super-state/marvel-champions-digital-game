@@ -197,8 +197,9 @@ import {
 } from "@mc/content";
 import type { EngineDeps } from "@mc/engine";
 import { POOL_CARDS } from "./pool-cards.js";
-import type { ShelfPack } from "../view/roster-shelves.js";
+import type { ShelfPack } from "../borrowed-types.js";
 import { packEncounterSetRecords, packScenarioRecords, scenarioWithPacks } from "@mc/mod-sdk/game";
+import { useGamePool } from "./game-deps.js";
 import { loadedPacks } from "../packs/pack-registry.js";
 import {
   depsWithPacks,
@@ -701,3 +702,9 @@ export function buildScenarioWithLoadedPacks(scenarioId: string, rawOptions: Pla
 }
 
 export type { PlayableScenarioOptions };
+
+// The 2D game's games read this whole pool through `game-deps.ts` (the 3D table chooses its own first, and keeps it).
+useGamePool(
+  { view: poolViewOfPacks, scenarios: POOL_SCENARIOS, encounterSets: POOL_ENCOUNTER_SETS },
+  { ifUnset: true },
+);

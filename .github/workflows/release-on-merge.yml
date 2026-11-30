@@ -170,7 +170,7 @@ jobs:
           # (the readme-downloads job).
           changie batch "${TAG}" --allow-no-changes
           changie merge
-          GRADLE_FILE="packages/client/android/app/build.gradle"
+          GRADLE_FILE="packages/old-2d-game/android/app/build.gradle"
           if [ -f "$GRADLE_FILE" ]; then
             CURRENT_CODE=$(grep -oE 'versionCode [0-9]+' "$GRADLE_FILE" | awk '{print $2}')
             sed -i -E "s/versionCode [0-9]+/versionCode $((CURRENT_CODE + 1))/" "$GRADLE_FILE"
@@ -268,7 +268,7 @@ jobs:
       matrix:
         # Each card language is its own set of installers (issue #337): an installer carries one language's card
         # scans, never two, which would pass the size limit below. `MC_CARD_LANG` picks the scans at build time,
-        # English wherever the language's set has none (packages/client/vite-card-art.ts).
+        # English wherever the language's set has none (packages/old-2d-game/vite-card-art.ts).
         lang: [en, es]
         artifact: [macos-aarch64, macos-x64, linux-x64, windows-x64]
         include:
@@ -321,7 +321,7 @@ jobs:
 
       - uses: swatinem/rust-cache@v2
         with:
-          workspaces: packages/client/src-tauri -> target
+          workspaces: packages/old-2d-game/src-tauri -> target
           # The two macOS builds share an OS but not a target, so each keeps its own cache.
           key: ${{ matrix.artifact }}
 
@@ -398,7 +398,7 @@ jobs:
             ${{ (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN) && format('https://mc-sync.{0}.workers.dev',
             (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN)) || '' }}
         with:
-          projectPath: packages/client
+          projectPath: packages/old-2d-game
           args: ${{ matrix.args }}
 
       # tauri-action only builds (no tagName): the release names each file itself, after its OS, architecture and kind

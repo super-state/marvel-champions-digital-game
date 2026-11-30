@@ -1,8 +1,8 @@
-import { statHue } from "../tokens.js";
+import { statHue } from "./inherited/tokens.js";
 import { searchQuestion } from "./search-question.js";
 import { plainQuestion, tagsQuestion, type PlainQuestion } from "./question-check.js";
 // The game's printed symbols as letters (resource icons in a spend's bar and on the cards picked to pay it).
-import "../fonts/champions-icons.css";
+import "./inherited/fonts/champions-icons.css";
 import "./design.css";
 import "./battle.css";
 import { padActive, startController } from "./pad/controller.js";
@@ -26,7 +26,10 @@ import {
   isHeroId,
   isModuleId,
   isVillainId,
+  loadPackBuilder,
   moduleName,
+  needsPackBuilder,
+  packBuilderLoaded,
   recommendedModule,
   VILLAINS,
   type BattleCard,
@@ -56,6 +59,7 @@ import {
 } from "./test-site/player.js";
 import { spreadPlates, type Obstacle, type Plate, type PlateShift } from "./plate-spread.js";
 import { installReport } from "./report/report.js";
+import { installCrashWatch, noteDrift } from "./report/crash-notice.js";
 import { installPatchNotesButton, offerPatchNotes } from "./patch-notes/patch-notes.js";
 import { takeNewVersion } from "./test-site/update-check.js";
 import { addressAllows, capture, keep, loadKept, restore, type InProgress } from "./record/in-progress.js";
@@ -2045,13 +2049,13 @@ function throwConfetti() {
 }
 
 /**
- * Dev and tests only: once a move's beats have all played, every health and threat number on the table must already
- * read what the game says. A number that only comes right when the table redraws afterwards was wrong on screen while
- * the beats played (the Ultron report of 2026-11-25: 8/10 shown, 5/10 real). Logged as "[table drift]", which fails
- * every 3D table browser test (`e2e/battle-test.ts`).
+ * Once a move's beats have all played, every health and threat number on the table must already read what the game
+ * says. A number that only comes right when the table redraws afterwards was wrong on screen while the beats played
+ * (the Ultron report of 2026-11-25: 8/10 shown, 5/10 real). Logged as "[table drift]", which fails every 3D table
+ * browser test (`e2e/battle-test.ts`); a player's table offers a report of it (`report/crash-notice.ts`, 2026-11-30).
  */
 function checkShownNumbers(game: Snapshot = state, when = "as the move ended") {
-  if (!import.meta.env.DEV || discardOpen || studioPlaying) return;
+  if (discardOpen || studioPlaying) return;
   const wrong: string[] = [];
   for (const card of [game.hero, game.villain, ...game.enemyCards, ...game.inPlay]) {
     const label = labels.get(card.id);
@@ -2066,7 +2070,8 @@ function checkShownNumbers(game: Snapshot = state, when = "as the move ended") {
   if (!wrong.length) return;
   const message = `[table drift] ${when}: ${wrong.join("; ")}`;
   console.error(message);
-  keepDrift(message);
+  if (import.meta.env.DEV) keepDrift(message);
+  noteDrift(message);
 }
 
 /**
@@ -5271,6 +5276,8 @@ function keptGame(): InProgress | null {
  * code (an older version's, or a fix pulled since): the caller opens what it would have without it.
  */
 function pickUp(kept: InProgress): boolean {
+  // A pack game whose cards haven't loaded (`waitForPack` failed) is kept for the next try, not dropped as unplayable.
+  if (packNotReady(kept)) return false;
   guardsCalled.clear();
   pinCard(null);
   table?.holdReveal(false);
@@ -5285,7 +5292,54 @@ function pickUp(kept: InProgress): boolean {
   }
 }
 
+/** A kept game that deals from wave 1's builder before it has loaded (`model.ts`, `loadPackBuilder`). */
+function packNotReady(kept: InProgress): boolean {
+  return !packBuilderLoaded() && needsPackBuilder(kept.replay.deal.villain, kept.replay.deal.modules);
+}
+
+/**
+ * Loads wave 1's builder before `then` when `kept` needs it; `then` runs either way (a failed load leaves the kept game
+ * for the next try: `pickUp` refuses it without dropping it).
+ */
+function waitForPack(kept: InProgress | null, then: () => void): void {
+  if (!kept || !packNotReady(kept)) return then();
+  void loadPackBuilder().then(then, (error: unknown) => {
+    console.error(error);
+    then();
+  });
+}
+
+/** The villain and modules the next `deal()` of a new game deals: a dev set-up's own on the page's first deal. */
+function nextDealt(): { villain: VillainId; modules: readonly string[] | undefined } {
+  const sceneName = sceneDealt ? "" : (new URLSearchParams(location.search).get("scene") ?? "");
+  return import.meta.env.DEV && arrangeScene(sceneName)
+    ? { villain: sceneVillain(sceneName), modules: sceneOptions(sceneName).modules }
+    : { villain: villainChoice, modules: encounterChoice.modules };
+}
+
+let packWaiting = false;
 function start() {
+  // Green Goblin, or a Core villain with a pack's module, deals from every box's cards, which the page loads only for
+  // such a game (`loadPackBuilder`): fetch them first. A second press while they load does nothing.
+  const next = nextDealt();
+  if (!packBuilderLoaded() && needsPackBuilder(next.villain, next.modules)) {
+    if (packWaiting) return;
+    packWaiting = true;
+    restart.disabled = true;
+    void loadPackBuilder().then(
+      () => {
+        packWaiting = false;
+        start();
+      },
+      (error: unknown) => {
+        packWaiting = false;
+        dockTitle.textContent = "Couldn't load this game's cards. Reload the page to try again.";
+        restart.disabled = false;
+        console.error(error);
+      },
+    );
+    return;
+  }
   // A new game calls out its guard minions afresh (instance ids repeat from game to game).
   guardsCalled.clear();
   pinCard(null);
@@ -5383,6 +5437,16 @@ element<HTMLButtonElement>("menu-resume").onclick = () => gameMenu.close();
 installReport({
   menu: gameMenu,
   capture: () => captureMoment(),
+});
+// When the table breaks mid-game, it says so and offers that report ready-filled (report/crash-notice.ts).
+installCrashWatch({
+  capture: () => captureMoment(),
+  game: () => `${heroDealt}|${villainDealt}|${model.seed}`,
+  // Busy playing a move out, but not while a revealed card waits for the player's Continue.
+  table: () => ({
+    busy: (presenting && readReveal.hidden !== false) || flying || discarding,
+    progress: `${presenting}|${flying}|${discarding}|${beatsToCome.length}`,
+  }),
 });
 /** The moment on the table, as Report a bug sends it (and a kept drift, above). */
 function captureMoment(): ReportMoment {
@@ -6029,6 +6093,8 @@ async function showShelf(at?: PlaceId) {
     if (shelfOpened && (await takeNewVersion())) return;
     shelfOpened = true;
     room = await import("./room/index.js");
+    // A kept pack game (the room's Continue) deals from cards the page loads only for it: have them before it's offered.
+    await new Promise<void>((done) => waitForPack(keptGame(), done));
     // Adam looking at his own table as a friend: his villains lock by his own record (`access.ts`).
     const asFriend = friendLocks(seeingAsFriend() ? ((await recordHome()?.games()) ?? null) : null);
     if (!freePlayMounted) {
@@ -6100,12 +6166,14 @@ function begin() {
     // A reload at the table (the page refreshed, a fix pulled, a new version) picks the game up where it was. A game
     // this version doesn't play back the same is dropped, and the room opens instead of a half-right table.
     const kept = keptGame();
-    if (!kept) start();
-    else if (!pickUp(kept))
-      void showShelf().then(() => {
-        room?.sayInRoom("Your last game couldn't be picked up on this version of the table.");
-        offerPatchNotes();
-      });
+    waitForPack(kept, () => {
+      if (!kept) start();
+      else if (!pickUp(kept))
+        void showShelf().then(() => {
+          room?.sayInRoom("Your last game couldn't be picked up on this version of the table.");
+          offerPatchNotes();
+        });
+    });
   }
 }
 if (import.meta.env.VITE_TABLE_VERSION) void playerReady.then(begin);

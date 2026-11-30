@@ -30,7 +30,7 @@ import {
   type Setup,
 } from "./deck-audit-driver.js";
 import type { BattleCard, Difficulty, ModuleId } from "./model.js";
-import { cardName } from "../view/names.js";
+import { cardName } from "./inherited/view/names.js";
 
 // ---------------------------------------------------------------------------------------------------------------
 // The deal and the set-up steps.

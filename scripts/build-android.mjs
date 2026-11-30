@@ -15,7 +15,7 @@ import { pnpm, run } from "./lib/run.mjs";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..");
 loadDotenv(repoRoot);
-const clientDir = path.join(repoRoot, "packages", "client");
+const clientDir = path.join(repoRoot, "packages", "old-2d-game");
 const androidDir = path.join(clientDir, "android");
 
 function findApkSignerDir() {

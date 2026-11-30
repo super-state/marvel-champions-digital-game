@@ -2,7 +2,7 @@
 
 Bangers draws a 7 as a narrow slanted stem under a short top bar, so at a glance a 7 reads as a 1 ("7 / 14" HP read
 "1 / 14"). This takes the 7 from the @fontsource Bangers latin file, adds a crossbar through its stem in Bangers' own
-slant, and writes a one-glyph woff2 that `packages/client/src/fonts/bangers-seven.css` declares as another `Bangers`
+slant, and writes a one-glyph woff2 that `packages/old-2d-game/src/fonts/bangers-seven.css` declares as another `Bangers`
 face for U+0037 only. Every other character still comes from @fontsource's files.
 
 Bangers is SIL OFL 1.1 with no Reserved Font Name; the modified face is renamed "Bangers Seven" inside the file and
@@ -24,8 +24,8 @@ from fontTools.ttLib.tables import ttProgram
 import pathops
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE = ROOT / "packages/client/node_modules/@fontsource/bangers/files/bangers-latin-400-normal.woff2"
-OUT = ROOT / "packages/client/src/fonts/bangers-seven.woff2"
+SOURCE = ROOT / "packages/old-2d-game/node_modules/@fontsource/bangers/files/bangers-latin-400-normal.woff2"
+OUT = ROOT / "packages/old-2d-game/src/fonts/bangers-seven.woff2"
 
 # The crossbar, in font units (1000 per em; Bangers' cap height is 721). Its bottom and top sit a little under the
 # middle of the 7's stem, clear of the top bar (which starts at 534). Its ends lean like the top bar's left end

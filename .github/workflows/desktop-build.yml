@@ -115,7 +115,7 @@ jobs:
 
       - uses: swatinem/rust-cache@v2
         with:
-          workspaces: packages/client/src-tauri -> target
+          workspaces: packages/old-2d-game/src-tauri -> target
           # The two macOS builds share an OS but not a target, so each keeps its own cache.
           key: ${{ matrix.artifact }}
 
@@ -191,7 +191,7 @@ jobs:
             ${{ (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN) && format('https://mc-sync.{0}.workers.dev',
             (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN)) || '' }}
         with:
-          projectPath: packages/client
+          projectPath: packages/old-2d-game
           args: ${{ matrix.args }}
 
       # The same names a release gives them (scripts/lib/release-collector.mjs).

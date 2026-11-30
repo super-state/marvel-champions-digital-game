@@ -35,7 +35,16 @@
  * `pnpm table:reports`. A changed secret reaches the site with the next deploy.
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -76,6 +85,13 @@ const onGitHub = git("branch", "-r", "--contains", head)
 if (!onGitHub) fail(`this commit isn't on ${remote} yet: push it first, so the shipped version can always be found`);
 
 const existing = git("tag", "--list", tag);
+// The old 2D game's generated release pages (gitignored, so a pull leaves them behind) moved to packages/old-2d-game on
+// 30 Nov 2026; left in the table's public/ they would go up with every version.
+const leftover = path.join(root, "packages/client/public/releases");
+if (existsSync(leftover))
+  fail(
+    `${path.relative(root, leftover)} is the old game's, left from before it moved: move it to packages/old-2d-game/public/`,
+  );
 if (existing && !redeploy) fail(`${tag} is already shipped: bump table-version.json (or pass --redeploy)`);
 if (existing && git("rev-list", "-n", "1", tag) !== head)
   fail(`${tag} points at another commit: bump the version instead`);

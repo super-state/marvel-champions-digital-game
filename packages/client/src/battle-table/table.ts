@@ -1,7 +1,7 @@
 import * as THREE from "three";
-import { CARD_BACKS } from "../art/art-source.js";
-import { cardRadius } from "../art/card-shape.js";
-import rooftop from "../art/tabletop/rooftop.webp?url";
+import { CARD_BACKS } from "./inherited/art/art-source.js";
+import { cardRadius } from "./inherited/art/card-shape.js";
+import rooftop from "./inherited/art/tabletop/rooftop.webp?url";
 import { fitBoard, fitToBox, type BoardFit, type TableBox } from "./board-fit.js";
 import { loadWithRetry } from "./picture-retry.js";
 import { revealAside, type ScreenBox } from "./dock-spot.js";

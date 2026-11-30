@@ -201,7 +201,7 @@ trap 'hdiutil detach "$tmp_dir/mount" -quiet > /dev/null 2>&1 || true; rm -rf "$
 
 # --- Update (from the game, or by hand) ----------------------------------------------------------------------------
 
-# The game shows these MC_UPDATE lines' meaning on screen (packages/client/src/view/steam-update.ts). Steam isn't
+# The game shows these MC_UPDATE lines' meaning on screen (packages/old-2d-game/src/view/steam-update.ts). Steam isn't
 # touched: the entry already points at the app's path, and Steam may be what started the game.
 if [ "$update" = 1 ]; then
   [ -n "$app" ] || app="$(marker_value game)"

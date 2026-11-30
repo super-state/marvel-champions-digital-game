@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Measures how much the main thread blocks while the client first loads, with the CPU slowed down to stand in for an
- * older phone or tablet. It serves a built client (`pnpm --filter @mc/client build` first), opens it in headless Chrome
+ * older phone or tablet. It serves a built client (`pnpm --filter @mc/old-2d-game build` first), opens it in headless Chrome
  * with Chrome's own CPU throttling, and reports the long tasks (over 50 ms) and the frames that took over 50 ms, from
  * navigation until the page has been quiet for a while. Each `--click` then opens a screen the way a player would
  * and measures that screen's first draw the same way.
@@ -11,7 +11,7 @@
  *   node scripts/profile-first-load.mjs --click 720,560 --label "Scenario select" --cpuprofile artifacts/perf/load.cpuprofile
  *
  * Options:
- *   --dist <dir>        The built client (default packages/client/dist)
+ *   --dist <dir>        The built client (default packages/old-2d-game/dist)
  *   --throttle <n>      Chrome CPU slowdown factor (default 6, "low-end mobile" in DevTools)
  *   --size <WxH>        Viewport (default 1280x800, a tablet in landscape)
  *   --runs <n>          Fresh-profile runs to take the median of (default 3)
@@ -31,7 +31,7 @@ import path from "node:path";
 
 function parse(argv) {
   const options = {
-    dist: "packages/client/dist",
+    dist: "packages/old-2d-game/dist",
     throttle: 6,
     size: "1280x800",
     runs: 3,
