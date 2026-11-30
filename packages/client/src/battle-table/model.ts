@@ -135,13 +135,14 @@ export function packBuilderLoaded(): boolean {
 
 /** Whether dealing `villain` with `modules` (the villain's own module when unset) needs wave 1's builder. */
 export function needsPackBuilder(villain: VillainId, modules?: readonly string[]): boolean {
-  return !isCoreDeal(villain, modules ?? [recommendedModule(villain)]);
+  return !isCoreDeal(villain, modules ?? (isVillainId(villain) ? [recommendedModule(villain)] : []));
 }
 
 /** A Core scenario with Core modules: built by the Core Set's own builder, always at hand. */
 function isCoreDeal(villain: VillainId, modules: readonly string[] | undefined): boolean {
   return (
-    VILLAINS.find((each) => each.id === villain)!.box === "core" &&
+    // A villain this version doesn't know (an old save) is no Core deal: its pick-up then fails, and the save is dropped.
+    VILLAINS.find((each) => each.id === villain)?.box === "core" &&
     (modules ?? []).every((id) => MODULES.some((each) => each.id === id))
   );
 }
