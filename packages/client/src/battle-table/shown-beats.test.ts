@@ -3,12 +3,12 @@ import { describe, expect, test } from "vitest";
 import { BEAT_FIELDS, EVENT_RULES, STANDING } from "./shown-check.js";
 
 /**
- * A beat is not the same as shown: the model makes beats, `main.ts` (`present`) plays them out on the table. Every
+ * A beat is not the same as shown: the model makes beats, `page/present.ts` (`present`) plays them out on the table. Every
  * `BattleBeat` field has a class in `BEAT_FIELDS` (shown-check.ts), and every field called "table" is really played out
  * there. A new beat field fails here until it is classed.
  */
 const model = readFileSync(new URL("./model.ts", import.meta.url), "utf8");
-const main = readFileSync(new URL("./main.ts", import.meta.url), "utf8");
+const main = readFileSync(new URL("./page/present.ts", import.meta.url), "utf8");
 
 /** The field names of `BattleBeat`, from its interface in model.ts (its top-level members only). */
 function beatFields(): string[] {
@@ -29,9 +29,10 @@ function beatFields(): string[] {
   return fields;
 }
 
-/** The body of `present()` in main.ts, where beats are played out. */
+/** The body of `present()` in page/present.ts, where beats are played out. */
 const present = (() => {
   const start = main.indexOf("async function present(");
+  if (start < 0) throw new Error("present() not found in page/present.ts");
   const end = main.indexOf("\n}\n", start);
   return main.slice(start, end);
 })();
@@ -51,7 +52,7 @@ describe("every beat field is classed, and the table really plays out the ones c
     expect(Object.keys(BEAT_FIELDS).filter((field) => !fields.includes(field))).toEqual([]);
   });
 
-  test("every field called shown on the table is played out by present() in main.ts", () => {
+  test("every field called shown on the table is played out by present() in page/present.ts", () => {
     const unplayed = Object.entries(BEAT_FIELDS)
       .filter(([, value]) => value.cls === "table")
       .map(([field]) => field)
