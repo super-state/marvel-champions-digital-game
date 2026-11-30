@@ -265,6 +265,23 @@ describe("a game in progress kept in this browser", () => {
     expect(heard).toBe(afterEnd + 1);
   });
 
+  it("keeps no step for a resource that couldn't be picked, so the picks after it still come back", () => {
+    const model = deal({ seed: 12 });
+    model.chooseMany([]);
+    const card = model.snapshot().hand.find((c) => c.playable && (c.cost ?? 0) > 1)!;
+    expect(model.pick(card.id)).toBe(true);
+    const [first, second] = model.snapshot().payment!.sources.filter((s) => s.available);
+    model.toggle(first!.id);
+    model.toggle("not-a-way-to-pay");
+    model.toggle(second!.id);
+    expect(model.openSteps).toEqual([
+      { do: "pick", id: card.id },
+      { do: "toggle", id: first!.id },
+      { do: "toggle", id: second!.id },
+    ]);
+    expectSame(reloaded(model), model);
+  });
+
   it("is kept under one key, and a page naming another game leaves it be", () => {
     const store = new Map<string, string>();
     const storage = {

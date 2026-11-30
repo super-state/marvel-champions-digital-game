@@ -2711,11 +2711,8 @@ export class BattleModel {
         return this.choose(step.id);
       case "many":
         return this.chooseMany(step.ids);
-      case "toggle": {
-        if (!this.snapshot().payment?.sources.some((s) => s.id === step.id && s.available)) return false;
-        this.toggle(step.id);
-        return true;
-      }
+      case "toggle":
+        return this.#step(step, () => this.#toggle(step.id));
     }
     return false;
   }
@@ -3414,17 +3411,19 @@ export class BattleModel {
     this.#step({ do: "toggle", id }, () => this.#toggle(id));
   }
 
-  #toggle(id: string): void {
-    if (!this.snapshot().payment?.sources.some((s) => s.id === id && s.available)) return;
+  /** False when `id` isn't a way to pay right now (nothing changes, and no step is kept). */
+  #toggle(id: string): boolean {
+    if (!this.snapshot().payment?.sources.some((s) => s.id === id && s.available)) return false;
     if (!this.#payment) {
       this.#windowPicks = this.#windowPicks.includes(id)
         ? this.#windowPicks.filter((s) => s !== id)
         : [...this.#windowPicks, id];
       this.#view = null;
-      return;
+      return true;
     }
     this.#payment = togglePayment(this.#payment, id);
     this.#view = null;
+    return true;
   }
 
   cancel(): void {

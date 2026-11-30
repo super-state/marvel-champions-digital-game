@@ -5185,7 +5185,8 @@ function deal(kept: InProgress | null = null) {
       ? null
       : startGame(villain);
   // Kept in this browser as it is played (a set-up is a check, and leaves a kept game be): this game replaces it.
-  keeping = !arrange;
+  // A remote-played page (`?remote`, Claude's games) is never picked up again, so it isn't kept either.
+  keeping = !arrange && !params.has("remote");
   keepGame();
   storyFrom = story.length;
   paintMatchup();

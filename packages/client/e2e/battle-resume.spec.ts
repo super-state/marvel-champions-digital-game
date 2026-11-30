@@ -126,5 +126,8 @@ test("a reload picks the game up where it was: after the mulligan, mid-payment, 
   }, KEY);
   await page.reload();
   await expect(shelf).toHaveAttribute("data-place", "title", { timeout: 60_000 });
+  await expect(shelf.locator(".shelf-toast")).toHaveText(
+    "Your last game couldn't be picked up on this version of the table.",
+  );
   expect(await page.evaluate((key) => localStorage.getItem(key), KEY)).toBeNull();
 });
