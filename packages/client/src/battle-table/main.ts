@@ -5302,11 +5302,20 @@ function waitForPack(kept: InProgress | null, then: () => void): void {
   });
 }
 
+/** The villain and modules the next `deal()` of a new game deals: a dev set-up's own on the page's first deal. */
+function nextDealt(): { villain: VillainId; modules: readonly string[] | undefined } {
+  const sceneName = sceneDealt ? "" : (new URLSearchParams(location.search).get("scene") ?? "");
+  return import.meta.env.DEV && arrangeScene(sceneName)
+    ? { villain: sceneVillain(sceneName), modules: sceneOptions(sceneName).modules }
+    : { villain: villainChoice, modules: encounterChoice.modules };
+}
+
 let packWaiting = false;
 function start() {
   // Green Goblin, or a Core villain with a pack's module, deals from every box's cards, which the page loads only for
   // such a game (`loadPackBuilder`): fetch them first. A second press while they load does nothing.
-  if (!packBuilderLoaded() && needsPackBuilder(villainChoice, encounterChoice.modules)) {
+  const next = nextDealt();
+  if (!packBuilderLoaded() && needsPackBuilder(next.villain, next.modules)) {
     if (packWaiting) return;
     packWaiting = true;
     restart.disabled = true;
