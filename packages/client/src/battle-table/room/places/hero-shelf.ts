@@ -99,11 +99,16 @@ function finish(g: CanvasRenderingContext2D, width: number, height: number) {
  */
 function seam(g: CanvasRenderingContext2D, width: number, height: number) {
   const at = height * (LID / FACE_TALL);
-  const fall = g.createLinearGradient(0, at, 0, at + height * 0.02);
-  fall.addColorStop(0, "rgba(0, 0, 0, 0.45)");
+  // The lid's own rim, the last strip of the print it carries: a catch of light along its folded edge.
+  const rim = height * 0.008;
+  g.fillStyle = "rgba(255, 255, 255, 0.16)";
+  g.fillRect(0, at - rim, width, rim);
+  // The shadow the lid throws on the box below it (Adam, 2026-12-01: "more kind of obvious that it's the lid").
+  const fall = g.createLinearGradient(0, at, 0, at + height * 0.035);
+  fall.addColorStop(0, "rgba(0, 0, 0, 0.65)");
   fall.addColorStop(1, "rgba(0, 0, 0, 0)");
   g.fillStyle = fall;
-  g.fillRect(0, at, width, height * 0.02);
+  g.fillRect(0, at, width, height * 0.035);
 }
 
 let grain: HTMLCanvasElement | null = null;
@@ -125,12 +130,19 @@ function grainTile(): HTMLCanvasElement {
 }
 
 let bump: THREE.Texture | null = null;
-/** The same grain as a bump map: the deck box's skin catches the light. Shared by every box. */
+/**
+ * The box's leatherette skin as a bump map: the grain softened into a fine pebble, as on a premium deck box (Adam,
+ * 2026-12-01: "not felt ... not spongy ... not plastic ... soft but sturdy"). Shared by every box.
+ */
 function skin(): THREE.Texture {
   if (bump) return bump;
-  bump = new THREE.CanvasTexture(grainTile());
+  const [cv, g] = canvas(256, 256);
+  g.filter = "blur(1.2px)";
+  g.imageSmoothingEnabled = true;
+  for (const x of [0, 128]) for (const y of [0, 128]) g.drawImage(grainTile(), x, y);
+  bump = new THREE.CanvasTexture(cv);
   bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
-  bump.repeat.set(6, 8);
+  bump.repeat.set(5, 7);
   return bump;
 }
 
@@ -351,8 +363,11 @@ export interface ShelfBox {
 const LID = 0.44;
 /** A face-out box's height, for where the lid's seam falls on its prints. */
 const FACE_TALL = boxSize("faces").tall;
-/** How far the lid stands proud of the box all round: enough for its rim to show as a seam, no ledge. */
-const LIP = 0.012;
+/**
+ * How far the lid stands proud of the box all round and above it: a clear rim, so it reads as a lid that lifts off
+ * (Adam, 2026-12-01: it "looks like it just comes out from the actual box itself").
+ */
+const LIP = 0.03;
 
 /** How round a face-out box's edges are: card folded round them, so a tight round that still catches the light. */
 const EDGE = 0.035;
@@ -392,16 +407,18 @@ function deckBox(size: BoxSize, front: THREE.Texture, side: THREE.Texture, lit: 
   // rounded edges, its sheen) come from the room's lights.
   const glow = (map: THREE.Texture) =>
     lit ? { emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.14 } : ({} as Record<string, never>);
-  // Printed card: a matte sheet with a faint sheen and the grain of card (Adam, 2026-12-01: fans' folded card boxes).
+  // Soft-touch leatherette, as on a premium deck box: matte, a fine pebble grain, and the soft sheen such a skin has
+  // where the light skims it (Adam, 2026-12-01: "soft but sturdy").
   const coat = (rough: number) => ({
     roughness: lit ? rough : 0.9,
-    clearcoat: lit ? 0.15 : 0,
-    clearcoatRoughness: 0.6,
+    sheen: lit ? 0.6 : 0,
+    sheenRoughness: 0.55,
+    sheenColor: 0xffffff,
     bumpMap: skin(),
-    bumpScale: 0.5,
+    bumpScale: 0.9,
   });
   const print = (map: THREE.Texture) =>
-    new THREE.MeshPhysicalMaterial({ map, color: shade, ...coat(0.72), ...glow(map) });
+    new THREE.MeshPhysicalMaterial({ map, color: shade, ...coat(0.68), ...glow(map) });
   // The box's own plastic, where nothing is printed (its back, its foot, the lid's rim underneath): the hero's main
   // colour, never a black line round the box (Adam, 2026-12-01: "like cartoon boxes").
   const stock = new THREE.MeshPhysicalMaterial({ color: lit ? colour : 0x3b3936, ...coat(0.6) });
@@ -419,7 +436,7 @@ function deckBox(size: BoxSize, front: THREE.Texture, side: THREE.Texture, lit: 
   // The lid shows the top of the same front and sides.
   const crop = (map: THREE.Texture) => lidCrop(map, size);
   const lidSides = print(crop(side));
-  const lid = new THREE.Mesh(new RoundedBoxGeometry(size.deep + 2 * LIP, LID, size.across + 2 * LIP, 4, EDGE), [
+  const lid = new THREE.Mesh(new RoundedBoxGeometry(size.deep + 2 * LIP, LID + LIP, size.across + 2 * LIP, 4, EDGE), [
     print(crop(front)),
     stock,
     top,
@@ -427,7 +444,8 @@ function deckBox(size: BoxSize, front: THREE.Texture, side: THREE.Texture, lit: 
     lidSides,
     lidSides,
   ]);
-  lid.position.y = size.tall / 2 - LID / 2 + LIP;
+  // Its foot on the seam (the print's lid line), its top a rim above the box.
+  lid.position.y = size.tall / 2 - LID / 2 + LIP / 2;
   for (const part of [body, lid]) {
     part.castShadow = part.receiveShadow = true;
     part.userData.box = i;
