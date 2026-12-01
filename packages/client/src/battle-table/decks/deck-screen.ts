@@ -49,6 +49,7 @@ import {
   BUILDER_ASPECTS,
   BUILDER_HEROES,
   COST_BUCKETS,
+  deckChart,
   DECK_MAX_CARDS,
   DECK_MIN_CARDS,
   addCopy,
@@ -139,6 +140,7 @@ const TEMPLATE = `
       <div class="preview-card"><img id="preview-img" alt="" /></div>
       <h2 class="preview-name" id="preview-name"></h2>
       <p class="preview-count" id="preview-count"></p>
+      <section class="deck-curve" id="deck-curve" aria-label="The deck's costs and resources"></section>
     </aside>
 
     <aside class="tray" id="tray" aria-label="Your deck">
@@ -146,6 +148,10 @@ const TEMPLATE = `
         <h2>Your deck</h2>
         <p class="tray-total" id="tray-total"></p>
         <button type="button" class="deck-hide-hero" id="deck-hide-hero" data-focus="deck-hide-hero"></button>
+        <div class="deck-views" role="group" aria-label="How the deck is sorted">
+          <button type="button" class="deck-view" id="deck-sort-cost" data-focus="deck-sort:cost">Cost</button>
+          <button type="button" class="deck-view" id="deck-sort-name" data-focus="deck-sort:name">A–Z</button>
+        </div>
         <div class="deck-views" role="group" aria-label="How the deck is laid out">
           <button type="button" class="deck-view" id="deck-view-all" data-focus="deck-view:all">All</button>
           <button type="button" class="deck-view" id="deck-view-type" data-focus="deck-view:type">By type</button>
@@ -212,7 +218,10 @@ const TEMPLATE = `
 </dialog>
 
 <dialog class="aspect-dialog" id="aspect-dialog" aria-labelledby="aspect-dialog-title">
-  <h2 id="aspect-dialog-title">Aspect</h2>
+  <div class="dialog-head">
+    <button type="button" class="btn btn-ghost dialog-back" id="aspect-back" aria-label="Back">‹ Back</button>
+    <h2 id="aspect-dialog-title">Aspect</h2>
+  </div>
   <div class="aspect-tiles" id="aspect-tiles"></div>
   <div class="confirm-actions">
     <button type="button" class="btn btn-secondary" id="aspect-cancel">Cancel</button>
@@ -305,6 +314,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   const MAX_SHARE = 0.8;
   const LAYOUT_KEY = "mc-table.decks.layout";
   type DeckView = "all" | "type";
+  type DeckSort = "cost" | "name";
   interface Layout {
     /** The deck's share, dragged to any point between MIN_SHARE and MAX_SHARE or set by the guide. */
     share: number;
@@ -312,10 +322,12 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     deckView: DeckView;
     /** The All view without the hero's own cards. */
     hideHero: boolean;
+    /** The deck's cards in cost order (then name), or A to Z. */
+    deckSort: DeckSort;
   }
   const clampShare = (share: number): number => Math.min(MAX_SHARE, Math.max(MIN_SHARE, share));
   const layout: Layout = (() => {
-    const fallback: Layout = { share: SPLIT_SHARE.even, deckView: "all", hideHero: false };
+    const fallback: Layout = { share: SPLIT_SHARE.even, deckView: "all", hideHero: false, deckSort: "cost" };
     try {
       const kept = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? "null") as
         | (Partial<Layout> & { split?: Split })
@@ -325,7 +337,12 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
         typeof kept.share === "number" && Number.isFinite(kept.share)
           ? clampShare(kept.share)
           : (SPLIT_SHARE[kept.split ?? "even"] ?? SPLIT_SHARE.even);
-      return { share, deckView: kept.deckView === "type" ? "type" : "all", hideHero: kept.hideHero === true };
+      return {
+        share,
+        deckView: kept.deckView === "type" ? "type" : "all",
+        hideHero: kept.hideHero === true,
+        deckSort: kept.deckSort === "name" ? "name" : "cost",
+      };
     } catch {
       return fallback;
     }
@@ -444,6 +461,15 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     if (!builder) return;
     const keep = focusKey();
     layout.hideHero = !layout.hideHero;
+    keepLayout();
+    renderTray();
+    restoreFocus(keep);
+  }
+
+  function setDeckSort(sort: DeckSort): void {
+    if (!builder || layout.deckSort === sort) return;
+    const keep = focusKey();
+    layout.deckSort = sort;
     keepLayout();
     renderTray();
     restoreFocus(keep);
@@ -801,6 +827,12 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     bar.style.setProperty("--range-from", pct(DECK_MIN_CARDS));
     bar.style.setProperty("--range-w", pct(DECK_MAX_CARDS - DECK_MIN_CARDS));
 
+    // Sorted by cost (then name), or A to Z (Adam, 2026-12-01).
+    const order = (a: { cost: number; name: string }, b: { cost: number; name: string }): number =>
+      layout.deckSort === "name" ? a.name.localeCompare(b.name) : a.cost - b.cost || a.name.localeCompare(b.name);
+    $("deck-sort-cost").setAttribute("aria-pressed", String(layout.deckSort === "cost"));
+    $("deck-sort-name").setAttribute("aria-pressed", String(layout.deckSort === "name"));
+    renderCurve();
     $("deck-view-all").setAttribute("aria-pressed", String(layout.deckView === "all"));
     $("deck-view-type").setAttribute("aria-pressed", String(layout.deckView === "type"));
     const list = (cards: HTMLElement[]): HTMLElement =>
@@ -817,13 +849,11 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       // Every card in the deck at once, each copy its own card (Adam, 2026-12-01: "all card view, just line them all up
       // in one go. Don't stack on top of each other"). The hero's own cards come first, since they can't change, and
       // can be hidden.
-      const byKind = <T extends { kind: DeckKind; cost: number; name: string }>(a: T, b: T): number =>
-        DECK_KINDS.indexOf(a.kind) - DECK_KINDS.indexOf(b.kind) || a.cost - b.cost || a.name.localeCompare(b.name);
       const lines = [
-        ...(layout.hideHero ? [] : heroBand(draft).lines.map((line) => ({ ...line, own: true }))),
+        ...(layout.hideHero ? [] : [...heroBand(draft).lines].sort(order).map((line) => ({ ...line, own: true }))),
         ...trayGroups(draft)
-          .flatMap((group) => group.lines.map((line) => ({ ...line, kind: group.kind, own: false })))
-          .sort(byKind),
+          .flatMap((group) => group.lines.map((line) => ({ ...line, own: false })))
+          .sort(order),
       ];
       $("tray-groups").replaceChildren(
         list(lines.flatMap((line) => copies(line.cardId, line.name, line.quantity, line.own))),
@@ -840,12 +870,59 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
             "section",
             { class: "tray-group" },
             h("h3", { text: group.name }),
-            list(group.lines.flatMap((line) => copies(line.cardId, line.name, line.quantity, false))),
+            list([...group.lines].sort(order).flatMap((line) => copies(line.cardId, line.name, line.quantity, false))),
           ),
         ),
       );
     }
     shuffle(before);
+  }
+
+  /**
+   * The deck's costs and resources, under the preview (Adam, 2026-12-01: back, in the table's style). A bar per cost,
+   * the hero's own cards the lower, paler part; then each resource's printed symbol, in its payment colour, and count.
+   */
+  function renderCurve(): void {
+    if (!builder) return;
+    const chart = deckChart(builder.draft);
+    const top = Math.max(1, ...chart.costs);
+    const bars = h(
+      "div",
+      {
+        class: "curve-bars",
+        role: "img",
+        "aria-label": `Cards by cost: ${chart.costs.map((n, i) => `${n} at ${COST_BUCKETS[i]}`).join(", ")}`,
+      },
+      ...chart.costs.map((n, i) => {
+        const own = chart.heroCosts[i] ?? 0;
+        return h(
+          "span",
+          { class: "curve-bar" },
+          h("b", { text: String(n) }),
+          h(
+            "span",
+            { class: "curve-stack", style: `height:${Math.round((n / top) * 100)}%` },
+            h("i", { class: "curve-yours", style: `flex-grow:${n - own}` }),
+            h("i", { class: "curve-hero", style: `flex-grow:${own}` }),
+          ),
+          h("small", { text: COST_BUCKETS[i]! }),
+        );
+      }),
+    );
+    const resources = h(
+      "div",
+      { class: "curve-resources" },
+      ...(["physical", "mental", "energy", "wild"] as const).map((kind) =>
+        h(
+          "span",
+          { class: "curve-resource", "data-resource": kind, title: `${kind} resources` },
+          icon(kind),
+          h("span", { text: String(chart.resources[kind]) }),
+          h("span", { class: "visually-hidden", text: ` ${kind}` }),
+        ),
+      ),
+    );
+    $("deck-curve").replaceChildren(h("h3", { text: "Cost" }), bars, resources);
   }
 
   /** Where each card of the deck sits now, by its place key, so a redraw can slide them to their new places. */
@@ -1803,6 +1880,24 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   $("deck-undo").addEventListener("click", undo);
   $("deck-view-all").addEventListener("click", () => setDeckView("all"));
   $("deck-hide-hero").addEventListener("click", toggleHideHero);
+  $("deck-sort-cost").addEventListener("click", () => setDeckSort("cost"));
+  $("deck-sort-name").addEventListener("click", () => setDeckSort("name"));
+  $("aspect-back").addEventListener("click", () => $<HTMLDialogElement>("aspect-dialog").close());
+  // A press outside a dialog's box closes it, as everywhere on the table (Adam, 2026-12-01); for a question, that is
+  // the answer No.
+  for (const id of ["aspect-dialog", "confirm", "zoom"]) {
+    const dialog = host.querySelector<HTMLDialogElement>(`#${id}`);
+    dialog?.addEventListener("click", (event) => {
+      if (event.target !== dialog || !dialog.open) return;
+      const box = dialog.getBoundingClientRect();
+      const inside =
+        event.clientX >= box.left &&
+        event.clientX <= box.right &&
+        event.clientY >= box.top &&
+        event.clientY <= box.bottom;
+      if (!inside) dialog.close();
+    });
+  }
   $("deck-view-type").addEventListener("click", () => setDeckView("type"));
   $("deck-duplicate").addEventListener("click", duplicate);
   $("deck-delete").addEventListener("click", () => void deleteDeck());

@@ -345,6 +345,91 @@ body.decks-page {
   color: var(--text-2);
   font: 600 14px/1.35 var(--font-ui);
 }
+/* The deck's costs and resources, at the foot of the preview column. */
+.decks .deck-curve {
+  margin-top: auto;
+  padding: 14px 16px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: #0d151dee;
+}
+.decks .deck-curve h3 {
+  margin: 0 0 10px;
+  color: var(--text-2);
+  font: 900 12px/1 var(--font-ui);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.decks .curve-bars {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  align-items: end;
+  gap: 8px;
+  height: 104px;
+}
+.decks .curve-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  height: 100%;
+}
+.decks .curve-bar b {
+  font: 900 13px/1 var(--font-ui);
+}
+.decks .curve-stack {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 3px;
+  border-radius: 4px 4px 2px 2px;
+  overflow: hidden;
+}
+.decks .curve-stack i {
+  min-height: 0;
+}
+.decks .curve-yours {
+  background: linear-gradient(180deg, var(--gold-hi, #ffd77a), var(--gold));
+}
+.decks .curve-hero {
+  background: color-mix(in srgb, var(--text) 35%, transparent);
+}
+.decks .curve-bar small {
+  color: var(--text-3);
+  font: 800 12px/1 var(--font-ui);
+}
+.decks .curve-resources {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.decks .curve-resource {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 900 15px/1 var(--font-ui);
+}
+.decks .curve-resource svg {
+  width: 20px;
+  height: 20px;
+  color: #fff;
+}
+/* The payment colours of the table's resource symbols (table/parts.ts SPEND_SYMBOL_COLOR). */
+.decks .curve-resource[data-resource="physical"] svg {
+  filter: drop-shadow(0 0 3px #ef4a3c);
+}
+.decks .curve-resource[data-resource="mental"] svg {
+  filter: drop-shadow(0 0 3px #4a93ff);
+}
+.decks .curve-resource[data-resource="energy"] svg {
+  filter: drop-shadow(0 0 3px #ffc935);
+}
+.decks .curve-resource[data-resource="wild"] svg {
+  filter: drop-shadow(0 0 3px #34d08b);
+}
 
 .decks .binder {
   display: flex;
@@ -713,8 +798,18 @@ body.decks-page {
   box-sizing: border-box;
   overflow: auto;
 }
-.decks .aspect-dialog h2 {
+.decks .dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   margin: 0 0 24px;
+}
+.decks .dialog-back {
+  min-width: 0;
+  padding: 0 12px;
+}
+.decks .aspect-dialog h2 {
+  margin: 0;
   font: 900 24px/1.1 var(--font-ui);
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -730,7 +825,8 @@ body.decks-page {
   flex-direction: column;
   align-items: center;
   gap: 12px;
-  padding: 32px 18px 26px;
+  min-height: 300px;
+  padding: 40px 18px 28px;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-lg);
   background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--tint) 22%, var(--bg-1)), var(--bg-1) 70%);
@@ -770,7 +866,7 @@ body.decks-page {
   height: 30px;
 }
 .decks .aspect-tile strong {
-  margin-top: 6px;
+  margin-top: 22px;
   font: 900 21px/1.1 var(--font-ui);
   letter-spacing: 0.03em;
   text-transform: uppercase;
@@ -1488,13 +1584,13 @@ body.decks-page {
   border-color: var(--text-2);
   color: var(--text);
 }
-.decks .deck-hide-hero:not([hidden]) + .deck-views {
-  margin-left: 0;
+.decks .tray-total + .deck-hide-hero[hidden] + .deck-views {
+  margin-left: auto;
 }
 /* How the deck is laid out: every card, or the player's cards by type. */
 .decks .deck-views {
   display: flex;
-  margin-left: auto;
+  margin-left: 8px;
   border: 1px solid var(--line, #ffffff26);
   border-radius: 999px;
   overflow: hidden;
