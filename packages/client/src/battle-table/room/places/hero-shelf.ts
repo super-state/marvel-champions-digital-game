@@ -74,12 +74,12 @@ const mainColour = (hero: ShelfHero) => heroColours(hero.code)[0];
 const accentColour = (hero: ShelfHero) => heroColours(hero.code)[1];
 
 /** Light lettering with a dark edge, readable on any of the heroes' colours, black and white included. */
-function inked(g: CanvasRenderingContext2D, text: string, x: number, y: number, edge = 7) {
+function inked(g: CanvasRenderingContext2D, text: string, x: number, y: number, edge = 7, fill = "#f6f1e6") {
   g.lineJoin = "round";
   g.lineWidth = edge;
   g.strokeStyle = "rgba(10, 8, 6, 0.85)";
   g.strokeText(text, x, y);
-  g.fillStyle = "#f6f1e6";
+  g.fillStyle = fill;
   g.fillText(text, x, y);
 }
 
@@ -193,7 +193,13 @@ function frontPrint(hero: ShelfHero, scan: HTMLImageElement | null, lit: boolean
   g.textBaseline = "middle";
   // The lid (the top 88 of 560, `LID`): the box's own lift-off lid, so the art starts under it (Adam, 2026-12-01).
   g.font = "800 22px 'Public Sans', sans-serif";
-  inked(g, "H E R O   D E C K", 200, 46, 5);
+  // The first boxes' lettering, sizes and places throughout (Adam, 2026-12-01), with a dark edge so it reads on the
+  // hero's colours as it did on the first boxes' dark panel.
+  inked(g, "H E R O   D E C K", 200, 48, 5);
+  g.fillStyle = "#0b0705";
+  g.fillRect(38, 72, 324, 7);
+  g.fillStyle = accent;
+  g.fillRect(40, 74, 320, 3);
   // The art window, as the boxes first had it (Adam, 2026-12-01: the slanted one stretched and cropped the art): the
   // top of the hero's card, square, under the lid, edged in black and the hero's second colour.
   g.fillStyle = "#0b0705";
@@ -212,10 +218,10 @@ function frontPrint(hero: ShelfHero, scan: HTMLImageElement | null, lit: boolean
   // The name and the alter ego, in the boxes' own lettering.
   const name = hero.name.toUpperCase();
   fit(g, name, 900, 46, 350);
-  inked(g, name, 200, 420);
+  inked(g, name, 200, 392);
   if (hero.alterEgo !== hero.name) {
     fit(g, hero.alterEgo, 700, 24, 340);
-    inked(g, hero.alterEgo, 200, 466, 6);
+    inked(g, hero.alterEgo, 200, 436, 6, "#e6dfd2");
   }
   folds(g, 400, 560);
   seam(g, 400, 560);
