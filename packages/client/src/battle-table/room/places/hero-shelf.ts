@@ -4,6 +4,7 @@
  * game the room is growing towards. Where each box stands, and in what order, is `hero-shelf-layout.ts`.
  */
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { CARD_ART_ROUTE } from "../../decks/card-art.js";
 import { canvas, greyOut, loadImage, nextFrame, texture } from "../canvas.js";
 import { ROOM } from "../room.js";
@@ -82,6 +83,71 @@ function inked(g: CanvasRenderingContext2D, text: string, x: number, y: number) 
   g.fillText(text, x, y);
 }
 
+/**
+ * The box's surface, over a print: a fine grain, as on a premium deck box's skin, and a soft fall of light from above
+ * (lighter at the top, a touch darker at the foot). Shading only: the colours stay the hero's two (Adam, 2026-12-01:
+ * the flat colours looked "like a Amiga computer", not a box).
+ */
+function finish(g: CanvasRenderingContext2D, width: number, height: number) {
+  g.save();
+  g.globalCompositeOperation = "overlay";
+  g.globalAlpha = 0.5;
+  g.fillStyle = g.createPattern(grainTile(), "repeat")!;
+  g.fillRect(0, 0, width, height);
+  g.restore();
+  const light = g.createLinearGradient(0, 0, 0, height);
+  light.addColorStop(0, "rgba(255, 255, 255, 0.10)");
+  light.addColorStop(0.35, "rgba(255, 255, 255, 0)");
+  light.addColorStop(1, "rgba(0, 0, 0, 0.22)");
+  g.fillStyle = light;
+  g.fillRect(0, 0, width, height);
+}
+
+/** A panel set into the box: a shadow along its top and left edges, a catch of light along its bottom and right. */
+function inset(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, depth = 3) {
+  g.fillStyle = "rgba(0, 0, 0, 0.55)";
+  g.fillRect(x, y, w, depth);
+  g.fillRect(x, y, depth, h);
+  g.fillStyle = "rgba(255, 255, 255, 0.16)";
+  g.fillRect(x, y + h - depth / 2, w, depth / 2);
+  g.fillRect(x + w - depth / 2, y, depth / 2, h);
+}
+
+let grain: HTMLCanvasElement | null = null;
+/** A tile of fine grey grain, made once. */
+function grainTile(): HTMLCanvasElement {
+  if (grain) return grain;
+  const [cv, g] = canvas(128, 128);
+  const pixels = g.createImageData(128, 128);
+  // A fixed sequence, so every box (and every run) gets the same grain.
+  let seed = 1234567;
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    const v = 128 + ((seed >> 8) % 61) - 30;
+    pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = v;
+    pixels.data[i + 3] = 255;
+  }
+  g.putImageData(pixels, 0, 0);
+  return (grain = cv);
+}
+
+let bump: THREE.Texture | null = null;
+/** The same grain as a bump map: the deck box's skin catches the light. Shared by every box. */
+function skin(): THREE.Texture {
+  if (bump) return bump;
+  bump = new THREE.CanvasTexture(grainTile());
+  bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
+  bump.repeat.set(6, 8);
+  return bump;
+}
+
+/**
+ * Where the band of the second colour runs on the front, as shares of its height (`frontPrint`: a line of the main
+ * colour at 482, the band from 488 to 548, the frame's foot below it, of 560). The sides carry it at the same height,
+ * so it runs round the box unbroken (Adam, 2026-12-01: "the two bits don't match up").
+ */
+const BAND = { line: 482 / 560, top: 488 / 560, bottom: 548 / 560 };
+
 /** A box lying flat: its spine reads straight across, the hero's colours at its left end. */
 function flatPrint(hero: ShelfHero, lit: boolean): HTMLCanvasElement {
   const [cv, g] = canvas(288, 96);
@@ -133,6 +199,7 @@ function frontPrint(hero: ShelfHero, scan: HTMLImageElement | null, lit: boolean
   inner.addColorStop(1, "#0c0906");
   g.fillStyle = inner;
   g.fillRect(12, 12, 376, 536);
+  inset(g, 12, 12, 376, 470, 4);
   // The lid's band.
   g.textAlign = "center";
   g.textBaseline = "middle";
@@ -168,28 +235,35 @@ function frontPrint(hero: ShelfHero, scan: HTMLImageElement | null, lit: boolean
   g.fillRect(12, 482, 376, 6);
   g.fillStyle = accent;
   g.fillRect(12, 488, 376, 60);
+  inset(g, 22, 92, 356, 252, 3);
+  finish(g, 400, 560);
   if (!lit) greyOut(cv);
   return cv;
 }
 
-/** A deck box's side: the hero's main colour, a stripe of the second at each end, the hero's name running up it. */
+/**
+ * A deck box's side: the hero's main colour, as the front's frame, with the front's band of the second colour carried
+ * round at the same height (`BAND`), and the hero's name running up it above the band.
+ */
 function sidePrint(hero: ShelfHero, lit: boolean, scale = 1): HTMLCanvasElement {
-  const [cv, g] = canvas(Math.round(140 * scale), Math.round(416 * scale));
+  const H = 416;
+  const [cv, g] = canvas(Math.round(140 * scale), Math.round(H * scale));
   g.scale(scale, scale);
   g.fillStyle = hex(mainColour(hero));
-  g.fillRect(0, 0, 140, 416);
+  g.fillRect(0, 0, 140, H);
   g.fillStyle = hex(accentColour(hero));
-  g.fillRect(0, 0, 140, 22);
-  g.fillRect(0, 394, 140, 22);
+  g.fillRect(0, H * BAND.top, 140, H * (BAND.bottom - BAND.top));
+  const above = H * BAND.line;
   g.save();
-  g.translate(70, 208);
+  g.translate(70, above / 2);
   g.rotate(-Math.PI / 2);
   g.textAlign = "center";
   g.textBaseline = "middle";
   const name = hero.name.toUpperCase();
-  fit(g, name, 900, 44, 370);
+  fit(g, name, 900, 44, above - 30);
   inked(g, name, 0, 2);
   g.restore();
+  finish(g, 140, H);
   if (!lit) greyOut(cv);
   return cv;
 }
@@ -245,6 +319,9 @@ export interface ShelfBox {
  */
 const LID = 0.44;
 
+/** How round a face-out box's edges are: moulded, as a premium deck box is, so its edges catch the light. */
+const EDGE = 0.05;
+
 /** The top of a print, for the lid that sits over it. */
 function lidCrop(map: THREE.Texture, size: BoxSize): THREE.Texture {
   const part = map.clone();
@@ -276,15 +353,25 @@ function reprint(body: THREE.Mesh, lid: THREE.Mesh, size: BoxSize, front: THREE.
 /** A face-out deck box: the box, and its lid over the top, both printed. Every part answers the pointer as box `i`. */
 function deckBox(size: BoxSize, front: THREE.Texture, side: THREE.Texture, lit: boolean, colour: number, i: number) {
   const shade = lit ? 0xffffff : 0x7a7a7a;
+  // A little glow keeps the lit boxes bright on the dark shelf; more flattened them, so the box's light and shade (its
+  // rounded edges, its sheen) come from the room's lights.
   const glow = (map: THREE.Texture) =>
-    lit ? { emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.22 } : ({} as Record<string, never>);
+    lit ? { emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.1 } : ({} as Record<string, never>);
+  // A premium deck box: a fine-grained skin under a soft satin coat that catches the shelf's lights along its edges.
+  const coat = (rough: number) => ({
+    roughness: lit ? rough : 0.85,
+    clearcoat: lit ? 0.55 : 0,
+    clearcoatRoughness: 0.32,
+    bumpMap: skin(),
+    bumpScale: 1.2,
+  });
   const print = (map: THREE.Texture) =>
-    new THREE.MeshStandardMaterial({ map, roughness: lit ? 0.45 : 0.8, color: shade, ...glow(map) });
-  const stock = new THREE.MeshStandardMaterial({ color: lit ? 0x15110d : 0x1a1816, roughness: 0.7 });
-  const top = new THREE.MeshStandardMaterial({ color: lit ? colour : 0x3b3936, roughness: 0.5 });
+    new THREE.MeshPhysicalMaterial({ map, color: shade, ...coat(0.55), ...glow(map) });
+  const stock = new THREE.MeshPhysicalMaterial({ color: lit ? 0x15110d : 0x1a1816, ...coat(0.6) });
+  const top = new THREE.MeshPhysicalMaterial({ color: lit ? colour : 0x3b3936, ...coat(0.5) });
   const sides = print(side);
   // The box: +x (the front), -x, +y, -y, +z, -z.
-  const body = new THREE.Mesh(new THREE.BoxGeometry(size.deep, size.tall, size.across), [
+  const body = new THREE.Mesh(new RoundedBoxGeometry(size.deep, size.tall, size.across, 3, EDGE), [
     print(front),
     stock,
     stock,
@@ -295,7 +382,7 @@ function deckBox(size: BoxSize, front: THREE.Texture, side: THREE.Texture, lit: 
   // The lid shows the top of the same front and sides.
   const crop = (map: THREE.Texture) => lidCrop(map, size);
   const lidSides = print(crop(side));
-  const lid = new THREE.Mesh(new THREE.BoxGeometry(size.deep + 0.05, LID, size.across + 0.05), [
+  const lid = new THREE.Mesh(new RoundedBoxGeometry(size.deep + 0.05, LID, size.across + 0.05, 3, EDGE), [
     print(crop(front)),
     stock,
     top,
