@@ -201,14 +201,15 @@ function frontPrint(hero: ShelfHero, scan: HTMLImageElement | null, lit: boolean
   inner.addColorStop(1, "#0c0906");
   g.fillStyle = inner;
   g.fillRect(12, 12, 376, 476);
-  // "Hero deck" and the rule under it in the hero's second colour (their main colour where the second is black).
+  // "Hero deck" in white (Adam, 2026-12-01: a colour on the black didn't always read), the rule under it in the hero's
+  // second colour (their main colour where the second is black).
   const accentRaw = accentColour(hero);
-  const rule = hex(luminance(accentRaw) < 0.12 ? mainColour(hero) : accentRaw);
   g.textAlign = "center";
   g.textBaseline = "middle";
-  g.fillStyle = rule;
+  g.fillStyle = "#e9e2d4";
   g.font = "800 22px 'Public Sans', sans-serif";
   g.fillText("H E R O   D E C K", 200, 48);
+  g.fillStyle = hex(luminance(accentRaw) < 0.12 ? mainColour(hero) : accentRaw);
   g.fillRect(40, 74, 320, 3);
   // The art window: the top of the hero's card, in a frame of the box's colour, as the first boxes had it.
   g.fillStyle = hex(mainColour(hero));

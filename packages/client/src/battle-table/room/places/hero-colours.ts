@@ -3,13 +3,15 @@
  * flat, two-tone, never a gradient (Adam, 2026-12-01: three-colour gradients looked "like clip art from the 90s"). The
  * first is the box's main colour (its frame, sides and lid top), never near-black so it shows on the dark shelf; the
  * second its accent (the band along the foot, the rule under "Hero deck", the stripes on the sides). Keyed by the
- * identity card's code, as `hero-catalogue.ts` is; `hero-colours.test.ts` fails on a hero without colours.
+ * identity card's code, as `hero-catalogue.ts` is. Heroes side by side on the shelf (release order) never share a main
+ * colour (Adam, 2026-12-01: Spider-Man, Captain Marvel and Iron Man all read as red); `hero-colours.test.ts` checks
+ * that, and fails on a hero without colours.
  */
 export const HERO_COLOURS: Readonly<Record<string, readonly [main: number, accent: number]>> = {
   "01001a": [0xd01c2c, 0x1f4fb0], // Spider-Man
-  "01010a": [0xc4232b, 0xf2c230], // Captain Marvel
+  "01010a": [0x1b3f8f, 0xf2c230], // Captain Marvel
   "01019a": [0x3f9b3a, 0xf2f2f2], // She-Hulk
-  "01029a": [0xb3121b, 0xf2b632], // Iron Man
+  "01029a": [0xd9a520, 0xb3121b], // Iron Man
   "01040a": [0xb8bcc4, 0x141418], // Black Panther
   "03001a": [0x1d3f8f, 0xd01c2c], // Captain America
   "04001a": [0x5b2c83, 0x141414], // Hawkeye
@@ -24,24 +26,24 @@ export const HERO_COLOURS: Readonly<Record<string, readonly [main: number, accen
   "14001a": [0x2f74c0, 0xc0c6cc], // Quicksilver
   "15001a": [0xa01c3c, 0x141414], // Scarlet Witch
   "16001a": [0x7a5430, 0x5c8a3a], // Groot
-  "16029a": [0xd4782b, 0x2b4f8f], // Rocket Raccoon
+  "16029a": [0x2b5fa8, 0xd4782b], // Rocket Raccoon
   "17001a": [0x8a1a1a, 0xd6a33a], // Star-Lord
   "18001a": [0x3f8f4a, 0x141414], // Gamora
-  "19001a": [0x4c7a4a, 0xa3161c], // Drax
+  "19001a": [0x6a7480, 0xa3161c], // Drax
   "20001a": [0xe8e8e8, 0x141414], // Venom
-  "21001a": [0xf2c230, 0x141414], // Spectrum
+  "21001a": [0x6b3fa0, 0xf2c230], // Spectrum
   "21031a": [0xe0a526, 0xa3161c], // Adam Warlock
   "22001a": [0x2f6fb0, 0x5b2c83], // Nebula
   "23001a": [0x5a6068, 0x141414], // War Machine
-  "25001a": [0x2a4d8f, 0xc0c6cc], // Valkyrie
-  "26001a": [0xb3121b, 0x2f8f4a], // Vision
+  "25001a": [0xc0c6cc, 0x2a4d8f], // Valkyrie
+  "26001a": [0x2f8f4a, 0xb3121b], // Vision
   "27001a": [0xf2f2f2, 0xe05aa0], // Ghost-Spider
   "27030a": [0xd01c2c, 0x141414], // Spider-Man (Miles Morales)
-  "28001a": [0xf2c230, 0x141414], // Nova
-  "29001a": [0xb3121b, 0xf2b632], // Ironheart
+  "28001a": [0x2f74c0, 0xf2c230], // Nova
+  "29001a": [0xf2b632, 0xb3121b], // Ironheart
   "30001a": [0xf2a0b0, 0xd01c2c], // Spider-Ham
-  "31001a": [0xd01c2c, 0xf2f2f2], // SP//dr
-  "32001a": [0xc0c6cc, 0xd01c2c], // Colossus
+  "31001a": [0xf2f2f2, 0xd01c2c], // SP//dr
+  "32001a": [0x8a96a3, 0xd01c2c], // Colossus
   "32030a": [0x6b3fa0, 0x141414], // Shadowcat
   "33001a": [0x1f3f8f, 0xf2c230], // Cyclops
   "34001a": [0xd01c2c, 0xf2c230], // Phoenix
@@ -57,19 +59,19 @@ export const HERO_COLOURS: Readonly<Record<string, readonly [main: number, accen
   "44001a": [0xd01c2c, 0x141414], // Deadpool
   "45001a": [0x1f3f8f, 0xf2c230], // Bishop
   "45030a": [0xe0a526, 0x6b3fa0], // Magik
-  "46001a": [0x9ed8f2, 0x2f74c0], // Iceman
-  "47001a": [0xf2c230, 0xe05aa0], // Jubilee
+  "46001a": [0xd6ecf7, 0x2f74c0], // Iceman
+  "47001a": [0xe05aa0, 0xf2c230], // Jubilee
   "48001a": [0x1f3f8f, 0xd01c2c], // Nightcrawler
-  "49001a": [0xb3121b, 0x6b3fa0], // Magneto
-  "50001a": [0x2a3a5a, 0xc0c6cc], // Maria Hill
+  "49001a": [0x6b3fa0, 0xb3121b], // Magneto
+  "50001a": [0xc0c6cc, 0x2a3a5a], // Maria Hill
   "50034a": [0x5a6068, 0xf2f2f2], // Nick Fury
   "51001a": [0x6b3fa0, 0x141414], // Black Panther (Shuri)
   "52001a": [0xe8e8e8, 0xd01c2c], // Silk
   "53001a": [0xd01c2c, 0xf2f2f2], // Falcon
-  "54001a": [0xa9b0b8, 0x141414], // Winter Soldier
+  "54001a": [0x4a5058, 0xd01c2c], // Winter Soldier
   "56001a": [0xe87a1a, 0x141414], // Tigra
   "56029a": [0x3f9b3a, 0xf2f2f2], // Hulkling
-  "58001a": [0xd01c2c, 0x141414], // Wonder Man
+  "58001a": [0x6b3fa0, 0xd01c2c], // Wonder Man
   "59001a": [0xe0a526, 0x7a5430], // Hercules
   "60001a": [0xd01c2c, 0x141414], // Daredevil
   "60037a": [0xf2f2f2, 0xd01c2c], // Echo
