@@ -73,16 +73,6 @@ const mainColour = (hero: ShelfHero) => heroColours(hero.code)[0];
 /** The hero's second colour: the band along the foot, the rule under "Hero deck", the stripes on the sides. */
 const accentColour = (hero: ShelfHero) => heroColours(hero.code)[1];
 
-/** Light lettering with a dark edge, readable on any of the heroes' colours, black and white included. */
-function inked(g: CanvasRenderingContext2D, text: string, x: number, y: number, edge = 7, fill = "#f6f1e6") {
-  g.lineJoin = "round";
-  g.lineWidth = edge;
-  g.strokeStyle = "rgba(10, 8, 6, 0.85)";
-  g.strokeText(text, x, y);
-  g.fillStyle = fill;
-  g.fillText(text, x, y);
-}
-
 /**
  * The box's surface, over a print: a fine grain, as on a premium deck box's skin, and a soft fall of light from above
  * (lighter at the top, a touch darker at the foot). Shading only: the colours stay the hero's two (Adam, 2026-12-01:
@@ -240,20 +230,32 @@ function frontPrint(hero: ShelfHero, scan: HTMLImageElement | null, lit: boolean
   return cv;
 }
 
-/** A deck box's side: the front's ground carried round the fold, and the hero's name running up it. */
+/** A deck box's side: the front's ground carried round the fold, and "Marvel Champions" pressed into it. */
 function sidePrint(hero: ShelfHero, lit: boolean, scale = 1): HTMLCanvasElement {
   const H = 416;
   const [cv, g] = canvas(Math.round(140 * scale), Math.round(H * scale));
   g.scale(scale, scale);
   ground(g, hero, 140, H);
+  // "Marvel Champions" pressed small into the card, in the box's own colour (Adam, 2026-12-01: the hero's name in white
+  // was busy; "almost like a embossed press"): a darker fill with a shadow on its upper edge and a catch of light on
+  // its lower, set in the middle of the box under the lid.
+  const base = mainColour(hero);
+  const shade = (k: number) => `rgb(${[16, 8, 0].map((shift) => Math.round(((base >> shift) & 255) * k)).join(", ")})`;
+  const light = luminance(base) > 0.6;
   g.save();
-  g.translate(72, H / 2 + 6);
+  g.translate(70, (H * (LID / FACE_TALL) + H) / 2);
   g.rotate(-Math.PI / 2);
   g.textAlign = "center";
   g.textBaseline = "middle";
-  const name = hero.name.toUpperCase();
-  fit(g, name, 900, 44, H - 50);
-  inked(g, name, 0, 2);
+  g.font = "600 17px 'Public Sans', sans-serif";
+  g.letterSpacing = "5px";
+  const words = "MARVEL CHAMPIONS";
+  g.fillStyle = light ? "rgba(0, 0, 0, 0.22)" : "rgba(0, 0, 0, 0.4)";
+  g.fillText(words, 0, -1.2);
+  g.fillStyle = light ? "rgba(255, 255, 255, 0.7)" : "rgba(255, 255, 255, 0.22)";
+  g.fillText(words, 0, 1.2);
+  g.fillStyle = shade(light ? 0.86 : 0.8);
+  g.fillText(words, 0, 0);
   g.restore();
   folds(g, 140, H);
   seam(g, 140, H);
