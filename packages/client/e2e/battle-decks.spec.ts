@@ -74,15 +74,14 @@ test("build a legal deck by mouse, save it, and open it again", async ({ page })
   await expect(legality(page)).toHaveText(/Legal deck: 4\d cards\./);
   const built = await total(page).textContent();
 
-  // A click on a tray line takes a copy out; a click in the binder puts it back.
-  const line = page.locator(".tray-line").first();
+  // Each copy in the deck is its own card: a click on one takes that copy out.
+  const line = page.locator("#tray-groups .deck-card:not(.own)").first();
   const cardId = await line.getAttribute("data-deck-card");
-  const copies = page.locator(`.tray-line[data-deck-card="${cardId}"] .tray-qty`);
-  const before = Number((await copies.textContent())!.replace("×", ""));
+  const copies = page.locator(`#tray-groups .deck-card[data-deck-card="${cardId}"]`);
+  const before = await copies.count();
   await line.click();
   await expect(total(page)).not.toHaveText(built!);
-  if (before > 1) await expect(copies).toHaveText(`${before - 1}×`);
-  else await expect(copies).toHaveCount(0);
+  await expect(copies).toHaveCount(before - 1);
 
   await page.getByLabel("Deck name").fill("Spidey Smash");
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -126,7 +125,9 @@ test("build a legal deck by keyboard alone", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Allies" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#pool-count")).toHaveText(/^\d+ of 19 cards match$/);
   await page.keyboard.press("BracketLeft");
-  await expect(page.getByRole("button", { name: "All", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page.getByRole("group", { name: "Kind" }).getByRole("button", { name: "All", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("PageDown");
   await expect(page.getByRole("button", { name: "Cost 0" })).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("PageUp");
@@ -173,16 +174,42 @@ test("an illegal deck says, in the engine's words, the one thing to fix first", 
   await page.locator("#deck-aspect").click();
   const aggression = page.locator("#aspect-dialog").getByRole("button", { name: /Aggression/ });
   await expect(aggression).toContainText("Takes out 14 Justice cards");
+  // It asks first, since the cards go: No leaves the deck as it was.
   await aggression.click();
+  await expect(page.locator("#confirm")).toHaveAttribute("open", "");
+  await expect(page.locator("#confirm-text")).toHaveText(
+    "Changing to Aggression takes 14 Justice cards out of your deck. Change it?",
+  );
+  await page.locator("#confirm-no").click();
+  await expect(page.locator("#deck-aspect")).toContainText("Justice");
+  await expect(legality(page)).toHaveText("✓Legal deck: 40 cards.");
+  await aggression.click();
+  await page.locator("#confirm-yes").click();
   await expect(page.locator("#builder-notice")).toHaveText(/Aggression chosen: took out \d+ cards of the old aspect\./);
   await expect(legality(page)).toHaveAttribute("data-legal", "false");
   await expect(legality(page)).toContainText(/The deck has \d+ cards; a deck must have between 40 and 50/);
+  // Undo puts them back (the button, or Ctrl+Z); the change is made again for the rest of the test.
+  await page.locator("#deck-undo").click();
+  await expect(page.locator("#deck-aspect")).toContainText("Justice");
+  await expect(legality(page)).toHaveText("✓Legal deck: 40 cards.");
+  await expect(page.locator("#deck-undo")).toBeDisabled();
+  await page.locator("#deck-aspect").click();
+  await aggression.click();
+  await page.locator("#confirm-yes").click();
+  await expect(page.locator("#deck-aspect")).toContainText("Aggression");
+  await page.locator(".binder-card").first().focus();
+  await page.keyboard.press("Control+z");
+  await expect(page.locator("#deck-aspect")).toContainText("Justice");
+  await page.locator("#deck-aspect").click();
+  await aggression.click();
+  await page.locator("#confirm-yes").click();
+  await expect(legality(page)).toHaveAttribute("data-legal", "false");
 
-  // The hero's own cards are apart, in the deck's locked band (never in the binder): one opens full size, and can't
+  // The hero's own cards are among the deck's in the All view (never in the binder): one opens full size, and can't
   // be added or taken out.
-  await expect(page.locator("#hero-band")).toContainText("Comes with Spider-Man · 15");
+  await expect(page.locator("#tray-groups .deck-card.own")).toHaveCount(15);
   const count = await total(page).textContent();
-  await page.locator(".deck-stack.own").first().click();
+  await page.locator(".deck-card.own").first().click();
   await expect(page.locator("#zoom")).toHaveAttribute("open", "");
   await expect(page.locator("#zoom-count")).toContainText("one of Spider-Man's own cards");
   await expect(page.locator("#zoom-add")).toBeDisabled();
@@ -235,7 +262,9 @@ test("a controller: D-pad through the binder, A adds, X takes out, Y full size, 
   await press(PAD.rb);
   await expect(page.getByRole("button", { name: "Allies" })).toHaveAttribute("aria-pressed", "true");
   await press(PAD.lb);
-  await expect(page.getByRole("button", { name: "All", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page.getByRole("group", { name: "Kind" }).getByRole("button", { name: "All", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
 });
 
 test("the list view sets copies straight", async ({ page }) => {
@@ -346,22 +375,25 @@ test.describe("at phone width", () => {
   });
 });
 
-test("the screen is shared between the deck and the card pool, and parts of the deck fold away", async ({ page }) => {
+test("the screen is shared between the deck and the card pool, and the deck shows all at once or by type", async ({
+  page,
+}) => {
   await page.goto("/battle/decks.html?hero=01001a&deck=starter");
   const body = page.locator("#builder-body");
   test.skip((page.viewportSize()?.width ?? 0) < 900, "a phone shows one column, with no layout guide");
   // Half and half at first: the deck as its cards, each copy shown, beside the card pool; the card pointed at in the
   // preview.
   await expect(body).toHaveAttribute("data-split", "even");
-  await expect(page.locator("#tray-groups .deck-stack").first()).toBeVisible();
+  await expect(page.locator("#tray-groups .deck-card").first()).toBeVisible();
   await page.locator(".binder-card").nth(1).hover();
   await expect(page.locator("#preview-name")).toHaveText(/Mockingbird/);
   await expect(page.locator("#card-panel")).toBeHidden();
   const cardWidth = async () => (await page.locator(".binder-card").first().boundingBox())!.width;
   const evenWidth = await cardWidth();
-  // Each copy is a card: Great Responsibility (two in the starter) shows two.
-  await expect(page.locator('#tray-groups [data-deck-card="01061"] .stack-art')).toHaveCount(2);
-  const deckCardWidth = (await page.locator("#tray-groups .stack-art").first().boundingBox())!.width;
+  // Each copy is a card of its own: Great Responsibility (two in the starter) shows two, and all 40 are there.
+  await expect(page.locator('#tray-groups .deck-card[data-deck-card="01061"]')).toHaveCount(2);
+  await expect(page.locator("#tray-groups .deck-card")).toHaveCount(40);
+  const deckCardWidth = (await page.locator("#tray-groups .deck-card").first().boundingBox())!.width;
   expect(Math.abs(deckCardWidth - evenWidth)).toBeLessThan(2);
   // Q gives the deck more room; E twice gives the card pool most of it.
   await page.locator(".binder-card").first().focus();
@@ -372,7 +404,7 @@ test("the screen is shared between the deck and the card pool, and parts of the 
   await expect(body).toHaveAttribute("data-split", "cards");
   // The cards keep their one size; more of them fit across.
   await expect.poll(cardWidth).toBe(evenWidth);
-  await expect(page.locator("#tray-groups .deck-stack").first()).toBeVisible();
+  await expect(page.locator("#tray-groups .deck-card").first()).toBeVisible();
   // The little screens in the guide pick a layout straight.
   await page.locator('.layout-pick[data-split="even"]').click();
   await expect(body).toHaveAttribute("data-split", "even");
@@ -386,12 +418,14 @@ test("the screen is shared between the deck and the card pool, and parts of the 
   expect((await page.locator("#tray").boundingBox())!.width).toBeLessThan(handle.x - 100);
   await page.locator("#col-resize").dblclick();
   await expect(body).toHaveAttribute("data-split", "even");
-  // The hero's own cards and the cost chart fold away, and stay folded after a reload.
-  await page.locator("#hero-band .fold-head").click();
-  await expect(page.locator(".deck-stack.own")).toHaveCount(0);
-  await page.locator("#tray-chart .fold-head").click();
-  await expect(page.locator("#tray-chart .cost-bars")).toHaveCount(0);
+  // By type: the player's own picks under their kinds, without the hero's cards; kept after a reload.
+  await page.locator("#deck-view-type").click();
+  await expect(page.locator("#deck-view-type")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#tray-groups .deck-card.own")).toHaveCount(0);
+  await expect(page.locator("#tray-groups .deck-card")).toHaveCount(25);
+  await expect(page.locator("#tray-groups .tray-group h3").first()).toHaveText("Allies");
   await page.reload();
-  await expect(page.locator("#hero-band .fold-head")).toHaveAttribute("aria-expanded", "false");
-  await expect(page.locator("#tray-chart .fold-head")).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator("#deck-view-type")).toHaveAttribute("aria-pressed", "true");
+  await page.locator("#deck-view-all").click();
+  await expect(page.locator("#tray-groups .deck-card")).toHaveCount(40);
 });

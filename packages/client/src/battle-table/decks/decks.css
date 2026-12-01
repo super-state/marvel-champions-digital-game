@@ -511,8 +511,7 @@ body.decks-page {
   display: flex;
   gap: 3px;
 }
-.decks .row-res i,
-.decks .resource-chip i {
+.decks .row-res i {
   width: 12px;
   height: 12px;
   border-radius: 50%;
@@ -914,83 +913,12 @@ body.decks-page {
   border-radius: 4px;
   box-sizing: border-box;
 }
-.decks .tray-chart {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  grid-template-rows: auto 1fr;
-  gap: 4px 12px;
-  margin: 10px 0;
-}
-.decks .chart-title {
-  margin: 0;
-  color: var(--text-3);
-  font: 700 11px/1 var(--font-ui);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.decks .cost-bars {
-  display: grid;
-  grid-column: 1;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 4px;
-  height: 74px;
-}
-.decks .cost-bar {
-  display: grid;
-  grid-template-rows: auto 1fr auto;
-  align-items: end;
-  justify-items: center;
-  font-size: 11px;
-}
-.decks .cost-bar b {
-  color: var(--text-2);
-}
-.decks .cost-stack {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  min-height: 2px;
-  overflow: hidden;
-  border-radius: 3px 3px 0 0;
-}
-.decks .cost-stack i {
-  flex-basis: 0;
-}
-.decks .cost-yours {
-  background: linear-gradient(180deg, var(--gold-hi), var(--gold-lo));
-}
-.decks .cost-hero {
-  background: var(--own-stripes);
-}
 .decks .chart-key {
   margin-left: 6px;
   padding-left: 16px;
   background: var(--own-stripes) left center / 11px 9px no-repeat;
   letter-spacing: 0.04em;
   text-transform: none;
-}
-.decks .cost-bar small {
-  color: var(--text-3);
-}
-.decks .resource-chips {
-  display: grid;
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  grid-template-columns: repeat(2, auto);
-  align-content: center;
-  gap: 6px 10px;
-}
-.decks .resource-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-weight: 800;
-}
-.decks .resource-chip i {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--res);
 }
 .decks [data-resource="physical"] {
   --res: var(--physical);
@@ -1004,49 +932,11 @@ body.decks-page {
 .decks [data-resource="wild"] {
   --res: var(--wild);
 }
-.decks .resource-chip[data-resource="physical"] {
-  --res: var(--physical);
-}
-.decks .resource-chip[data-resource="mental"] {
-  --res: var(--mental);
-}
-.decks .resource-chip[data-resource="energy"] {
-  --res: var(--energy);
-}
-.decks .resource-chip[data-resource="wild"] {
-  --res: var(--wild);
-}
 .decks .tray-scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-}
-/* The hero's own cards: apart from the player's picks, locked, in the hero's blue. */
-.decks .hero-band {
-  margin-top: 16px;
-  padding: 8px 10px 10px;
-  border: 1px solid color-mix(in srgb, var(--hero) 40%, transparent);
-  border-radius: var(--r-md);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--hero-deep) 75%, transparent), transparent);
-}
-.decks .hero-band-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  margin: 0 0 8px;
-  font: 800 13px/1.2 var(--font-ui);
-}
-.decks .hero-band-head em {
-  color: var(--hero);
-  font-size: 12px;
-  font-style: normal;
-  font-weight: 700;
-}
-.decks .hero-band-cards {
-  display: grid;
-  grid-template-columns: repeat(var(--per-row, 8), minmax(0, 1fr));
-  gap: 5px;
 }
 .decks .hero-mini {
   position: relative;
@@ -1077,17 +967,6 @@ body.decks-page {
   background: #070c12d9;
   color: var(--text);
   font: 800 10px/1.4 var(--font-ui);
-}
-.decks .hero-band-outside {
-  margin: 8px 0 0;
-  color: var(--text-3);
-  font-size: 12px;
-}
-.decks .tray-groups-title {
-  display: flex;
-  justify-content: space-between;
-  margin: 4px 0 0;
-  font: 800 13px/1.2 var(--font-ui);
 }
 .decks .tray-empty {
   margin: 4px 0;
@@ -1124,10 +1003,6 @@ body.decks-page {
 .decks .tray-line:hover {
   border-color: var(--line-strong);
   background: var(--bg-3);
-}
-.decks .tray-qty {
-  color: var(--gold);
-  font-weight: 900;
 }
 .decks .tray-cost {
   min-width: 22px;
@@ -1447,53 +1322,7 @@ body.decks-page {
   background: #8996a8;
 }
 
-/* ── Parts of the deck pane that fold away ── */
-.decks .fold-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  padding: 2px 0;
-  border: none;
-  background: none;
-  color: inherit;
-  text-align: left;
-  cursor: var(--cursor-hand, pointer);
-}
-.decks .hero-band-head.fold-head em {
-  margin-left: auto;
-}
-.decks .fold-mark {
-  flex: none;
-  width: 0;
-  height: 0;
-  border-left: 5px solid transparent;
-  border-right: 5px solid transparent;
-  border-top: 6px solid currentColor;
-  transition: transform 160ms;
-}
-.decks .fold-head[aria-expanded="false"] .fold-mark {
-  transform: rotate(-90deg);
-}
-.decks .hero-band[data-folded="true"] .hero-band-head {
-  margin: 0;
-}
-.decks .tray-chart[data-folded="true"] {
-  grid-template-rows: auto;
-}
-.decks .tray-chart .chart-title {
-  grid-column: 1 / -1;
-}
-.decks .tray-chart .cost-bars {
-  grid-row: 2;
-}
-.decks .tray-chart .resource-chips {
-  grid-row: 2;
-}
-
-/* ── The deck as the cards themselves, the card pool's size, each copy shown a little behind the one in front ── */
-.decks .tray-group ul,
-.decks .hero-band-cards {
+.decks .tray-group ul {
   display: flex;
   flex-wrap: wrap;
   gap: 12px 14px;
@@ -1501,42 +1330,63 @@ body.decks-page {
   padding: 4px 0 0;
   list-style: none;
 }
-.decks .tray-line.deck-stack {
-  --step: 16px;
-  position: relative;
+/* ── The deck as the cards themselves, the card pool's size, every copy its own card ── */
+.decks .deck-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0;
+  padding: 4px 0 0;
+  list-style: none;
+}
+.decks .deck-card {
   display: block;
-  width: calc(var(--card-w) + (var(--copies) - 1) * var(--step));
-  min-height: 0;
-  aspect-ratio: auto;
-  height: calc(var(--card-w) * 88 / 63);
+  width: var(--card-w);
   padding: 0;
   border: none;
+  border-radius: var(--card-radius);
   background: none;
+  cursor: var(--cursor-hand, pointer);
   transition: transform 120ms;
 }
-.decks .deck-stack .stack-art {
-  position: absolute;
-  top: 0;
-  left: calc(var(--i) * var(--step));
-  width: var(--card-w);
+.decks .deck-card-art {
+  display: block;
+  width: 100%;
   aspect-ratio: var(--card-ratio);
   border-radius: var(--card-radius);
   object-fit: cover;
-  box-shadow: -3px 0 8px #000a;
+  box-shadow: 0 3px 10px #0009;
 }
-.decks .tray-line.deck-stack:hover,
-.decks .tray-line.deck-stack:focus-visible {
-  background: none;
+.decks .deck-card:hover,
+.decks .deck-card:focus-visible {
   transform: translateY(-4px);
 }
-.decks .tray-line.deck-stack:hover .stack-art,
-.decks .tray-line.deck-stack:focus-visible .stack-art {
+.decks .deck-card:hover .deck-card-art,
+.decks .deck-card:focus-visible .deck-card-art {
   outline: 2px solid var(--gold);
   outline-offset: -1px;
 }
-.decks .deck-stack.own .stack-art {
-  outline: 1.5px solid color-mix(in srgb, var(--hero) 70%, transparent);
-  outline-offset: -1px;
+/* How the deck is laid out: every card, or the player's cards by type. */
+.decks .deck-views {
+  display: flex;
+  margin-left: auto;
+  border: 1px solid var(--line, #ffffff26);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.decks .deck-view {
+  padding: 5px 14px;
+  border: none;
+  background: none;
+  color: var(--text-2);
+  font: 800 12px/1 var(--font-ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: var(--cursor-hand, pointer);
+}
+.decks .deck-view[aria-pressed="true"] {
+  background: var(--gold);
+  color: #141820;
 }
 
 @media (max-width: 899px) {

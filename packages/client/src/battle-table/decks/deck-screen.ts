@@ -10,7 +10,7 @@
  *   Mouse / touch  click a pool card or row: add a copy · a row's copies picker: set the count · click a deck line: take
  *                  one out · 🔍: the card full size
  *   Keyboard       arrows move · Enter adds · Delete / Backspace / - takes out · [ ] kind · Page Up / Down cost ·
- *                  V cards / list · F full size · Q / E more deck / more cards
+ *                  V cards / list · F full size · Q / E more deck / more cards · Ctrl+Z undo
  *   Controller     D-pad moves · A adds · X takes out · LB / RB kind · LT / RT cost · View cards / list ·
  *                  L3 / R3 more deck / more cards · Y full size · B back
  *   Mouse          drag the line between the deck and the card pool to share the screen
@@ -56,7 +56,6 @@ import {
   cardCount,
   chooseAspect,
   copiesLeft,
-  deckChart,
   heroOf,
   legalityOf,
   ownCardsDraft,
@@ -124,6 +123,9 @@ const TEMPLATE = `
     </label>
     <button type="button" class="aspect-badge" id="deck-aspect" title="The deck's aspect: change it"></button>
     <div class="builder-actions">
+      <button type="button" class="btn btn-ghost" id="deck-undo" title="Undo the last change (Ctrl+Z)" disabled>
+        ↶ Undo
+      </button>
       <button type="button" class="btn btn-primary" id="deck-save">Save</button>
       <button type="button" class="btn btn-secondary" id="deck-duplicate">Duplicate</button>
       <button type="button" class="btn btn-ghost" id="deck-delete">Delete</button>
@@ -142,16 +144,18 @@ const TEMPLATE = `
       <div class="tray-head">
         <h2>Your deck</h2>
         <p class="tray-total" id="tray-total"></p>
+        <div class="deck-views" role="group" aria-label="How the deck is laid out">
+          <button type="button" class="deck-view" id="deck-view-all" data-focus="deck-view:all">All</button>
+          <button type="button" class="deck-view" id="deck-view-type" data-focus="deck-view:type">By type</button>
+        </div>
       </div>
       <p class="tray-split" id="tray-split"></p>
       <div class="split-bar" id="split-bar" aria-hidden="true">
         <i class="split-hero"></i><i class="split-yours"></i><i class="split-range"></i>
       </div>
       <div class="tray-panel" id="tray-deck">
-        <div class="tray-chart" id="tray-chart" aria-label="Costs and resources"></div>
         <div class="tray-scroll">
           <div class="tray-groups" id="tray-groups"></div>
-          <section class="hero-band" id="hero-band" aria-labelledby="hero-band-title"></section>
         </div>
       </div>
     </aside>
@@ -273,6 +277,8 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     filter: PoolFilter;
     /** The pool as big cards to browse, or a list to scan. */
     view: "cards" | "list";
+    /** The decks before each change, newest last, for Undo. */
+    undo: Draft[];
   }
 
   let chosenHero: string | null = null;
@@ -294,15 +300,16 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   const MIN_SHARE = 0.2;
   const MAX_SHARE = 0.8;
   const LAYOUT_KEY = "mc-table.decks.layout";
+  type DeckView = "all" | "type";
   interface Layout {
     /** The deck's share, dragged to any point between MIN_SHARE and MAX_SHARE or set by the guide. */
     share: number;
-    heroFolded: boolean;
-    chartFolded: boolean;
+    /** The deck laid out as every card at once, the hero's own among them, or the player's cards by type. */
+    deckView: DeckView;
   }
   const clampShare = (share: number): number => Math.min(MAX_SHARE, Math.max(MIN_SHARE, share));
   const layout: Layout = (() => {
-    const fallback: Layout = { share: SPLIT_SHARE.even, heroFolded: false, chartFolded: false };
+    const fallback: Layout = { share: SPLIT_SHARE.even, deckView: "all" };
     try {
       const kept = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? "null") as
         | (Partial<Layout> & { split?: Split })
@@ -312,7 +319,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
         typeof kept.share === "number" && Number.isFinite(kept.share)
           ? clampShare(kept.share)
           : (SPLIT_SHARE[kept.split ?? "even"] ?? SPLIT_SHARE.even);
-      return { share, heroFolded: kept.heroFolded === true, chartFolded: kept.chartFolded === true };
+      return { share, deckView: kept.deckView === "type" ? "type" : "all" };
     } catch {
       return fallback;
     }
@@ -447,11 +454,10 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     );
   }
 
-  function toggleFold(part: "hero" | "chart"): void {
-    if (!builder) return;
+  function setDeckView(view: DeckView): void {
+    if (!builder || layout.deckView === view) return;
     const keep = focusKey();
-    if (part === "hero") layout.heroFolded = !layout.heroFolded;
-    else layout.chartFolded = !layout.chartFolded;
+    layout.deckView = view;
     keepLayout();
     renderTray();
     restoreFocus(keep);
@@ -598,6 +604,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       savedName: name,
       filter: NO_FILTER,
       view: builder?.view ?? "cards",
+      undo: [],
     };
     $<HTMLInputElement>("deck-name").value = name;
     notice("");
@@ -750,7 +757,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     while (quantityOf(draft, cardId) > n && canRemove(draft, cardId)) draft = removeCopy(draft, cardId);
     while (quantityOf(draft, cardId) < n && copiesLeft(draft, cardId) > 0) draft = addCopy(draft, cardId);
     if (draft === builder.draft) return;
-    builder.draft = draft;
+    change(draft);
     notice("");
     renderBuilder();
   }
@@ -785,66 +792,32 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     bar.style.setProperty("--range-from", pct(DECK_MIN_CARDS));
     bar.style.setProperty("--range-w", pct(DECK_MAX_CARDS - DECK_MIN_CARDS));
 
-    const chart = deckChart(draft);
-    const top = Math.max(1, ...chart.costs);
-    const bars = h(
-      "div",
-      { class: "cost-bars", role: "img", "aria-label": costSummary(chart.costs, chart.heroCosts) },
-      ...chart.costs.map((n, i) => {
-        const own = chart.heroCosts[i] ?? 0;
-        return h(
-          "span",
-          { class: "cost-bar" },
-          h("b", { text: String(n) }),
-          h(
-            "span",
-            { class: "cost-stack", style: `height:${Math.round((n / top) * 100)}%` },
-            h("i", { class: "cost-yours", style: `flex-grow:${n - own}` }),
-            h("i", { class: "cost-hero", style: `flex-grow:${own}` }),
-          ),
-          h("small", { text: COST_BUCKETS[i]! }),
-        );
-      }),
-    );
-    const resources = h(
-      "div",
-      { class: "resource-chips" },
-      ...(["physical", "mental", "energy", "wild"] as const).map((kind) =>
-        h(
-          "span",
-          { class: "resource-chip", "data-resource": kind, title: `${kind} resources` },
-          h("i"),
-          h("span", { text: `${chart.resources[kind]}` }),
-          h("span", { class: "visually-hidden", text: ` ${kind}` }),
-        ),
-      ),
-    );
-    const chartFold = h(
-      "button",
-      {
-        type: "button",
-        class: "chart-title fold-head",
-        "data-focus": "fold:chart",
-        "aria-expanded": String(!layout.chartFolded),
-        title: layout.chartFolded ? "Show the costs and resources" : "Fold the costs and resources away",
-      },
-      h("i", { class: "fold-mark", "aria-hidden": "true" }),
-      "Costs",
-    );
-    chartFold.addEventListener("click", () => toggleFold("chart"));
-    $("tray-chart").dataset.folded = String(layout.chartFolded);
-    $("tray-chart").replaceChildren(chartFold, ...(layout.chartFolded ? [] : [bars, resources]));
+    $("deck-view-all").setAttribute("aria-pressed", String(layout.deckView === "all"));
+    $("deck-view-type").setAttribute("aria-pressed", String(layout.deckView === "type"));
+    const list = (cards: HTMLElement[]): HTMLElement =>
+      h("ul", { class: "deck-cards" }, ...cards.map((card) => h("li", {}, card)));
+    const copies = (cardId: string, name: string, quantity: number, own: boolean): HTMLElement[] =>
+      Array.from({ length: quantity }, (_, i) => deckCard(cardId, name, quantity, own, i));
 
-    renderHeroBand();
+    if (layout.deckView === "all") {
+      // Every card in the deck at once, each copy its own card, the hero's own among them (Adam, 2026-12-01: "all card
+      // view, just line them all up in one go. Don't stack on top of each other").
+      const lines = [
+        ...heroBand(draft).lines.map((line) => ({ ...line, own: true })),
+        ...trayGroups(draft).flatMap((group) => group.lines.map((line) => ({ ...line, kind: group.kind, own: false }))),
+      ].sort(
+        (a, b) =>
+          DECK_KINDS.indexOf(a.kind) - DECK_KINDS.indexOf(b.kind) || a.cost - b.cost || a.name.localeCompare(b.name),
+      );
+      $("tray-groups").replaceChildren(
+        list(lines.flatMap((line) => copies(line.cardId, line.name, line.quantity, line.own))),
+      );
+      return;
+    }
 
+    // By type: the cards the player chose, grouped; the hero's own cards are left to the All view.
     const groups = trayGroups(draft);
-    const deckLine = (line: (typeof groups)[number]["lines"][number]): HTMLElement => {
-      const button = deckStack(line.cardId, line.name, line.quantity, false);
-      button.addEventListener("click", () => remove(line.cardId));
-      return h("li", {}, button);
-    };
     $("tray-groups").replaceChildren(
-      h("h3", { class: "tray-groups-title" }, "Your cards", h("span", { text: String(split.yours) })),
       ...(groups.length === 0
         ? [h("p", { class: "tray-empty", text: "None yet. Pick cards from the card pool to add them." })]
         : []),
@@ -852,87 +825,41 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
         h(
           "section",
           { class: "tray-group" },
-          h("h3", {}, group.name, h("span", { text: String(group.count) })),
-          h("ul", {}, ...group.lines.map(deckLine)),
+          h("h3", { text: group.name }),
+          list(group.lines.flatMap((line) => copies(line.cardId, line.name, line.quantity, false))),
         ),
       ),
     );
   }
 
   /**
-   * A card in the deck as the card itself, at the card pool's size, each copy shown: two copies are two cards, one
-   * stacked a little behind the other (Adam, 2026-12-01: "see the card copies in the deck rather than ×4"). The full
-   * card with its words shows in the preview when it is pointed at.
+   * One copy of a card in the deck, at the card pool's size: two copies are two cards side by side (Adam, 2026-12-01:
+   * "see the card copies in the deck rather than ×4", and no stacking). The full card shows in the preview when it is
+   * pointed at. A click takes the copy out; the hero's own cards are fixed, so a click on one opens it full size.
    */
-  function deckStack(cardId: string, name: string, quantity: number, own: boolean): HTMLButtonElement {
+  function deckCard(cardId: string, name: string, quantity: number, own: boolean, copy: number): HTMLButtonElement {
     const card = cardById(cardId)!;
-    const copies = Math.max(1, quantity);
-    return h(
+    const button = h(
       "button",
       {
         type: "button",
-        class: own ? "tray-line deck-stack own" : "tray-line deck-stack",
+        class: own ? "deck-card own" : "deck-card",
         "data-deck-card": cardId,
-        "data-focus": own ? `own:${cardId}` : `tray:${cardId}`,
-        style: `--copies:${copies}`,
+        "data-focus": `${own ? "own" : "tray"}:${cardId}:${copy}`,
         "aria-label": own
-          ? `${name}, ${quantity} in the deck, one of the hero's own cards: full size`
+          ? `${name}, one of ${heroName(builder!.draft.identityCardId)}'s own cards: full size`
           : `${name}, ${quantity} in the deck, take one out`,
       },
-      ...Array.from({ length: copies }, (_, i) => {
-        const img = cardPicture(card, `stack-art copy-${i}`);
-        img.style.setProperty("--i", String(copies - 1 - i));
-        return img;
-      }),
-      h("span", { class: "tray-qty visually-hidden", text: `${quantity}×` }),
+      // One picture per copy: the pictures are kept per class and card, so each copy needs its own.
+      cardPicture(card, `deck-card-art copy-${copy}`),
     );
+    button.addEventListener("click", () => (own ? openZoom(cardId) : remove(cardId)));
+    return button;
   }
-
-  /** The hero's own cards: shown apart, locked, each opening full size; and what comes with them outside the deck. */
-  function renderHeroBand(): void {
-    if (!builder) return;
-    const band = heroBand(builder.draft);
-    const fold = h(
-      "button",
-      {
-        type: "button",
-        class: "hero-band-head fold-head",
-        id: "hero-band-title",
-        "data-focus": "fold:hero",
-        "aria-expanded": String(!layout.heroFolded),
-        title: layout.heroFolded ? `Show ${band.hero}'s own cards` : `Fold ${band.hero}'s own cards away`,
-      },
-      h("i", { class: "fold-mark", "aria-hidden": "true" }),
-      h("span", { text: `Comes with ${band.hero} · ${band.count}` }),
-      h("em", { text: layout.heroFolded ? "Locked · folded" : "Locked" }),
-    );
-    fold.addEventListener("click", () => toggleFold("hero"));
-    $("hero-band").dataset.folded = String(layout.heroFolded);
-    if (layout.heroFolded) {
-      $("hero-band").replaceChildren(fold);
-      return;
-    }
-    $("hero-band").replaceChildren(
-      fold,
-      h(
-        "ul",
-        { class: "hero-band-cards" },
-        ...band.lines.map((line) => {
-          const button = deckStack(line.cardId, line.name, line.quantity, true);
-          button.addEventListener("click", () => openZoom(line.cardId));
-          return h("li", {}, button);
-        }),
-      ),
-    );
-  }
-
-  const costSummary = (costs: readonly number[], heroCosts: readonly number[]): string =>
-    `Cards by cost: ${costs
-      .map((n, i) => `${n} at ${COST_BUCKETS[i]}${heroCosts[i] ? ` (${heroCosts[i]} the hero's own)` : ""}`)
-      .join(", ")}`;
 
   function renderLegality(): void {
     if (!builder) return;
+    $<HTMLButtonElement>("deck-undo").disabled = builder.undo.length === 0;
     const legality = legalityOf(builder.draft);
     const line = $("legality");
     const said = `${legality.legal}|${legality.line}|${legality.more}`;
@@ -1094,7 +1021,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
           h("small", { text: `${aspectCardCount(choice)} ${ASPECT_NAMES[choice]} cards + Basic` }),
           h("em", { class: "aspect-tile-note", "data-warn": leaving > 0, text: consequence }),
         );
-        tile.addEventListener("click", () => pickAspect(choice));
+        tile.addEventListener("click", () => void pickAspect(choice));
         return tile;
       }),
     );
@@ -1106,10 +1033,19 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     focus?.focus();
   }
 
-  function pickAspect(aspect: CoreAspect): void {
+  async function pickAspect(aspect: CoreAspect): Promise<void> {
     if (!builder) return;
+    const old = aspectOfDraft(builder.draft);
     const result = chooseAspect(builder.draft, aspect);
-    builder.draft = result.draft;
+    // Changing the aspect takes the old aspect's cards out: ask first (Adam, 2026-12-01). Undo brings them back.
+    if (old && result.removed > 0) {
+      const sure = await confirmBox(
+        `Changing to ${ASPECT_NAMES[aspect]} takes ${result.removed} ${ASPECT_NAMES[old]} card${result.removed === 1 ? "" : "s"} out of your deck. Change it?`,
+        `Change to ${ASPECT_NAMES[aspect]}`,
+      );
+      if (!sure || !builder) return;
+    }
+    if (result.draft !== builder.draft) change(result.draft);
     // The old aspect's chip would show nothing now.
     if (builder.filter.source === "aspect") builder.filter = { ...builder.filter, source: null };
     const dialog = $<HTMLDialogElement>("aspect-dialog");
@@ -1132,7 +1068,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       else notice("No more copies of that card can go in.");
       return;
     }
-    builder.draft = next;
+    change(next);
     notice("");
     renderBuilder();
     if (!$("zoom").hasAttribute("open")) return;
@@ -1146,10 +1082,27 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       if (card && isOwnCard(builder.draft, card)) notice("The hero's own cards are fixed.");
       return;
     }
-    builder.draft = removeCopy(builder.draft, cardId);
+    change(removeCopy(builder.draft, cardId));
     notice("");
     renderBuilder();
     if ($("zoom").hasAttribute("open")) renderZoom(cardId);
+  }
+
+  /** Every change to the cards goes through here, so Undo can step back through them. */
+  function change(next: Draft): void {
+    if (!builder) return;
+    builder.undo.push(builder.draft);
+    if (builder.undo.length > 200) builder.undo.shift();
+    builder.draft = next;
+  }
+
+  function undo(): void {
+    if (!builder) return;
+    const last = builder.undo.pop();
+    if (!last) return;
+    builder.draft = last;
+    notice("Undone.");
+    renderBuilder();
   }
 
   function notice(text: string): void {
@@ -1531,6 +1484,17 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       // Typing stays in the name: nothing else hears it.
       return true;
     }
+    if (
+      builder &&
+      (event.ctrlKey || event.metaKey) &&
+      !event.altKey &&
+      event.key.toLowerCase() === "z" &&
+      !host.querySelector("dialog[open]")
+    ) {
+      event.preventDefault();
+      undo();
+      return true;
+    }
     // Leave the browser's own shortcuts alone (Ctrl+minus zooms out, Ctrl+F finds).
     if ((event.ctrlKey || event.metaKey || event.altKey) && !event.getModifierState("AltGraph")) return false;
     setInput("keys");
@@ -1602,6 +1566,9 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
 
   $("builder-back").addEventListener("click", () => void back());
   $("deck-save").addEventListener("click", save);
+  $("deck-undo").addEventListener("click", undo);
+  $("deck-view-all").addEventListener("click", () => setDeckView("all"));
+  $("deck-view-type").addEventListener("click", () => setDeckView("type"));
   $("deck-duplicate").addEventListener("click", duplicate);
   $("deck-delete").addEventListener("click", () => void deleteDeck());
   $("deck-aspect").addEventListener("click", openAspectChoice);
