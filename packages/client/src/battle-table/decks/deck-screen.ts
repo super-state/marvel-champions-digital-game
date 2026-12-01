@@ -10,9 +10,9 @@
  *   Mouse / touch  click a pool card or row: add a copy · a row's copies picker: set the count · click a deck line: take
  *                  one out · 🔍: the card full size
  *   Keyboard       arrows move · Enter adds · Delete / Backspace / - takes out · [ ] kind · Page Up / Down cost ·
- *                  V cards / list · T deck / sample hand · R draw again · F full size
- *   Controller     D-pad moves · A adds · X takes out · LB / RB kind · LT / RT cost · View cards / list ·
- *                  Menu deck / sample hand · R3 draw again · Y full size · B back
+ *                  V cards / list · T deck / sample hand · R draw again · F full size · Q / E more deck / more cards
+ *   Controller     D-pad moves · A adds · X takes out (draws again in the sample hand) · LB / RB kind · LT / RT cost ·
+ *                  View cards / list · Menu deck / sample hand · L3 / R3 more deck / more cards · Y full size · B back
  *
  * It lives in two places. On its own page (`decks-page.ts`, `battle/decks.html`) it offers the whole Core Set pool,
  * for checking, with its own heroes view and its own controller loop. Laid over the room at the bench
@@ -134,20 +134,7 @@ const TEMPLATE = `
     <span class="builder-notice" id="builder-notice" role="status" aria-live="polite"></span>
   </header>
 
-  <div class="builder-body">
-    <section class="binder" id="binder" aria-label="Binder">
-      <div class="pool-filters" id="pool-filters"></div>
-      <div class="pool-bar">
-        <div class="view-toggle" role="group" aria-label="Show the cards as">
-          <button type="button" id="view-cards" data-focus="view:cards" title="Cards (V)">Cards</button>
-          <button type="button" id="view-list" data-focus="view:list" title="List (V)">List</button>
-        </div>
-        <p class="pool-count" id="pool-count" role="status"></p>
-        <button type="button" class="btn btn-ghost pool-clear" id="pool-clear">Clear filters</button>
-      </div>
-      <div class="binder-cards" id="binder-cards" role="list"></div>
-    </section>
-
+  <div class="builder-body" id="builder-body" data-split="even">
     <aside class="tray" id="tray" aria-label="Your deck">
       <div class="tray-head">
         <h2>Your deck</h2>
@@ -170,9 +157,26 @@ const TEMPLATE = `
       </div>
       <div class="tray-panel hand-panel" id="tray-hand" role="tabpanel" aria-labelledby="tray-tab-hand" hidden></div>
     </aside>
+
+    <section class="binder" id="binder" aria-labelledby="binder-title">
+      <h2 class="binder-title" id="binder-title">Cards you can add</h2>
+      <div class="pool-filters" id="pool-filters"></div>
+      <div class="pool-bar">
+        <div class="view-toggle" role="group" aria-label="Show the cards as">
+          <button type="button" id="view-cards" data-focus="view:cards" title="Cards (V)">Cards</button>
+          <button type="button" id="view-list" data-focus="view:list" title="List (V)">List</button>
+        </div>
+        <p class="pool-count" id="pool-count" role="status"></p>
+        <button type="button" class="btn btn-ghost pool-clear" id="pool-clear">Clear filters</button>
+      </div>
+      <div class="binder-cards" id="binder-cards" role="list"></div>
+    </section>
   </div>
 
-  <footer class="legality" id="legality" role="status" aria-live="polite"></footer>
+  <footer class="builder-foot">
+    <div class="legality" id="legality" role="status" aria-live="polite"></div>
+    <div class="layout-guide" id="layout-guide" role="group" aria-label="Screen layout"></div>
+  </footer>
 </section>
 
 <aside class="card-panel" id="card-panel" aria-hidden="true" hidden>
@@ -269,6 +273,122 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
 
   let chosenHero: string | null = null;
   let builder: BuilderState | null = null;
+
+  // ── The layout: how the screen is shared between the deck (left) and the cards to add (right) ─────────────────────
+  // Adam, 2026-12-01: the deck must be clearly visible, but a player browsing the pool should be able to give it the
+  // room; and the parts not in focus (the hero's own cards, the cost chart) fold away. Kept per browser.
+
+  type Split = "deck" | "even" | "cards";
+  const SPLITS: readonly Split[] = ["deck", "even", "cards"];
+  const SPLIT_NAMES: Readonly<Record<Split, string>> = {
+    deck: "Deck big",
+    even: "Half and half",
+    cards: "Cards big",
+  };
+  const LAYOUT_KEY = "mc-table.decks.layout";
+  interface Layout {
+    split: Split;
+    heroFolded: boolean;
+    chartFolded: boolean;
+  }
+  const layout: Layout = (() => {
+    const fallback: Layout = { split: "even", heroFolded: false, chartFolded: false };
+    try {
+      const kept = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? "null") as Partial<Layout> | null;
+      if (!kept) return fallback;
+      return {
+        split: SPLITS.includes(kept.split as Split) ? (kept.split as Split) : "even",
+        heroFolded: kept.heroFolded === true,
+        chartFolded: kept.chartFolded === true,
+      };
+    } catch {
+      return fallback;
+    }
+  })();
+  function keepLayout(): void {
+    try {
+      localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
+    } catch {
+      // Private window or storage off: the layout lasts for this visit only.
+    }
+  }
+
+  /** Steps the split one place: -1 gives the deck more room, +1 the cards to add. */
+  function stepSplit(step: -1 | 1): void {
+    const next = SPLITS[SPLITS.indexOf(layout.split) + step];
+    if (next) setSplit(next);
+  }
+
+  function setSplit(split: Split): void {
+    if (!builder || layout.split === split) return;
+    const keep = focusKey();
+    layout.split = split;
+    keepLayout();
+    renderTray();
+    renderLayoutGuide();
+    restoreFocus(keep);
+  }
+
+  /** Whether the deck pane has the room to show its cards as pictures (it is a slim list while the cards are big). */
+  const deckAsPictures = (): boolean => layout.split !== "cards";
+
+  /** The button guide at the foot of the screen: the three layouts, with the keys (or pad buttons) that step them. */
+  function renderLayoutGuide(): void {
+    $("builder-body").dataset.split = layout.split;
+    const pad = host.dataset.input === "pad";
+    const key = (keyCap: string, padCap: string, label: string, step: -1 | 1): HTMLButtonElement => {
+      const button = h(
+        "button",
+        {
+          type: "button",
+          class: "guide-key",
+          "data-focus": `guide:${step}`,
+          "aria-label": label,
+          disabled: SPLITS[SPLITS.indexOf(layout.split) + step] ? undefined : true,
+        },
+        h("kbd", { text: pad ? padCap : keyCap }),
+        h("span", { text: label }),
+      );
+      button.addEventListener("click", () => stepSplit(step));
+      return button;
+    };
+    $("layout-guide").replaceChildren(
+      key("Q", "LS", "More deck", -1),
+      h(
+        "div",
+        { class: "layout-picks" },
+        ...SPLITS.map((split) => {
+          const button = h(
+            "button",
+            {
+              type: "button",
+              class: "layout-pick",
+              "data-split": split,
+              "data-focus": `layout:${split}`,
+              "aria-pressed": String(layout.split === split),
+              "aria-label": SPLIT_NAMES[split],
+              title: SPLIT_NAMES[split],
+            },
+            h("i", { class: "layout-deck" }),
+            h("i", { class: "layout-cards" }),
+          );
+          button.addEventListener("click", () => setSplit(split));
+          return button;
+        }),
+      ),
+      key("E", "RS", "More cards", 1),
+    );
+  }
+
+  function toggleFold(part: "hero" | "chart"): void {
+    if (!builder) return;
+    const keep = focusKey();
+    if (part === "hero") layout.heroFolded = !layout.heroFolded;
+    else layout.chartFolded = !layout.chartFolded;
+    keepLayout();
+    renderTray();
+    restoreFocus(keep);
+  }
 
   const heroName = (identityCardId: string): string => heroOf(identityCardId).name;
   const aspectOfDraft = (draft: Draft): CoreAspect | undefined => draft.aspects[0];
@@ -428,6 +548,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     if (!builder) return;
     const keep = focusKey();
     const b = builder;
+    renderLayoutGuide();
     const aspect = aspectOfDraft(b.draft);
     $("binder").dataset.aspect = aspect ?? "basic";
     const badge = $("deck-aspect");
@@ -741,51 +862,71 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
         ),
       ),
     );
-    $("tray-chart").replaceChildren(
-      h(
-        "p",
-        { class: "chart-title" },
-        "Costs ",
-        h("span", { class: "chart-key", text: `${heroName(draft.identityCardId)}'s striped` }),
-      ),
-      bars,
-      resources,
+    const chartFold = h(
+      "button",
+      {
+        type: "button",
+        class: "chart-title fold-head",
+        "data-focus": "fold:chart",
+        "aria-expanded": String(!layout.chartFolded),
+        title: layout.chartFolded ? "Show the costs and resources" : "Fold the costs and resources away",
+      },
+      h("i", { class: "fold-mark", "aria-hidden": "true" }),
+      "Costs ",
+      h("span", { class: "chart-key", text: `${heroName(draft.identityCardId)}'s striped` }),
     );
+    chartFold.addEventListener("click", () => toggleFold("chart"));
+    $("tray-chart").dataset.folded = String(layout.chartFolded);
+    $("tray-chart").replaceChildren(chartFold, ...(layout.chartFolded ? [] : [bars, resources]));
 
     renderHeroBand();
 
     const groups = trayGroups(draft);
+    const pictures = deckAsPictures();
+    $("tray-groups").dataset.pictures = String(pictures);
+    /** One of the player's cards in the deck: a picture with its copies (or a line, while the deck pane is slim). */
+    const deckLine = (line: (typeof groups)[number]["lines"][number]): HTMLElement => {
+      const label = `${line.name}, ${line.quantity}, take one out`;
+      const button = pictures
+        ? h(
+            "button",
+            {
+              type: "button",
+              class: "tray-line deck-pic",
+              "data-deck-card": line.cardId,
+              "data-focus": `tray:${line.cardId}`,
+              "aria-label": label,
+            },
+            cardPicture(cardById(line.cardId)!, "deck-pic-art"),
+            h("span", { class: "tray-qty", text: `${line.quantity}×` }),
+          )
+        : h(
+            "button",
+            {
+              type: "button",
+              class: "tray-line",
+              "data-deck-card": line.cardId,
+              "data-focus": `tray:${line.cardId}`,
+              "aria-label": label,
+            },
+            h("span", { class: "tray-qty", text: `${line.quantity}×` }),
+            h("span", { class: "tray-name", text: line.name }),
+            h("span", { class: "tray-cost", text: line.cost >= 0 ? String(line.cost) : "" }),
+          );
+      button.addEventListener("click", () => remove(line.cardId));
+      return h("li", {}, button);
+    };
     $("tray-groups").replaceChildren(
       h("h3", { class: "tray-groups-title" }, "Your cards", h("span", { text: String(split.yours) })),
       ...(groups.length === 0
-        ? [h("p", { class: "tray-empty", text: "None yet. Pick cards on the left to add them." })]
+        ? [h("p", { class: "tray-empty", text: "None yet. Pick cards on the right to add them." })]
         : []),
       ...groups.map((group) =>
         h(
           "section",
           { class: "tray-group" },
           h("h3", {}, group.name, h("span", { text: String(group.count) })),
-          h(
-            "ul",
-            {},
-            ...group.lines.map((line) => {
-              const button = h(
-                "button",
-                {
-                  type: "button",
-                  class: "tray-line",
-                  "data-deck-card": line.cardId,
-                  "data-focus": `tray:${line.cardId}`,
-                  "aria-label": `${line.name}, ${line.quantity}, take one out`,
-                },
-                h("span", { class: "tray-qty", text: `${line.quantity}×` }),
-                h("span", { class: "tray-name", text: line.name }),
-                h("span", { class: "tray-cost", text: line.cost >= 0 ? String(line.cost) : "" }),
-              );
-              button.addEventListener("click", () => remove(line.cardId));
-              return h("li", {}, button);
-            }),
-          ),
+          h("ul", {}, ...group.lines.map(deckLine)),
         ),
       ),
     );
@@ -799,13 +940,28 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       band.obligation ? `${band.obligation} (obligation)` : null,
       band.nemesis ? `${band.nemesis} (nemesis)` : null,
     ].filter((part): part is string => part !== null);
+    const fold = h(
+      "button",
+      {
+        type: "button",
+        class: "hero-band-head fold-head",
+        id: "hero-band-title",
+        "data-focus": "fold:hero",
+        "aria-expanded": String(!layout.heroFolded),
+        title: layout.heroFolded ? `Show ${band.hero}'s own cards` : `Fold ${band.hero}'s own cards away`,
+      },
+      h("i", { class: "fold-mark", "aria-hidden": "true" }),
+      h("span", { text: `Comes with ${band.hero} · ${band.count}` }),
+      h("em", { text: layout.heroFolded ? "Locked · folded" : "Locked" }),
+    );
+    fold.addEventListener("click", () => toggleFold("hero"));
+    $("hero-band").dataset.folded = String(layout.heroFolded);
+    if (layout.heroFolded) {
+      $("hero-band").replaceChildren(fold);
+      return;
+    }
     $("hero-band").replaceChildren(
-      h(
-        "h3",
-        { class: "hero-band-head", id: "hero-band-title" },
-        h("span", { text: `Comes with ${band.hero} · ${band.count}` }),
-        h("em", { text: "Locked" }),
-      ),
+      fold,
       h(
         "div",
         {
@@ -1375,6 +1531,8 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   const setInput = (kind: "mouse" | "keys" | "pad"): void => {
     if (host.dataset.input === kind) return;
     host.dataset.input = kind;
+    // The button guide shows the keys or the pad's buttons, whichever is in the player's hands.
+    if (builder) renderLayoutGuide();
     // A panel the keys or the pad opened goes when the mouse takes over; hovering opens its own.
     if (kind === "mouse") hidePanel();
     else {
@@ -1449,6 +1607,14 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     if ((event.key === "PageUp" || event.key === "PageDown") && !host.querySelector("dialog[open]")) {
       event.preventDefault();
       stepCost(event.key === "PageDown" ? 1 : -1);
+      return true;
+    }
+    if (
+      (event.key === "q" || event.key === "Q" || event.key === "e" || event.key === "E") &&
+      !host.querySelector("dialog[open]")
+    ) {
+      event.preventDefault();
+      stepSplit(event.key.toLowerCase() === "q" ? -1 : 1);
       return true;
     }
     if ((event.key === "v" || event.key === "V") && !host.querySelector("dialog[open]")) {
@@ -1549,6 +1715,10 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
         else if (chosenHero) closeDeckChoice();
         return;
       case GAMEPAD_BUTTON.x: {
+        if (builder && !dialog && builder.trayTab === "hand") {
+          drawAgain();
+          return;
+        }
         const card = focusedCard() ?? openZoomCard();
         if (card && builder) remove(card);
         return;
@@ -1567,8 +1737,11 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       case GAMEPAD_BUTTON.menu:
         if (builder && !dialog) setTrayTab(builder.trayTab === "deck" ? "hand" : "deck");
         return;
+      case GAMEPAD_BUTTON.l3:
+        if (builder && !dialog) stepSplit(-1);
+        return;
       case GAMEPAD_BUTTON.r3:
-        if (builder && !dialog && builder.trayTab === "hand") drawAgain();
+        if (builder && !dialog) stepSplit(1);
         return;
       case GAMEPAD_BUTTON.l1:
         if (builder && !dialog) stepKind(-1);

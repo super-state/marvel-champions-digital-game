@@ -234,12 +234,26 @@ body.decks-page {
   font-size: 14px;
 }
 
+/* The deck on the left, the cards to add on the right; the button guide at the foot shares the screen between them
+   (Adam, 2026-12-01): half and half, the deck big, or the cards big with the deck a slim list. */
 .decks .builder-body {
   display: grid;
   flex: 1;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 14px;
   min-height: 0;
+  transition: grid-template-columns 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.decks .builder-body[data-split="deck"] {
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 27%);
+}
+.decks .builder-body[data-split="cards"] {
+  grid-template-columns: minmax(280px, 24%) minmax(0, 1fr);
+}
+.decks .binder-title {
+  margin: 0;
+  padding: 12px 14px 0;
+  font: 800 18px/1.2 var(--font-ui);
 }
 
 .decks .binder {
@@ -1057,14 +1071,22 @@ body.decks-page {
   text-align: right;
 }
 
-.decks .legality {
+.decks .builder-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 10px 24px;
   margin: 12px calc(-1 * clamp(16px, 3vw, 40px)) 0;
-  padding: 12px clamp(16px, 3vw, 40px) calc(12px + env(safe-area-inset-bottom));
+  padding: 10px clamp(16px, 3vw, 40px) calc(10px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
   background: #0a1118f2;
+}
+.decks .legality {
+  display: flex;
+  flex: 1 1 320px;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
   font-weight: 700;
 }
 .decks .legality-mark {
@@ -1190,7 +1212,7 @@ body.decks-page {
   .decks .tray-scroll {
     overflow: visible;
   }
-  .decks .legality {
+  .decks .builder-foot {
     position: sticky;
     bottom: 0;
     z-index: 5;
@@ -1266,5 +1288,202 @@ body.decks-page {
 @media (prefers-reduced-motion: reduce) {
   .decks * {
     transition: none !important;
+  }
+}
+
+/* ── The button guide: how the screen is shared (Q / E, or L3 / R3 on a pad) ── */
+.decks .layout-guide {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+.decks .guide-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 6px;
+  border: none;
+  background: none;
+  color: var(--text-2);
+  font: 700 14px/1 var(--font-ui);
+  cursor: var(--cursor-hand, pointer);
+}
+.decks .guide-key:hover:not(:disabled),
+.decks .guide-key:focus-visible {
+  color: var(--text);
+}
+.decks .guide-key:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.decks .guide-key kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 3px;
+  border-radius: 7px;
+  background: linear-gradient(180deg, #2a3646, #1a2330);
+  color: var(--text);
+  font: 800 13px/1 var(--font-ui);
+  box-sizing: border-box;
+}
+.decks[data-input="pad"] .guide-key kbd {
+  border-radius: 50%;
+  border-bottom-width: 1px;
+  min-width: 32px;
+  height: 32px;
+  font-size: 11px;
+}
+.decks .layout-picks {
+  display: flex;
+  gap: 6px;
+}
+/* Each layout drawn as a little screen: the deck's share gold, the cards' share grey. */
+.decks .layout-pick {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  width: 46px;
+  height: 30px;
+  padding: 4px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 6px;
+  background: #0d151d;
+  cursor: var(--cursor-hand, pointer);
+  box-sizing: border-box;
+}
+.decks .layout-pick[data-split="deck"] {
+  grid-template-columns: 3fr 1fr;
+}
+.decks .layout-pick[data-split="cards"] {
+  grid-template-columns: 1fr 3fr;
+}
+.decks .layout-pick i {
+  border-radius: 2px;
+}
+.decks .layout-deck {
+  background: color-mix(in srgb, var(--gold) 55%, #0d151d);
+}
+.decks .layout-cards {
+  background: #3b4757;
+}
+.decks .layout-pick[aria-pressed="true"] {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 35%, transparent);
+}
+.decks .layout-pick[aria-pressed="true"] .layout-deck {
+  background: var(--gold);
+}
+.decks .layout-pick[aria-pressed="true"] .layout-cards {
+  background: #8996a8;
+}
+
+/* ── Parts of the deck pane that fold away ── */
+.decks .fold-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 2px 0;
+  border: none;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: var(--cursor-hand, pointer);
+}
+.decks .hero-band-head.fold-head em {
+  margin-left: auto;
+}
+.decks .fold-mark {
+  flex: none;
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 6px solid currentColor;
+  transition: transform 160ms;
+}
+.decks .fold-head[aria-expanded="false"] .fold-mark {
+  transform: rotate(-90deg);
+}
+.decks .hero-band[data-folded="true"] .hero-band-head {
+  margin: 0;
+}
+.decks .tray-chart[data-folded="true"] {
+  grid-template-rows: auto;
+}
+.decks .tray-chart .chart-title {
+  grid-column: 1 / -1;
+}
+.decks .tray-chart .cost-bars {
+  grid-row: 2;
+}
+.decks .tray-chart .resource-chips {
+  grid-row: 2;
+}
+
+/* ── The deck as pictures (while it has the room) ── */
+.decks .builder-body:not([data-split="cards"]) .hero-band-cards {
+  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+}
+.decks .tray-groups[data-pictures="true"] ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+.decks .builder-body[data-split="deck"] .tray-groups[data-pictures="true"] ul {
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+}
+.decks .tray-line.deck-pic {
+  position: relative;
+  display: block;
+  min-height: 0;
+  padding: 0;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 6%/4.3%;
+  background: var(--bg-2);
+  aspect-ratio: var(--card-ratio);
+  overflow: hidden;
+  box-shadow: var(--shadow-1);
+  transition: transform 120ms;
+}
+.decks .tray-line.deck-pic:hover,
+.decks .tray-line.deck-pic:focus-visible {
+  border-color: var(--gold);
+  background: var(--bg-2);
+  transform: translateY(-3px);
+}
+.decks .deck-pic-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.decks .deck-pic .tray-qty {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: #070c12e0;
+  color: var(--gold);
+  font: 900 13px/1.4 var(--font-ui);
+}
+
+@media (max-width: 899px) {
+  .decks .builder-body[data-split] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .decks .layout-guide {
+    display: none;
+  }
+  /* One column on a phone: the cards to add first, as before, then the deck. */
+  .decks .binder {
+    order: -1;
   }
 }

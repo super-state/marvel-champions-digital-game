@@ -366,3 +366,34 @@ test.describe("at phone width", () => {
     await expect(page.locator("#zoom")).not.toHaveAttribute("open", "");
   });
 });
+
+test("the screen is shared between the deck and the cards to add, and parts of the deck fold away", async ({
+  page,
+}) => {
+  await page.goto("/battle/decks.html?hero=01001a&deck=starter");
+  const body = page.locator("#builder-body");
+  test.skip((page.viewportSize()?.width ?? 0) < 900, "a phone shows one column, with no layout guide");
+  // Half and half at first: the deck as pictures, beside the cards to add.
+  await expect(body).toHaveAttribute("data-split", "even");
+  await expect(page.locator("#tray-groups .deck-pic").first()).toBeVisible();
+  // Q gives the deck more room; E twice gives the cards most of it, the deck a slim list.
+  await page.locator(".binder-card").first().focus();
+  await page.keyboard.press("q");
+  await expect(body).toHaveAttribute("data-split", "deck");
+  await page.keyboard.press("e");
+  await page.keyboard.press("e");
+  await expect(body).toHaveAttribute("data-split", "cards");
+  await expect(page.locator("#tray-groups .deck-pic")).toHaveCount(0);
+  await expect(page.locator("#tray-groups .tray-line").first()).toBeVisible();
+  // The little screens in the guide pick a layout straight.
+  await page.locator('.layout-pick[data-split="even"]').click();
+  await expect(body).toHaveAttribute("data-split", "even");
+  // The hero's own cards and the cost chart fold away, and stay folded after a reload.
+  await page.locator("#hero-band .fold-head").click();
+  await expect(page.locator(".hero-mini")).toHaveCount(0);
+  await page.locator("#tray-chart .fold-head").click();
+  await expect(page.locator("#tray-chart .cost-bars")).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator("#hero-band .fold-head")).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator("#tray-chart .fold-head")).toHaveAttribute("aria-expanded", "false");
+});
