@@ -9,7 +9,6 @@
   --leadership: #4d8ff0;
   --protection: #3fbf6a;
   --basic: #9aa5ae;
-  --own-stripes: repeating-linear-gradient(135deg, var(--hero) 0 4px, #3c86c7 4px 8px);
   --card-ratio: 63 / 88;
   /* One card size on the whole builder screen, the card pool and the deck alike (Adam, 2026-12-01). */
   --card-w: 150px;
@@ -202,7 +201,7 @@ body.decks-page {
   flex-direction: column;
   height: 100vh;
   height: 100dvh;
-  padding-top: 12px;
+  padding-top: 20px;
 }
 .decks .decks-builder {
   display: flex;
@@ -214,8 +213,8 @@ body.decks-page {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  padding-bottom: 10px;
+  gap: 12px;
+  padding: 0 0 20px;
 }
 .decks .deck-name input {
   width: min(320px, 50vw);
@@ -231,6 +230,7 @@ body.decks-page {
 .decks .builder-actions {
   display: flex;
   gap: 8px;
+  margin-left: auto;
 }
 .decks .builder-notice {
   flex: 1 1 200px;
@@ -280,7 +280,7 @@ body.decks-page {
 .decks .binder-title,
 .decks .tray-head h2 {
   margin: 0;
-  font: 900 italic 20px/1.1 var(--font-ui);
+  font: 900 20px/1.1 var(--font-ui);
   letter-spacing: 0.01em;
   text-transform: uppercase;
 }
@@ -857,6 +857,7 @@ body.decks-page {
 }
 .decks .tray-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
@@ -881,12 +882,13 @@ body.decks-page {
   color: var(--text-2);
   font-size: 13px;
 }
+/* The deck's size: a plain thin bar, the hero's cards then the player's, with the legal size marked by two ticks. */
 .decks .split-bar {
   position: relative;
-  height: 10px;
-  margin: 8px 0 4px;
-  border-radius: 5px;
-  background: var(--bg-3);
+  height: 6px;
+  margin: 10px 0 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
 }
 .decks .split-bar i {
   position: absolute;
@@ -896,8 +898,8 @@ body.decks-page {
 .decks .split-hero {
   left: 0;
   width: var(--hero-w, 0);
-  border-radius: 5px 0 0 5px;
-  background: var(--own-stripes);
+  border-radius: 3px 0 0 3px;
+  background: color-mix(in srgb, var(--text) 45%, transparent);
 }
 .decks .split-yours {
   left: var(--hero-w, 0);
@@ -907,18 +909,11 @@ body.decks-page {
 .decks .split-range {
   left: var(--range-from, 80%);
   width: var(--range-w, 20%);
-  top: -4px !important;
-  bottom: -4px !important;
-  border: 1.5px dashed var(--heal);
-  border-radius: 4px;
+  top: -3px !important;
+  bottom: -3px !important;
+  border-left: 2px solid var(--text-2);
+  border-right: 2px solid var(--text-2);
   box-sizing: border-box;
-}
-.decks .chart-key {
-  margin-left: 6px;
-  padding-left: 16px;
-  background: var(--own-stripes) left center / 11px 9px no-repeat;
-  letter-spacing: 0.04em;
-  text-transform: none;
 }
 .decks [data-resource="physical"] {
   --res: var(--physical);
@@ -1366,6 +1361,24 @@ body.decks-page {
   outline: 2px solid var(--gold);
   outline-offset: -1px;
 }
+/* Hide the hero's own cards in the All view. */
+.decks .deck-hide-hero {
+  margin-left: auto;
+  padding: 5px 12px;
+  border: 1px solid var(--line, #ffffff26);
+  border-radius: 999px;
+  background: none;
+  color: var(--text-2);
+  font: 700 12px/1 var(--font-ui);
+  cursor: var(--cursor-hand, pointer);
+}
+.decks .deck-hide-hero[aria-pressed="true"] {
+  border-color: var(--text-2);
+  color: var(--text);
+}
+.decks .deck-hide-hero:not([hidden]) + .deck-views {
+  margin-left: 0;
+}
 /* How the deck is laid out: every card, or the player's cards by type. */
 .decks .deck-views {
   display: flex;
@@ -1390,6 +1403,14 @@ body.decks-page {
 }
 
 @media (max-width: 899px) {
+  /* A phone keeps the tighter top bar: every line of height counts there. */
+  .decks[data-view="builder"] {
+    padding-top: 12px;
+  }
+  .decks .builder-bar {
+    gap: 10px;
+    padding-bottom: 10px;
+  }
   .decks .builder-body,
   .decks .builder-body[style] {
     grid-template-columns: minmax(0, 1fr) !important;

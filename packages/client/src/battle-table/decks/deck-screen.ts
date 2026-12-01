@@ -122,15 +122,16 @@ const TEMPLATE = `
       <input id="deck-name" type="text" maxlength="40" autocomplete="off" spellcheck="false" />
     </label>
     <button type="button" class="aspect-badge" id="deck-aspect" title="The deck's aspect: change it"></button>
+    <span class="builder-notice" id="builder-notice" role="status" aria-live="polite"></span>
+    <!-- Back on the left, going on (Save) at the far right (Adam, 2026-12-01). -->
     <div class="builder-actions">
       <button type="button" class="btn btn-ghost" id="deck-undo" title="Undo the last change (Ctrl+Z)" disabled>
         ↶ Undo
       </button>
-      <button type="button" class="btn btn-primary" id="deck-save">Save</button>
-      <button type="button" class="btn btn-secondary" id="deck-duplicate">Duplicate</button>
       <button type="button" class="btn btn-ghost" id="deck-delete">Delete</button>
+      <button type="button" class="btn btn-secondary" id="deck-duplicate">Duplicate</button>
+      <button type="button" class="btn btn-primary" id="deck-save">Save</button>
     </div>
-    <span class="builder-notice" id="builder-notice" role="status" aria-live="polite"></span>
   </header>
 
   <div class="builder-body" id="builder-body" data-split="even">
@@ -144,6 +145,7 @@ const TEMPLATE = `
       <div class="tray-head">
         <h2>Your deck</h2>
         <p class="tray-total" id="tray-total"></p>
+        <button type="button" class="deck-hide-hero" id="deck-hide-hero" data-focus="deck-hide-hero"></button>
         <div class="deck-views" role="group" aria-label="How the deck is laid out">
           <button type="button" class="deck-view" id="deck-view-all" data-focus="deck-view:all">All</button>
           <button type="button" class="deck-view" id="deck-view-type" data-focus="deck-view:type">By type</button>
@@ -306,10 +308,12 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     share: number;
     /** The deck laid out as every card at once, the hero's own among them, or the player's cards by type. */
     deckView: DeckView;
+    /** The All view without the hero's own cards. */
+    hideHero: boolean;
   }
   const clampShare = (share: number): number => Math.min(MAX_SHARE, Math.max(MIN_SHARE, share));
   const layout: Layout = (() => {
-    const fallback: Layout = { share: SPLIT_SHARE.even, deckView: "all" };
+    const fallback: Layout = { share: SPLIT_SHARE.even, deckView: "all", hideHero: false };
     try {
       const kept = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? "null") as
         | (Partial<Layout> & { split?: Split })
@@ -319,7 +323,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
         typeof kept.share === "number" && Number.isFinite(kept.share)
           ? clampShare(kept.share)
           : (SPLIT_SHARE[kept.split ?? "even"] ?? SPLIT_SHARE.even);
-      return { share, deckView: kept.deckView === "type" ? "type" : "all" };
+      return { share, deckView: kept.deckView === "type" ? "type" : "all", hideHero: kept.hideHero === true };
     } catch {
       return fallback;
     }
@@ -452,6 +456,15 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       ),
       key("E", "RS", "More card pool", 1),
     );
+  }
+
+  function toggleHideHero(): void {
+    if (!builder) return;
+    const keep = focusKey();
+    layout.hideHero = !layout.hideHero;
+    keepLayout();
+    renderTray();
+    restoreFocus(keep);
   }
 
   function setDeckView(view: DeckView): void {
@@ -799,16 +812,23 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     const copies = (cardId: string, name: string, quantity: number, own: boolean): HTMLElement[] =>
       Array.from({ length: quantity }, (_, i) => deckCard(cardId, name, quantity, own, i));
 
+    const hideHero = $<HTMLButtonElement>("deck-hide-hero");
+    hideHero.hidden = layout.deckView !== "all";
+    hideHero.textContent = layout.hideHero ? `Show ${heroName(draft.identityCardId)}'s cards` : "Hide hero cards";
+    hideHero.setAttribute("aria-pressed", String(layout.hideHero));
+
     if (layout.deckView === "all") {
-      // Every card in the deck at once, each copy its own card, the hero's own among them (Adam, 2026-12-01: "all card
-      // view, just line them all up in one go. Don't stack on top of each other").
+      // Every card in the deck at once, each copy its own card (Adam, 2026-12-01: "all card view, just line them all up
+      // in one go. Don't stack on top of each other"). The hero's own cards come first, since they can't change, and
+      // can be hidden.
+      const byKind = <T extends { kind: DeckKind; cost: number; name: string }>(a: T, b: T): number =>
+        DECK_KINDS.indexOf(a.kind) - DECK_KINDS.indexOf(b.kind) || a.cost - b.cost || a.name.localeCompare(b.name);
       const lines = [
-        ...heroBand(draft).lines.map((line) => ({ ...line, own: true })),
-        ...trayGroups(draft).flatMap((group) => group.lines.map((line) => ({ ...line, kind: group.kind, own: false }))),
-      ].sort(
-        (a, b) =>
-          DECK_KINDS.indexOf(a.kind) - DECK_KINDS.indexOf(b.kind) || a.cost - b.cost || a.name.localeCompare(b.name),
-      );
+        ...(layout.hideHero ? [] : heroBand(draft).lines.map((line) => ({ ...line, own: true }))),
+        ...trayGroups(draft)
+          .flatMap((group) => group.lines.map((line) => ({ ...line, kind: group.kind, own: false })))
+          .sort(byKind),
+      ];
       $("tray-groups").replaceChildren(
         list(lines.flatMap((line) => copies(line.cardId, line.name, line.quantity, line.own))),
       );
@@ -1568,6 +1588,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   $("deck-save").addEventListener("click", save);
   $("deck-undo").addEventListener("click", undo);
   $("deck-view-all").addEventListener("click", () => setDeckView("all"));
+  $("deck-hide-hero").addEventListener("click", toggleHideHero);
   $("deck-view-type").addEventListener("click", () => setDeckView("type"));
   $("deck-duplicate").addEventListener("click", duplicate);
   $("deck-delete").addEventListener("click", () => void deleteDeck());

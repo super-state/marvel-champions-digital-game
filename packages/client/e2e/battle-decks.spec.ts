@@ -428,4 +428,11 @@ test("the screen is shared between the deck and the card pool, and the deck show
   await expect(page.locator("#deck-view-type")).toHaveAttribute("aria-pressed", "true");
   await page.locator("#deck-view-all").click();
   await expect(page.locator("#tray-groups .deck-card")).toHaveCount(40);
+  // All shows the hero's own cards first, since they can't change; they hide at a press.
+  await expect(page.locator("#tray-groups .deck-card").first()).toHaveClass(/own/);
+  await page.locator("#deck-hide-hero").click();
+  await expect(page.locator("#tray-groups .deck-card")).toHaveCount(25);
+  await expect(page.locator("#deck-hide-hero")).toHaveText("Show Spider-Man's cards");
+  await page.locator("#deck-hide-hero").click();
+  await expect(page.locator("#tray-groups .deck-card")).toHaveCount(40);
 });
