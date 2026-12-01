@@ -180,7 +180,7 @@ function fit(g: CanvasRenderingContext2D, text: string, weight: number, size: nu
 /**
  * A deck box's front, printed as a fan's folded card deck box is (Adam, 2026-12-01, with photos of them): the hero's
  * main colour edge to edge under comic halftone dots, "Hero deck" across the lid, the hero's art (cut from their card)
- * in a window under the lid with a slanted foot edged in their second colour (`hero-colours.ts`), and their name and
+ * in a window under the lid edged in their second colour (`hero-colours.ts`), and their name and
  * alter ego below it. Everything that reaches the front's edges is the main colour, as on the sides, so the card reads
  * as one sheet folded round the box. No aspect on the box: a hero's decks can be any aspect.
  */
@@ -194,43 +194,28 @@ function frontPrint(hero: ShelfHero, scan: HTMLImageElement | null, lit: boolean
   // The lid (the top 88 of 560, `LID`): the box's own lift-off lid, so the art starts under it (Adam, 2026-12-01).
   g.font = "800 22px 'Public Sans', sans-serif";
   inked(g, "H E R O   D E C K", 200, 46, 5);
-  // The art window: the top of the hero's card, its foot slanting down to the left.
-  const window = () => {
-    g.beginPath();
-    g.moveTo(18, 106);
-    g.lineTo(382, 106);
-    g.lineTo(382, 372);
-    g.lineTo(18, 404);
-    g.closePath();
-  };
-  g.save();
-  g.lineJoin = "miter";
-  window();
-  g.strokeStyle = "#0b0705";
-  g.lineWidth = 18;
-  g.stroke();
-  g.strokeStyle = accent;
-  g.lineWidth = 11;
-  g.stroke();
-  window();
-  g.clip();
+  // The art window, as the boxes first had it (Adam, 2026-12-01: the slanted one stretched and cropped the art): the
+  // top of the hero's card, square, under the lid, edged in black and the hero's second colour.
+  g.fillStyle = "#0b0705";
+  g.fillRect(18, 88, 364, 260);
+  g.fillStyle = accent;
+  g.fillRect(22, 92, 356, 252);
   if (scan) {
     const w = scan.naturalWidth || scan.width;
     const h = scan.naturalHeight || scan.height;
     // Clear of the stat badges down its left side and the title above.
-    g.drawImage(scan, w * 0.2, h * 0.13, w * 0.78, h * 0.34, 18, 106, 364, 298);
+    g.drawImage(scan, w * 0.2, h * 0.1, w * 0.78, h * 0.39, 26, 96, 348, 244);
   } else {
     g.fillStyle = "#2a221a";
-    g.fillRect(18, 106, 364, 298);
+    g.fillRect(26, 96, 348, 244);
   }
-  g.restore();
   // The name and the alter ego, in the boxes' own lettering.
   const name = hero.name.toUpperCase();
   fit(g, name, 900, 46, 350);
-  inked(g, name, 200, 460);
+  inked(g, name, 200, 420);
   if (hero.alterEgo !== hero.name) {
     fit(g, hero.alterEgo, 700, 24, 340);
-    inked(g, hero.alterEgo, 200, 506, 6);
+    inked(g, hero.alterEgo, 200, 466, 6);
   }
   folds(g, 400, 560);
   seam(g, 400, 560);
