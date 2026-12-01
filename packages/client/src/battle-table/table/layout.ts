@@ -158,7 +158,11 @@ export function layout(this: BattleTable): void {
   if (!this._fittingPiles) this._pileSpread = null;
   const pileSpread = this._pileSpread ?? Math.min(w * 0.385, h * 0.75);
   const pileX = w * 0.5 + pileSpread;
-  const pileY = h * 0.505;
+  // The hero's row and the player's piles step down into the room above the hand when a third row of schemes would
+  // come down onto the player's deck (worked out with the schemes, below; Adam, 2026-12-01: "you could have just moved
+  // the whole hero row down a bit ... there's definitely a gap between the card hand and the hero row").
+  const heroDrop = this._heroDrop;
+  const pileY = h * 0.505 + heroDrop;
   const base = this._point(pileX, pileY, 0.025);
   // The encounter deck and its discard pile are full size, like the player's. Until anything has been discarded the
   // deck stands level with the villain's row, in line with the minions; once there is a discard pile the deck steps
@@ -207,6 +211,7 @@ export function layout(this: BattleTable): void {
     if (!out) position.x = base.x;
     return { position, scale };
   };
+  const encounterWidth = piles.width;
   let encounterGoal = encounterPile(piles.deckY);
   this._hoverFootprint = null;
   this._hoverRest = null;
@@ -271,22 +276,34 @@ export function layout(this: BattleTable): void {
   // Rows of schemes a little more than a card's depth apart: room below each for its threat label and a small gap,
   // no more (Adam, 2026-11-23: "the schemes could be a little closer together").
   const schemeStep = schemeScale * 1.42;
-  // The main scheme stands nearest the villain; the side schemes fill leftwards across the free mat, a card's width
-  // and a gap apart (Adam, 2026-11-22: use the space).
+  // The main scheme stands nearest the villain; the side schemes fill leftwards across the free mat first, a card's
+  // width and a gap apart, and only stack upwards once a row has no more room (Adam, 2026-11-22: use the space).
   const schemeColumn = schemeScale * (HEIGHT + 0.3);
-  // A block of two rows rather than one long line or one tall column, even where that reaches further left than the
-  // encounter deck reaches right: the table widens a little to fit them (Adam, 2026-11-23: "extend the map a little
-  // bit ... and create two rows"). Never a third row: past four schemes the block gains a column instead. A third row's
-  // lowest card came down onto the player's deck (Goblin Nation's busiest table, the main scheme and four side
-  // schemes, `?scene=goblincrowd`, 2026-11-30).
-  const schemeColumns = Math.max(1, Math.ceil(schemes.length / 2));
+  // No further left than the table reaches on the right (the encounter deck), so the villain stays in the middle
+  // without the whole table shrinking; and in a block of two rows rather than one long line (Adam, 2026-11-22).
+  const leftEdge = Math.max(w * 0.035, w * 0.5 - pileSpread - encounterWidth * 0.75);
+  const leftmost = this._point(leftEdge, enemyRow, schemeElevation).x + (schemeScale * HEIGHT) / 2;
+  const roomFor = Math.max(1, Math.floor((schemeOrigin.x - leftmost) / schemeColumn) + 1);
+  // Three or more always make a block of two columns, even where that reaches past the left edge above: the table
+  // widens a little to fit them, rather than standing them in one tall column (Adam, 2026-11-23: "extend the map a
+  // little bit ... and create two rows").
+  const schemeColumns = Math.min(
+    Math.max(roomFor, schemes.length >= 3 ? 2 : 1),
+    Math.max(1, Math.ceil(schemes.length / 2)),
+  );
   // Two or more rows stand as a block centred on the villain's middle, the gap between them level with it, rather
   // than one row at his middle and the rest up the mat (Adam, 2026-11-23).
   const schemeRows = Math.ceil(schemes.length / schemeColumns);
   const schemeDrop = ((schemeRows - 1) * schemeStep) / 2;
+  // In a block of three or more rows, the top row fills from the left: a fifth scheme stands top left, a sixth beside
+  // it on the right (Adam, 2026-12-01: "you could have kept the layout ... with the 2 columns, and you could have put
+  // the 5th one up at the top left ... the 6th one should go where that one is").
+  const topRowFromLeft = (i: number) => schemeRows >= 3 && Math.floor(i / schemeColumns) === schemeRows - 1;
+  const schemeRowsY: number[] = [];
   schemes.forEach((card, i) => {
     const position = schemeOrigin.clone();
-    position.x -= (i % schemeColumns) * schemeColumn;
+    const column = topRowFromLeft(i) ? schemeColumns - 1 - (i % schemeColumns) : i % schemeColumns;
+    position.x -= column * schemeColumn;
     position.z += schemeDrop - Math.floor(i / schemeColumns) * schemeStep;
     const projected = this._scratch.copy(position).project(this._camera);
     const x = (projected.x + 1) * w * 0.5;
@@ -295,7 +312,28 @@ export function layout(this: BattleTable): void {
     const right = (position.project(this._camera).x + 1) * w * 0.5;
     // An upright card among the schemes (the environment) stands a little smaller, so it is no taller than a row.
     poseEnemy(card, x, y, (right - x) * (card.landscape ? 1 : UPRIGHT_AMONG_SCHEMES));
+    if (i % schemeColumns === 0) schemeRowsY.push(y);
   });
+  // A third row of schemes reaches down towards the hero's row: the lowest row's threat label (half a row's step
+  // below its middle) must clear the top of the player's deck, so the hero's row and the piles step down by as much.
+  // Two rows never move it. Laid out again once with the new drop when it changes.
+  let wantedDrop = 0;
+  if (schemeRows >= 3) {
+    const [lowest, next] = [schemeRowsY[0]!, schemeRowsY[1]!];
+    const schemesBottom = lowest + (lowest - next) * 0.5;
+    const deckTop = h * 0.505 - playerPileWidth * 0.555 - playerPileWidth * 0.1;
+    wantedDrop = Math.max(0, Math.ceil(schemesBottom + h * 0.035 - deckTop));
+  }
+  if (Math.abs(wantedDrop - this._heroDrop) > 1 && !this._droppingHero) {
+    this._heroDrop = wantedDrop;
+    this._droppingHero = true;
+    try {
+      this._layout();
+    } finally {
+      this._droppingHero = false;
+    }
+    return;
+  }
   // Encounter cards dealt and still waiting to be revealed lie facedown at the right end of the minions' row (below).
   // A minion that comes out while some still wait (Sandman off the first of several) would land on top of them, so it
   // stands aside in the open space below them until they have all been revealed, then slides into the row (Adam,
@@ -494,8 +532,8 @@ export function layout(this: BattleTable): void {
     standing.push({
       left: w / 2 - half,
       right: w / 2 + half,
-      top: h * 0.532 - playWidth * HEIGHT * 0.5,
-      bottom: h * 0.532 + playWidth * HEIGHT * 0.62,
+      top: h * 0.532 + heroDrop - playWidth * HEIGHT * 0.5,
+      bottom: h * 0.532 + heroDrop + playWidth * HEIGHT * 0.62,
     });
   }
   // The piles at the mat's sides, each with its count below it: the player's deck and discard pile, and the
@@ -737,7 +775,7 @@ export function layout(this: BattleTable): void {
     return center;
   });
   const first = centers[0]!;
-  const rowY = h * 0.532;
+  const rowY = h * 0.532 + heroDrop;
   const posePermanent = (card: TableCard, x: number, elevation: number) => {
     onBoard.add(card.id);
     if (card.id === state.staged?.id) {
@@ -957,7 +995,7 @@ export function layout(this: BattleTable): void {
   const pileWidth = Math.min(w * 0.125, h * 0.125);
   const discardGoal = { position: base.clone(), scale: this._point(pileX + pileWidth, pileY, 0.025).x - base.x };
   const deckX = w * 0.5 - pileSpread,
-    deckY = h * 0.505;
+    deckY = pileY;
   const deckCenter = this._point(deckX, deckY, 0.025);
   const deckGoal = {
     position: deckCenter,

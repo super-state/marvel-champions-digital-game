@@ -53,8 +53,11 @@ Healing, the indirect split and the busiest table, each with a debug scene and m
 2. **Indirect damage split** (`pumpkin`): shown. Each character is struck from Pumpkin Bombs in turn, about 1.5 s apart.
 3. **Goblin Nation's busiest table** (`goblincrowd`: main scheme and four side schemes, six minions, Goblin Glider and
    Hysteria on the Goblin; failure pattern 10). Two things fixed:
-   - a third row of schemes put Goblin Nation on the player's deck at every screen size. Schemes now never take more
-     than two rows; past four the block gains a column (`table/layout.ts`). The browser test failed before the fix.
+   - a third row of schemes put Goblin Nation on the player's deck at every screen size. The schemes keep their two
+     columns; the top row fills from the left (a fifth scheme top left, a sixth top right), and the hero's row and the
+     player's piles step down into the room above the hand until the lowest scheme's label clears the deck
+     (`table/layout.ts`, Adam's direction, 2026-12-01, after a three-column try he turned down). The browser test failed
+     before the fix.
    - Hysteria was stamped "Nothing to do" just before dealing its extra boost card: an ability that changes the
      activation in progress (`modifyAttack`) works outside its own frame, so it is never idle now (`model.ts`; the
      mutagen audit checks it).
