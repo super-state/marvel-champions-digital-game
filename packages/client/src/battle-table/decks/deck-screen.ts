@@ -104,7 +104,7 @@ export interface DeckScreen {
 const TEMPLATE = `
 <section class="decks-heroes" id="view-heroes" aria-labelledby="heroes-title">
   <header class="decks-head">
-    <h1 id="heroes-title">Heroes &amp; Decks</h1>
+    <h1 id="heroes-title">Deck customization</h1>
     <p class="decks-sub">Pick a hero, then a deck to play or build.</p>
   </header>
   <div class="hero-boxes" id="hero-boxes"></div>

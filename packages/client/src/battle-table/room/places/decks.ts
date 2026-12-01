@@ -69,7 +69,7 @@ export const decks = furniturePlace({
   // Drawn backed onto the left wall, stood on the back wall behind the games table (`seats.ts`).
   seat: HERO_SEAT,
   backdrop: true,
-  label: "Heroes & Decks",
+  label: "Deck customization",
   promise: "a deck box for each hero, and the card binder to build decks with.",
   view(out, aspect) {
     // Square on to the shelf, near enough that it fills the screen's width (clear of the title in the top corner). A
@@ -250,7 +250,7 @@ export function askForHero(ask: HeroRequest | null) {
 let heading: HTMLElement | null = null;
 let eyebrow: HTMLElement | null = null;
 function showAsk() {
-  if (heading) heading.textContent = request ? "Pick your hero" : "Heroes & Decks";
+  if (heading) heading.textContent = request ? "Pick your hero" : "Deck customization";
   if (eyebrow) eyebrow.textContent = request ? `Campaign · ${request.forName}` : "Marvel Champions";
   if (hint) hint.textContent = shownCount ? (request ? "Pick a hero, then Play as" : "Pick a hero") : "No heroes match";
 }
@@ -825,7 +825,7 @@ function openDeck(hero: BenchHero, deck: string) {
       heroes: heroes.map((each) => each.card.identityCardId),
       aspects: TABLE_ASPECTS,
       store,
-      backLabel: `‹ ${heading?.textContent ?? "Heroes & Decks"}`,
+      backLabel: `‹ ${heading?.textContent ?? "Deck customization"}`,
       onExit: () => {
         const was = building;
         building = null;

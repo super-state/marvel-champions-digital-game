@@ -82,7 +82,7 @@ test.describe("battle table: the room", () => {
     // Held back for release (Adam, 2026-11-28): Free Play, Heroes & Decks and Trophies & Stats stay on the menu as
     // "Coming soon", and choosing one goes nowhere. Campaign and Settings are the only ways in.
     await expect(menu.locator('[aria-disabled="true"]')).toHaveCount(3);
-    for (const name of [/^Free Play/, /^Heroes & Decks/, /^Trophies & Stats/])
+    for (const name of [/^Free Play/, /^Deck customization/, /^Trophies & Stats/])
       await expect(menu.getByRole("button", { name })).toContainText("Coming soon");
     await page.keyboard.press("ArrowUp");
     await expect.poll(() => focused(page)).toMatch(/^Trophies & Stats/);
