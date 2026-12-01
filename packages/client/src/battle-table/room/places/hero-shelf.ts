@@ -8,6 +8,7 @@ import { CARD_ART_ROUTE } from "../../decks/card-art.js";
 import { canvas, greyOut, loadImage, nextFrame, texture } from "../canvas.js";
 import { ROOM } from "../room.js";
 import { SHELF_HEROES, type ShelfHero } from "./hero-catalogue.js";
+import { heroColours } from "./hero-colours.js";
 import { BOARD, CASE_SPAN, boxSize, type BoxSize, type ShelfFrame, type ShelfLook } from "./hero-shelf-layout.js";
 
 export { SHELF_LOOK } from "./hero-shelf-layout.js";
@@ -64,23 +65,34 @@ export function buildCase(group: THREE.Group, layout: ShelfFrame) {
 
 // ── The boxes ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export const ASPECT_COLOURS: Record<string, number> = {
-  justice: 0xf2c230,
-  leadership: 0x3d8fe0,
-  aggression: 0xd8342b,
-  protection: 0x3fae4a,
-  pool: 0xe0569e,
-};
-
 const hex = (colour: number) => `#${colour.toString(16).padStart(6, "0")}`;
-const aspectColour = (hero: ShelfHero) => ASPECT_COLOURS[hero.aspect ?? ""] ?? 0x8d877d;
 
-/** A box lying flat: its spine reads straight across, the aspect's colour at its left end. */
+/** The hero's main colour (`hero-colours.ts`): the lid's top. */
+const mainColour = (hero: ShelfHero) => heroColours(hero.code)[0];
+
+/** A gradient through the hero's three colours, from (x0, y0) to (x1, y1). */
+function heroGradient(g: CanvasRenderingContext2D, hero: ShelfHero, x0: number, y0: number, x1: number, y1: number) {
+  const run = g.createLinearGradient(x0, y0, x1, y1);
+  heroColours(hero.code).forEach((colour, i, all) => run.addColorStop(i / (all.length - 1), hex(colour)));
+  return run;
+}
+
+/** Light lettering with a dark edge, readable on any of the heroes' colours, black and white included. */
+function inked(g: CanvasRenderingContext2D, text: string, x: number, y: number) {
+  g.lineJoin = "round";
+  g.lineWidth = 7;
+  g.strokeStyle = "rgba(10, 8, 6, 0.85)";
+  g.strokeText(text, x, y);
+  g.fillStyle = "#f6f1e6";
+  g.fillText(text, x, y);
+}
+
+/** A box lying flat: its spine reads straight across, the hero's colours at its left end. */
 function flatPrint(hero: ShelfHero, lit: boolean): HTMLCanvasElement {
   const [cv, g] = canvas(288, 96);
   g.fillStyle = "#15110d";
   g.fillRect(0, 0, 288, 96);
-  g.fillStyle = hex(aspectColour(hero));
+  g.fillStyle = heroGradient(g, hero, 0, 0, 0, 96);
   g.fillRect(0, 0, 18, 96);
   g.textAlign = "center";
   g.textBaseline = "middle";
@@ -106,22 +118,15 @@ function fit(g: CanvasRenderingContext2D, text: string, weight: number, size: nu
   while (size > 12 && g.measureText(text).width > width) g.font = `${weight} ${--size}px 'Public Sans', sans-serif`;
 }
 
-const ASPECT_LABEL: Record<string, string> = {
-  justice: "Justice",
-  leadership: "Leadership",
-  aggression: "Aggression",
-  protection: "Protection",
-  pool: "'Pool",
-};
-
 /**
- * A deck box's front, printed as a box is: a frame in the aspect's colour, "Hero deck" across the lid, the hero's art in
- * a window (cut from their card), their name on a banner, and the deck along the foot.
+ * A deck box's front, printed as a box is: a frame running through the hero's own colours (`hero-colours.ts`), "Hero
+ * deck" across the lid, the hero's art in a window (cut from their card), their name on a banner, and a band of their
+ * colours along the foot. No aspect on the box (Adam, 2026-12-01): a hero's decks can be any aspect.
  */
 function frontPrint(hero: ShelfHero, scan: HTMLImageElement | null, lit: boolean, scale = 1): HTMLCanvasElement {
   const [cv, g] = canvas(Math.round(400 * scale), Math.round(560 * scale));
   g.scale(scale, scale);
-  const colour = hex(aspectColour(hero));
+  const colour = heroGradient(g, hero, 0, 0, 400, 560);
   g.fillStyle = colour;
   g.fillRect(0, 0, 400, 560);
   const inner = g.createLinearGradient(0, 0, 0, 560);
@@ -132,10 +137,11 @@ function frontPrint(hero: ShelfHero, scan: HTMLImageElement | null, lit: boolean
   // The lid's band.
   g.textAlign = "center";
   g.textBaseline = "middle";
-  g.fillStyle = colour;
+  g.fillStyle = "#e9e2d4";
   g.font = "800 22px 'Public Sans', sans-serif";
   g.fillText("H E R O   D E C K", 200, 48);
-  g.fillRect(40, 74, 320, 3);
+  g.fillStyle = heroGradient(g, hero, 40, 0, 360, 0);
+  g.fillRect(40, 72, 320, 5);
   // The art window: the top of the hero's card, under its title.
   g.fillStyle = colour;
   g.fillRect(22, 92, 356, 252);
@@ -158,22 +164,24 @@ function frontPrint(hero: ShelfHero, scan: HTMLImageElement | null, lit: boolean
     fit(g, hero.alterEgo, 700, 24, 340);
     g.fillText(hero.alterEgo, 200, 436);
   }
-  // The deck, along the foot.
-  g.fillStyle = colour;
+  // The hero's colours, along the foot.
+  g.fillStyle = heroGradient(g, hero, 12, 0, 388, 0);
   g.fillRect(12, 488, 376, 60);
-  g.fillStyle = "#120d08";
-  const aspect = ASPECT_LABEL[hero.aspect ?? ""];
-  fit(g, `STARTER DECK${aspect ? ` · ${aspect.toUpperCase()}` : ""}`, 800, 22, 340);
-  g.fillText(`STARTER DECK${aspect ? ` · ${aspect.toUpperCase()}` : ""}`, 200, 519);
+  const shine = g.createLinearGradient(0, 488, 0, 548);
+  shine.addColorStop(0, "rgba(255, 255, 255, 0.28)");
+  shine.addColorStop(0.45, "rgba(255, 255, 255, 0)");
+  shine.addColorStop(1, "rgba(0, 0, 0, 0.3)");
+  g.fillStyle = shine;
+  g.fillRect(12, 488, 376, 60);
   if (!lit) greyOut(cv);
   return cv;
 }
 
-/** A deck box's side: the aspect's colour, the hero's name running up it. */
+/** A deck box's side: the hero's colours, top to bottom, the hero's name running up it. */
 function sidePrint(hero: ShelfHero, lit: boolean, scale = 1): HTMLCanvasElement {
   const [cv, g] = canvas(Math.round(140 * scale), Math.round(416 * scale));
   g.scale(scale, scale);
-  g.fillStyle = hex(aspectColour(hero));
+  g.fillStyle = heroGradient(g, hero, 0, 0, 0, 416);
   g.fillRect(0, 0, 140, 416);
   g.fillStyle = "#120d08";
   g.fillRect(0, 0, 140, 8);
@@ -183,10 +191,9 @@ function sidePrint(hero: ShelfHero, lit: boolean, scale = 1): HTMLCanvasElement 
   g.rotate(-Math.PI / 2);
   g.textAlign = "center";
   g.textBaseline = "middle";
-  g.fillStyle = "#120d08";
   const name = hero.name.toUpperCase();
   fit(g, name, 900, 44, 370);
-  g.fillText(name, 0, 2);
+  inked(g, name, 0, 2);
   g.restore();
   if (!lit) greyOut(cv);
   return cv;
@@ -344,7 +351,7 @@ export async function buildBoxes(group: THREE.Group, look: ShelfLook, lit: Reado
         texture(frontPrint(hero, scans[i] ?? null, isLit, SHELF_PRINT)),
         texture(sidePrint(hero, isLit, SHELF_PRINT)),
         isLit,
-        aspectColour(hero),
+        mainColour(hero),
         i,
       );
     } else {
@@ -421,7 +428,7 @@ export async function buildHeroDeckBox(code: string): Promise<HeroDeckBox | null
     texture(frontPrint(hero, scan, true)),
     texture(sidePrint(hero, true)),
     true,
-    aspectColour(hero),
+    mainColour(hero),
     -1,
   );
   const group = new THREE.Group();
