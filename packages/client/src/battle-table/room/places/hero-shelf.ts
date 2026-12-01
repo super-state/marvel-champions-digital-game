@@ -116,14 +116,6 @@ function seam(g: CanvasRenderingContext2D, width: number, height: number) {
   g.fillRect(0, at, width, height * 0.02);
 }
 
-/** How light a colour looks, 0 (black) to 1 (white). */
-function luminance(colour: number) {
-  const r = (colour >> 16) & 255;
-  const gr = (colour >> 8) & 255;
-  const b = colour & 255;
-  return (0.2126 * r + 0.7152 * gr + 0.0722 * b) / 255;
-}
-
 let grain: HTMLCanvasElement | null = null;
 /** A tile of fine grey grain, made once. */
 function grainTile(): HTMLCanvasElement {
@@ -187,23 +179,28 @@ function fit(g: CanvasRenderingContext2D, text: string, weight: number, size: nu
 
 /**
  * A deck box's front, printed as a fan's folded card deck box is (Adam, 2026-12-01, with photos of them): the hero's
- * main colour edge to edge under comic halftone dots, the hero's art (cut from their card) in a window with a slanted
- * foot edged in their second colour (`hero-colours.ts`), their name big in the comic lettering of the scenario boxes,
- * and "Marvel Champions" along the foot. Everything that reaches the front's edges is the main colour, as on the
- * sides, so the card reads as one sheet folded round the box. No aspect on the box: a hero's decks can be any aspect.
+ * main colour edge to edge under comic halftone dots, "Hero deck" across the lid, the hero's art (cut from their card)
+ * in a window under the lid with a slanted foot edged in their second colour (`hero-colours.ts`), and their name and
+ * alter ego below it. Everything that reaches the front's edges is the main colour, as on the sides, so the card reads
+ * as one sheet folded round the box. No aspect on the box: a hero's decks can be any aspect.
  */
 function frontPrint(hero: ShelfHero, scan: HTMLImageElement | null, lit: boolean, scale = 1): HTMLCanvasElement {
   const [cv, g] = canvas(Math.round(400 * scale), Math.round(560 * scale));
   g.scale(scale, scale);
   const accent = hex(accentColour(hero));
   ground(g, hero, 400, 560);
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  // The lid (the top 88 of 560, `LID`): the box's own lift-off lid, so the art starts under it (Adam, 2026-12-01).
+  g.font = "800 22px 'Public Sans', sans-serif";
+  inked(g, "H E R O   D E C K", 200, 46, 5);
   // The art window: the top of the hero's card, its foot slanting down to the left.
   const window = () => {
     g.beginPath();
-    g.moveTo(18, 18);
-    g.lineTo(382, 18);
-    g.lineTo(382, 318);
-    g.lineTo(18, 352);
+    g.moveTo(18, 106);
+    g.lineTo(382, 106);
+    g.lineTo(382, 372);
+    g.lineTo(18, 404);
     g.closePath();
   };
   g.save();
@@ -221,30 +218,20 @@ function frontPrint(hero: ShelfHero, scan: HTMLImageElement | null, lit: boolean
     const w = scan.naturalWidth || scan.width;
     const h = scan.naturalHeight || scan.height;
     // Clear of the stat badges down its left side and the title above.
-    g.drawImage(scan, w * 0.2, h * 0.13, w * 0.78, h * 0.385, 18, 18, 364, 334);
+    g.drawImage(scan, w * 0.2, h * 0.13, w * 0.78, h * 0.34, 18, 106, 364, 298);
   } else {
     g.fillStyle = "#2a221a";
-    g.fillRect(18, 18, 364, 334);
+    g.fillRect(18, 106, 364, 298);
   }
   g.restore();
-  // The name, big and a touch tilted.
+  // The name and the alter ego, in the boxes' own lettering.
   const name = hero.name.toUpperCase();
-  g.save();
-  g.translate(200, 418);
-  g.rotate(-0.06);
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  comicName(g, hero, name, 100, 368);
-  g.restore();
-  // The alter ego, and the game's name along the foot in the lettering "Starter deck · Justice" had there before.
-  g.textAlign = "center";
-  g.textBaseline = "middle";
+  fit(g, name, 900, 46, 350);
+  inked(g, name, 200, 460);
   if (hero.alterEgo !== hero.name) {
-    fit(g, hero.alterEgo.toUpperCase(), 800, 20, 330);
-    inked(g, hero.alterEgo.toUpperCase(), 200, 498, 5);
+    fit(g, hero.alterEgo, 700, 24, 340);
+    inked(g, hero.alterEgo, 200, 506, 6);
   }
-  fit(g, "MARVEL CHAMPIONS", 800, 22, 340);
-  inked(g, "MARVEL CHAMPIONS", 200, 534, 5);
   folds(g, 400, 560);
   seam(g, 400, 560);
   finish(g, 400, 560);
@@ -263,7 +250,9 @@ function sidePrint(hero: ShelfHero, lit: boolean, scale = 1): HTMLCanvasElement 
   g.rotate(-Math.PI / 2);
   g.textAlign = "center";
   g.textBaseline = "middle";
-  comicName(g, hero, hero.name.toUpperCase(), 92, H - 56);
+  const name = hero.name.toUpperCase();
+  fit(g, name, 900, 44, H - 50);
+  inked(g, name, 0, 2);
   g.restore();
   folds(g, 140, H);
   seam(g, 140, H);
@@ -295,30 +284,6 @@ function halftoneTile(): HTMLCanvasElement {
     g.fill();
   }
   return (halftone = cv);
-}
-
-/**
- * A hero's name in the scenario boxes' comic lettering (Bangers): a thick black edge, a drop in the hero's second
- * colour, and yellow, or white on a hero whose own colour is too light for yellow to read on.
- */
-function comicName(g: CanvasRenderingContext2D, hero: ShelfHero, name: string, size: number, width: number) {
-  g.font = `${size}px Bangers`;
-  const fitted = Math.floor(size * Math.min(1, width / g.measureText(name).width));
-  g.font = `${fitted}px Bangers`;
-  const edge = Math.max(6, fitted * 0.16);
-  g.lineJoin = "round";
-  g.lineWidth = edge;
-  g.strokeStyle = hex(accentColour(hero));
-  g.strokeText(name, fitted * 0.06, fitted * 0.07);
-  g.strokeStyle = "#0b0705";
-  g.strokeText(name, 0, 0);
-  const light = luminance(mainColour(hero)) > 0.55;
-  const fill = g.createLinearGradient(0, -fitted / 2, 0, fitted / 2);
-  fill.addColorStop(0, light ? "#ffffff" : "#fff2a8");
-  fill.addColorStop(0.55, light ? "#f4f1ea" : "#ffd54a");
-  fill.addColorStop(1, light ? "#d9d4ca" : "#f29a1c");
-  g.fillStyle = fill;
-  g.fillText(name, 0, 0);
 }
 
 /** Where the card folds round the box's edges: the crease's whitened ridge, and the slight shadow beside it. */
@@ -477,7 +442,7 @@ export async function buildBoxes(group: THREE.Group, look: ShelfLook, lit: Reado
   const face = look === "faces";
   const [scans] = await Promise.all([
     Promise.all(SHELF_HEROES.map((hero) => (face ? loadImage(scanOf(hero)) : null))),
-    face ? document.fonts.load("104px Bangers") : null,
+    face ? document.fonts.load("900 46px 'Public Sans'") : null,
   ]);
   const stockLit = new THREE.MeshStandardMaterial({ color: 0x15110d, roughness: 0.7 });
   const stockGrey = new THREE.MeshStandardMaterial({ color: 0x1a1816, roughness: 0.8 });
@@ -576,7 +541,7 @@ export async function buildHeroDeckBox(code: string): Promise<HeroDeckBox | null
   const hero = SHELF_HEROES.find((each) => each.code === code);
   if (!hero) return null;
   const size = boxSize("faces");
-  const [scan] = await Promise.all([loadImage(scanOf(hero)), document.fonts.load("104px Bangers")]);
+  const [scan] = await Promise.all([loadImage(scanOf(hero)), document.fonts.load("900 46px 'Public Sans'")]);
   const [body, lid] = deckBox(
     size,
     texture(frontPrint(hero, scan, true)),
