@@ -219,14 +219,11 @@ const TEMPLATE = `
 </dialog>
 
 <dialog class="aspect-dialog" id="aspect-dialog" aria-labelledby="aspect-dialog-title">
-  <div class="dialog-head">
-    <button type="button" class="btn btn-ghost dialog-back" id="aspect-back" aria-label="Back">‹ Back</button>
-    <h2 id="aspect-dialog-title">Aspect</h2>
-  </div>
+  <!-- Choose your aspect is the whole of it: no Back (it read as back to the heroes) and no Cancel, just a round X
+       in the corner, and a press outside closes it too (Adam, 2026-12-01). -->
+  <button type="button" class="dialog-x" id="aspect-close" aria-label="Close" title="Close (Esc)">✕</button>
+  <h2 id="aspect-dialog-title">Choose your aspect</h2>
   <div class="aspect-tiles" id="aspect-tiles"></div>
-  <div class="confirm-actions">
-    <button type="button" class="btn btn-secondary" id="aspect-cancel">Cancel</button>
-  </div>
 </dialog>
 
 <dialog class="confirm" id="confirm" aria-labelledby="confirm-text">
@@ -1907,7 +1904,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   $("deck-hide-hero").addEventListener("click", toggleHideHero);
   $("deck-sort-cost").addEventListener("click", () => setDeckSort("cost"));
   $("deck-sort-name").addEventListener("click", () => setDeckSort("name"));
-  $("aspect-back").addEventListener("click", () => $<HTMLDialogElement>("aspect-dialog").close());
+  $("aspect-close").addEventListener("click", () => $<HTMLDialogElement>("aspect-dialog").close());
   // A press outside a dialog's box closes it, as everywhere on the table (Adam, 2026-12-01); for a question, that is
   // the answer No.
   for (const id of ["aspect-dialog", "confirm", "zoom"]) {
@@ -1929,7 +1926,6 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   $("deck-aspect").addEventListener("click", openAspectChoice);
   $("view-cards").addEventListener("click", () => setView("cards"));
   $("view-list").addEventListener("click", () => setView("list"));
-  $("aspect-cancel").addEventListener("click", () => $<HTMLDialogElement>("aspect-dialog").close());
   $("aspect-dialog").addEventListener("close", () => {
     // The browser hands the focus back to what had it before (nothing, for a new deck): the pool's first card instead,
     // once the browser is done.

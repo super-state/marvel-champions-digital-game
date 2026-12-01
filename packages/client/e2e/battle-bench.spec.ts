@@ -100,7 +100,7 @@ test.describe("battle table: Deck customization at the bench", () => {
     await expect(page.locator("#view-builder")).toBeVisible();
     // A new deck asks for its aspect first; its back arrow leaves the choice for later.
     await expect(page.locator("#aspect-dialog")).toHaveAttribute("open", "");
-    await page.locator("#aspect-back").click();
+    await page.locator("#aspect-close").click();
     await expect(page.locator("#aspect-dialog")).not.toHaveAttribute("open", "");
     await page.locator("#builder-back").click();
     await expect(page.locator("#view-builder")).toBeHidden();

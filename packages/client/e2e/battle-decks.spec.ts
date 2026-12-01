@@ -297,7 +297,7 @@ test("the list view sets copies straight", async ({ page }) => {
 
 test("save, rename, duplicate and delete a deck", async ({ page }) => {
   await page.goto("/battle/decks.html?hero=01001a&deck=new");
-  await page.locator("#aspect-cancel").click();
+  await page.locator("#aspect-close").click();
   const name = page.getByLabel("Deck name");
   const notice = page.locator("#builder-notice");
   // Duplicate copies a saved deck, so it waits for the first save.
@@ -351,7 +351,7 @@ test.describe("at phone width", () => {
 
   test("a card opens full size from its magnifier, with add and take out", async ({ page }) => {
     await page.goto("/battle/decks.html?hero=01001a&deck=new");
-    await page.locator("#aspect-cancel").tap();
+    await page.locator("#aspect-close").tap();
     await page.locator(".zoom-btn").first().tap();
     await expect(page.locator("#zoom")).toHaveAttribute("open", "");
     await page.locator("#zoom-add").tap();
@@ -365,7 +365,7 @@ test.describe("at phone width", () => {
 
   test("a swipe through the binder that ends over a card or its magnifier presses nothing", async ({ page }) => {
     await page.goto("/battle/decks.html?hero=01001a&deck=new");
-    await page.locator("#aspect-cancel").tap();
+    await page.locator("#aspect-close").tap();
     const scroller = page.locator("#binder-cards");
     await expect(page.locator(".binder-card")).toHaveCount(11);
     const zoom = (await page.locator(".zoom-btn").nth(1).boundingBox())!;
