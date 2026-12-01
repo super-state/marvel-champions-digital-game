@@ -1625,11 +1625,13 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     $("zoom-count").textContent = fixed
       ? `${n} in the deck: one of ${heroName(builder.draft.identityCardId)}'s own cards, always in it.`
       : `${n} in the deck.`;
+    // Chromium drops the focus to the page the moment a focused button is disabled, so note who had it first.
+    const hadFocus = document.activeElement;
     $<HTMLButtonElement>("zoom-add").disabled = copiesLeft(builder.draft, cardId) <= 0;
     $<HTMLButtonElement>("zoom-remove").disabled = !canRemove(builder.draft, cardId);
     // However the copy went in or out (a click, a key, the pad), a button that has just greyed out under the focus hands
     // it on.
-    if ($<HTMLDialogElement>("zoom").open) keepZoomFocus();
+    if ($<HTMLDialogElement>("zoom").open) keepZoomFocus(hadFocus);
   }
 
   function closeZoom(): void {
@@ -1659,8 +1661,8 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     }, 0);
   });
   /** A zoom button that has just greyed itself out hands the focus to one that still works. */
-  function keepZoomFocus(): void {
-    const focused = document.activeElement as HTMLButtonElement | null;
+  function keepZoomFocus(hadFocus: Element | null): void {
+    const focused = hadFocus as HTMLButtonElement | null;
     if (!focused?.disabled) return;
     const other = [$<HTMLButtonElement>("zoom-add"), $<HTMLButtonElement>("zoom-remove")].find((b) => !b.disabled);
     (other ?? $("zoom-close")).focus();

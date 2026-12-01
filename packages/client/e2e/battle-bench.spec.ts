@@ -87,6 +87,10 @@ test.describe("battle table: Heroes & Decks at the bench", () => {
     // New deck opens her own 15 cards.
     await bench.getByRole("button", { name: "＋ New deck" }).click();
     await expect(page.locator("#view-builder")).toBeVisible();
+    // A new deck asks for its aspect first; its back arrow leaves the choice for later.
+    await expect(page.locator("#aspect-dialog")).toHaveAttribute("open", "");
+    await page.locator("#aspect-back").click();
+    await expect(page.locator("#aspect-dialog")).not.toHaveAttribute("open", "");
     await page.locator("#builder-back").click();
     await expect(page.locator("#view-builder")).toBeHidden();
 
