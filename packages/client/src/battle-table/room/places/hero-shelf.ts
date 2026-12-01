@@ -105,12 +105,33 @@ function finish(g: CanvasRenderingContext2D, width: number, height: number) {
 
 /** A panel set into the box: a shadow along its top and left edges, a catch of light along its bottom and right. */
 function inset(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, depth = 3) {
-  g.fillStyle = "rgba(0, 0, 0, 0.55)";
+  g.fillStyle = "rgba(0, 0, 0, 0.3)";
   g.fillRect(x, y, w, depth);
   g.fillRect(x, y, depth, h);
-  g.fillStyle = "rgba(255, 255, 255, 0.16)";
+  g.fillStyle = "rgba(255, 255, 255, 0.12)";
   g.fillRect(x, y + h - depth / 2, w, depth / 2);
   g.fillRect(x + w - depth / 2, y, depth / 2, h);
+}
+
+/**
+ * The lid's seam on a print of the box (front or side): a soft shadow just under where the lid's edge sits (`LID`, the
+ * same share of the height on every face), as a real lid's rim throws on the box below it.
+ */
+function seam(g: CanvasRenderingContext2D, width: number, height: number) {
+  const at = height * (LID / FACE_TALL);
+  const fall = g.createLinearGradient(0, at, 0, at + height * 0.02);
+  fall.addColorStop(0, "rgba(0, 0, 0, 0.45)");
+  fall.addColorStop(1, "rgba(0, 0, 0, 0)");
+  g.fillStyle = fall;
+  g.fillRect(0, at, width, height * 0.02);
+}
+
+/** How light a colour looks, 0 (black) to 1 (white). */
+function luminance(colour: number) {
+  const r = (colour >> 16) & 255;
+  const gr = (colour >> 8) & 255;
+  const b = colour & 255;
+  return (0.2126 * r + 0.7152 * gr + 0.0722 * b) / 255;
 }
 
 let grain: HTMLCanvasElement | null = null;
@@ -176,9 +197,10 @@ function flatPrint(hero: ShelfHero, lit: boolean): HTMLCanvasElement {
 }
 
 /** Fits a line of text to a width by stepping its size down. */
-function fit(g: CanvasRenderingContext2D, text: string, weight: number, size: number, width: number) {
-  g.font = `${weight} ${size}px 'Public Sans', sans-serif`;
-  while (size > 12 && g.measureText(text).width > width) g.font = `${weight} ${--size}px 'Public Sans', sans-serif`;
+function fit(g: CanvasRenderingContext2D, text: string, weight: number, size: number, width: number, style = "") {
+  g.font = `${style}${weight} ${size}px 'Public Sans', sans-serif`;
+  while (size > 12 && g.measureText(text).width > width)
+    g.font = `${style}${weight} ${--size}px 'Public Sans', sans-serif`;
 }
 
 /**
@@ -199,7 +221,7 @@ function frontPrint(hero: ShelfHero, scan: HTMLImageElement | null, lit: boolean
   inner.addColorStop(1, "#0c0906");
   g.fillStyle = inner;
   g.fillRect(12, 12, 376, 536);
-  inset(g, 12, 12, 376, 470, 4);
+  inset(g, 12, 12, 376, 470, 2);
   // The lid's band.
   g.textAlign = "center";
   g.textBaseline = "middle";
@@ -235,7 +257,17 @@ function frontPrint(hero: ShelfHero, scan: HTMLImageElement | null, lit: boolean
   g.fillRect(12, 482, 376, 6);
   g.fillStyle = accent;
   g.fillRect(12, 488, 376, 60);
-  inset(g, 22, 92, 356, 252, 3);
+  // The game's name on the band, in the title screen's lettering (Adam, 2026-12-01: in place of "Starter deck ·
+  // Justice"), dark or light, whichever reads on the hero's second colour.
+  const lightBand = luminance(accentColour(hero)) > 0.45;
+  g.font = "italic 900 30px 'Public Sans', sans-serif";
+  fit(g, "MARVEL CHAMPIONS", 900, 30, 330, "italic ");
+  g.fillStyle = lightBand ? "rgba(255, 255, 255, 0.35)" : "rgba(0, 0, 0, 0.45)";
+  g.fillText("MARVEL CHAMPIONS", 200, 520);
+  g.fillStyle = lightBand ? "#16110c" : "#f6f1e6";
+  g.fillText("MARVEL CHAMPIONS", 200, 518);
+  inset(g, 22, 92, 356, 252, 2);
+  seam(g, 400, 560);
   finish(g, 400, 560);
   if (!lit) greyOut(cv);
   return cv;
@@ -263,6 +295,7 @@ function sidePrint(hero: ShelfHero, lit: boolean, scale = 1): HTMLCanvasElement 
   fit(g, name, 900, 44, above - 30);
   inked(g, name, 0, 2);
   g.restore();
+  seam(g, 140, H);
   finish(g, 140, H);
   if (!lit) greyOut(cv);
   return cv;
@@ -318,9 +351,13 @@ export interface ShelfBox {
  * runs just above the art window (`frontPrint`: the window starts 92 of the print's 560 down), never through it.
  */
 const LID = 0.44;
+/** A face-out box's height, for where the lid's seam falls on its prints. */
+const FACE_TALL = boxSize("faces").tall;
+/** How far the lid stands proud of the box all round: enough for its rim to show as a seam, no ledge. */
+const LIP = 0.012;
 
 /** How round a face-out box's edges are: moulded, as a premium deck box is, so its edges catch the light. */
-const EDGE = 0.05;
+const EDGE = 0.07;
 
 /** The top of a print, for the lid that sits over it. */
 function lidCrop(map: THREE.Texture, size: BoxSize): THREE.Texture {
@@ -367,11 +404,13 @@ function deckBox(size: BoxSize, front: THREE.Texture, side: THREE.Texture, lit: 
   });
   const print = (map: THREE.Texture) =>
     new THREE.MeshPhysicalMaterial({ map, color: shade, ...coat(0.55), ...glow(map) });
-  const stock = new THREE.MeshPhysicalMaterial({ color: lit ? 0x15110d : 0x1a1816, ...coat(0.6) });
+  // The box's own plastic, where nothing is printed (its back, its foot, the lid's rim underneath): the hero's main
+  // colour, never a black line round the box (Adam, 2026-12-01: "like cartoon boxes").
+  const stock = new THREE.MeshPhysicalMaterial({ color: lit ? colour : 0x3b3936, ...coat(0.6) });
   const top = new THREE.MeshPhysicalMaterial({ color: lit ? colour : 0x3b3936, ...coat(0.5) });
   const sides = print(side);
   // The box: +x (the front), -x, +y, -y, +z, -z.
-  const body = new THREE.Mesh(new RoundedBoxGeometry(size.deep, size.tall, size.across, 3, EDGE), [
+  const body = new THREE.Mesh(new RoundedBoxGeometry(size.deep, size.tall, size.across, 4, EDGE), [
     print(front),
     stock,
     stock,
@@ -382,7 +421,7 @@ function deckBox(size: BoxSize, front: THREE.Texture, side: THREE.Texture, lit: 
   // The lid shows the top of the same front and sides.
   const crop = (map: THREE.Texture) => lidCrop(map, size);
   const lidSides = print(crop(side));
-  const lid = new THREE.Mesh(new RoundedBoxGeometry(size.deep + 0.05, LID, size.across + 0.05, 3, EDGE), [
+  const lid = new THREE.Mesh(new RoundedBoxGeometry(size.deep + 2 * LIP, LID, size.across + 2 * LIP, 4, EDGE), [
     print(crop(front)),
     stock,
     top,
@@ -390,7 +429,7 @@ function deckBox(size: BoxSize, front: THREE.Texture, side: THREE.Texture, lit: 
     lidSides,
     lidSides,
   ]);
-  lid.position.y = size.tall / 2 - LID / 2 + 0.025;
+  lid.position.y = size.tall / 2 - LID / 2 + LIP;
   for (const part of [body, lid]) {
     part.castShadow = part.receiveShadow = true;
     part.userData.box = i;
