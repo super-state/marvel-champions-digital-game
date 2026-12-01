@@ -59,7 +59,6 @@ test("build a legal deck by mouse, save it, and open it again", async ({ page })
   await page.getByRole("button", { name: /Spider-Man/ }).click();
   await page.getByRole("button", { name: /New deck/ }).click();
   await expect(total(page)).toHaveText("15 cards");
-  await expect(page.locator("#tray-split")).toHaveText("15 Spider-Man + 0 yours · 40 to 50");
   await expect(legality(page)).toContainText("The deck has 15 cards; a deck must have between 40 and 50");
 
   // A new deck chooses its aspect first; the pool is then that aspect's cards and Basic's, together.

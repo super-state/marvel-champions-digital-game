@@ -935,12 +935,6 @@ body.decks-page {
 .decks .tray-total[data-range="wrong"] {
   color: var(--threat);
 }
-/* The deck's size, split: the hero's own cards (striped, which every deck of theirs starts with), then the player's. */
-.decks .tray-split {
-  margin: 2px 0 0;
-  color: var(--text-2);
-  font-size: 13px;
-}
 /* The deck's size: a plain thin bar, the hero's cards then the player's, with the legal size marked by two ticks. */
 .decks .split-bar {
   position: relative;

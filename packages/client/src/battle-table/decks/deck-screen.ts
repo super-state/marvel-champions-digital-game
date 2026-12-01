@@ -151,7 +151,6 @@ const TEMPLATE = `
           <button type="button" class="deck-view" id="deck-view-type" data-focus="deck-view:type">By type</button>
         </div>
       </div>
-      <p class="tray-split" id="tray-split"></p>
       <div class="split-bar" id="split-bar" aria-hidden="true">
         <i class="split-hero"></i><i class="split-yours"></i><i class="split-range"></i>
       </div>
@@ -793,8 +792,6 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     // Coloured by the engine's verdict on size, not by a count of our own.
     const sizeWrong = legalityOf(draft).problems.some((problem) => problem.code === "deck_size");
     total.dataset.range = sizeWrong ? "wrong" : "ok";
-    $("tray-split").textContent =
-      `${split.hero} ${heroName(draft.identityCardId)} + ${split.yours} yours · ${DECK_MIN_CARDS} to ${DECK_MAX_CARDS}`;
     // The bar fills from the hero's cards (which every deck of theirs starts with) and marks the legal size band.
     const scale = Math.max(DECK_MAX_CARDS, split.total);
     const pct = (n: number): string => `${((n / scale) * 100).toFixed(2)}%`;
