@@ -68,6 +68,19 @@ test.describe("battle table: Heroes & Decks at the bench", () => {
     await expect(bench.locator(".bench-card")).toBeVisible();
     await expect(bench.locator(".bench-card p")).toHaveText(["Carol Danvers"]);
     await expect.poll(() => focused(page)).toBe("Play as Captain Marvel");
+    // Her decks: New deck at the top, then her starter deck, the one she plays. A deck opens in the builder over the
+    // room, and its Back comes back to her card (Adam, 2026-12-01).
+    const decks = bench.getByRole("group", { name: "Decks" }).getByRole("button");
+    await expect(decks).toHaveCount(2);
+    await expect(decks.nth(0)).toHaveText("＋ New deck");
+    await expect(decks.nth(1)).toContainText("Captain Marvel Leadership");
+    await expect(decks.nth(1)).toContainText("Playing");
+    await decks.nth(1).click();
+    await expect(page.locator("#view-builder")).toBeVisible();
+    await expect(page.locator("#deck-name")).toHaveValue("Captain Marvel Leadership");
+    await page.locator("#builder-back").click();
+    await expect(page.locator("#view-builder")).toBeHidden();
+    await expect(bench.locator(".bench-card")).toBeVisible();
     await bench.getByRole("button", { name: "Favourite", exact: true }).click();
     await expect(bench.getByRole("button", { name: "Favourite", exact: true })).toHaveAttribute("aria-pressed", "true");
     await bench.getByRole("button", { name: "Play as Captain Marvel" }).press("Enter");

@@ -17,8 +17,11 @@
  */
 import * as THREE from "three";
 import { HEROES, type HeroId } from "../../model.js";
-import { STARTER, chooseDeck } from "../../decks/chosen-deck.js";
-import { BUILDER_HEROES, type HeroChoice } from "../../decks/deck-model.js";
+import { STARTER, chosenDeck } from "../../decks/chosen-deck.js";
+import { ASPECT_NAMES, BUILDER_HEROES, cardCount, starterDraft, type HeroChoice } from "../../decks/deck-model.js";
+import { createDeckScreen, type DeckScreen } from "../../decks/deck-screen.js";
+import { browserDeckStore, type SavedDeck } from "../../decks/deck-store.js";
+import { TABLE_ASPECTS } from "../../decks/table-pool.js";
 import type { FinishedGame } from "../../record/game.js";
 import { spatialPick, type FocusDirection } from "../../pad/spatial.js";
 import { camera, setPose } from "../camera.js";
@@ -482,9 +485,11 @@ function paint(focusKey?: string) {
     paint("favourite");
   };
 
-  // Who and Play as, nothing about decks while each hero has only the one (Adam, 2026-11-28: "simply Captain Marvel,
-  // Carol Danvers, Play as Captain Marvel, Add to favourites. And that's it").
+  // Who, then their decks: New deck at the top, the starter deck and every saved one under it, each opening in the
+  // builder (Adam, 2026-12-01: "pick one off the shelf ... create new would be maybe at the top, but then have a list
+  // of existing decks"). Play as and Add to favourites under them.
   const parts: HTMLElement[] = [head];
+  if (bench) parts.push(deckList(bench));
   if (bench) {
     const chosen = current?.id === bench.id;
     const choose = el(
@@ -528,15 +533,99 @@ function showCard(on: boolean) {
   focusWanted = "";
 }
 
-/** Play as confirmed: the hero (and their starter deck) for Campaign and Free Play; the box goes back on the shelf. */
+/** Play as confirmed: the hero (with the deck chosen for them) for Campaign and Free Play; the box goes back. */
 function chooseHero(hero: BenchHero) {
   current = hero;
   rememberHero(hero.id);
   followHero(hero.id);
-  chooseDeck(hero.id, STARTER);
   markChosen();
-  say(`${hero.name} chosen: Campaign and Free Play deal them with their starter deck.`);
+  const deck = chosenDeck(hero.id);
+  const name = deck === STARTER ? "their starter deck" : (store.get(deck)?.name ?? "their starter deck");
+  say(`${hero.name} chosen: Campaign and Free Play deal them with ${name}.`);
   closeCard();
+}
+
+// ── Their decks, and the builder ──────────────────────────────────────────────────────────────────────────────────
+
+const store = browserDeckStore();
+/** The deck builder, laid over the room while a deck is open (`decks/deck-screen.ts`), made the first time. */
+let builder: DeckScreen | null = null;
+/** The hero whose deck is open in the builder, to come back to. */
+let building: BenchHero | null = null;
+
+/** A hero's decks, the most recently saved first. */
+const decksOf = (hero: BenchHero): SavedDeck[] =>
+  store.list().filter((deck) => deck.identityCardId === hero.card.identityCardId);
+
+/** New deck at the top, then the starter deck and each saved deck: a row each, opening it in the builder. */
+function deckList(hero: BenchHero): HTMLElement {
+  const list = el("div", "bench-decks");
+  list.setAttribute("role", "group");
+  list.setAttribute("aria-label", "Decks");
+  const fresh = el("button", "bench-deck bench-deck-new", "＋ New deck");
+  fresh.type = "button";
+  fresh.dataset.bench = "deck:new";
+  fresh.onclick = () => openDeck(hero, "new");
+  list.append(fresh);
+  const playing = chosenDeck(hero.id);
+  const starter = starterDraft(hero.card.identityCardId);
+  const rows: { id: string; name: string; aspect: string; count: number; line: string }[] = [
+    {
+      id: STARTER,
+      name: `${hero.name} ${ASPECT_NAMES[hero.card.starterAspect]}`,
+      aspect: hero.card.starterAspect,
+      count: cardCount(starter),
+      line: "Starter deck",
+    },
+    ...decksOf(hero).map((deck) => ({
+      id: deck.id,
+      name: deck.name,
+      aspect: deck.aspects[0] ?? "basic",
+      count: cardCount(deck),
+      line: deck.aspects.map((aspect) => ASPECT_NAMES[aspect]).join(" · ") || "Basic",
+    })),
+  ];
+  for (const row of rows) {
+    const button = el("button", "bench-deck");
+    button.type = "button";
+    button.dataset.bench = `deck:${row.id}`;
+    button.dataset.aspect = row.aspect;
+    const words = el("span", "bench-deck-words");
+    words.append(
+      el("span", "bench-deck-name", row.name),
+      el("span", "bench-deck-sub", `${row.line} · ${row.count} cards`),
+    );
+    button.append(el("span", "bench-deck-dot"), words);
+    if (row.id === playing || (playing !== STARTER && row.id === STARTER && !store.get(playing)))
+      button.append(el("span", "bench-deck-tag", "Playing"));
+    button.onclick = () => openDeck(hero, row.id);
+    list.append(button);
+  }
+  return list;
+}
+
+/** Opens a deck (or a new one) in the builder, over the room; Back there comes back to the hero's card. */
+function openDeck(hero: BenchHero, deck: string) {
+  if (!builder) {
+    const host = el("div");
+    document.body.append(host);
+    builder = createDeckScreen(host, {
+      mode: "room",
+      heroes: heroes.map((each) => each.card.identityCardId),
+      aspects: TABLE_ASPECTS,
+      store,
+      backLabel: `‹ ${heading?.textContent ?? "Heroes & Decks"}`,
+      onExit: () => {
+        const was = building;
+        building = null;
+        if (!active || !was) return;
+        // Back at the hero's card, its list fresh (a deck saved, duplicated or deleted), the focus on that deck.
+        paint();
+      },
+    });
+  }
+  building = hero;
+  builder.open(hero.card.identityCardId, deck);
 }
 
 /** Puts the card away and the box back on its shelf; the focus goes back to the box. */
@@ -701,6 +790,8 @@ const ARROWS: Record<string, FocusDirection> = {
 
 /** The arrows move between the deck card's buttons while it is open, and between the heroes' boxes while it isn't. */
 function key(event: KeyboardEvent): boolean {
+  // The builder over the room has the keys while it is open.
+  if (builder?.isOpen()) return builder.key(event);
   // In the search box: typing is its own; Escape empties it first; Down or Enter goes to the first hero found.
   if (searchBox && event.target === searchBox) {
     if (event.key === "Escape" && searchBox.value) {
@@ -818,6 +909,7 @@ export function mountBench(source?: { games(): Promise<readonly FinishedGame[] |
       if (tag) tag.hidden = true;
     },
     back() {
+      if (builder?.isOpen()) return builder.back();
       if (cardOpen()) {
         closeCard();
         return true;

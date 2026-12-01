@@ -205,7 +205,6 @@ body.decks-page {
   height: 100vh;
   height: 100dvh;
   padding-top: 20px;
-  position: relative;
   isolation: isolate;
 }
 /* Behind the panels, the table's night-city rooftop, blurred and darkened, so the screen is a place rather than a

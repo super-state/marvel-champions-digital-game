@@ -1492,6 +1492,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       builder = null;
       hidePanel();
       closeZoom();
+      host.hidden = true;
       options.onExit?.(savedId && store.get(savedId) ? savedId : null);
       return;
     }

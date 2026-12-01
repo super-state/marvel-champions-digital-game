@@ -257,3 +257,98 @@
     gap: 8px;
   }
 }
+
+/* A hero's decks on their card: New deck at the top, then the starter deck and each saved one (decks.ts `deckList`). */
+.bench-decks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.room-panel .bench-deck {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 14px;
+  box-sizing: border-box;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  font: 700 15px var(--font-ui);
+  text-align: left;
+  cursor: var(--cursor-hand, pointer);
+  transition:
+    background 120ms var(--ease-out),
+    border-color 120ms var(--ease-out);
+}
+/* Eases in, snaps back, as the table's cards do. */
+.room-panel .bench-deck:not(:hover) {
+  transition: none;
+}
+.room-panel .bench-deck:hover,
+.room-panel .bench-deck:focus-visible,
+:root[data-input="pad"] .room-panel .bench-deck:focus {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: var(--gold);
+  outline: none;
+}
+.room-panel .bench-deck-new {
+  justify-content: center;
+  min-height: 44px;
+  border-style: dashed;
+  border-color: var(--line-strong);
+  background: transparent;
+  color: var(--gold);
+}
+.bench-deck-dot {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #9aa5ae;
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.25);
+}
+.bench-deck[data-aspect="aggression"] .bench-deck-dot {
+  background: #e2453c;
+}
+.bench-deck[data-aspect="justice"] .bench-deck-dot {
+  background: #f2c230;
+}
+.bench-deck[data-aspect="leadership"] .bench-deck-dot {
+  background: #4d8ff0;
+}
+.bench-deck[data-aspect="protection"] .bench-deck-dot {
+  background: #3fbf6a;
+}
+.bench-deck-words {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.bench-deck-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bench-deck-sub {
+  color: var(--text-2);
+  font: 600 12px var(--font-ui);
+}
+.bench-deck-tag {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: #1a1206;
+  font: 800 11px var(--font-ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+/* The builder laid over the room sits above the room's own layer. */
+.decks[data-mode="room"] {
+  z-index: 1100;
+}
