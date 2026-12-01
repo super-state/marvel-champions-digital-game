@@ -294,13 +294,12 @@
   border-color: var(--gold);
   outline: none;
 }
-.room-panel .bench-deck-new {
-  justify-content: center;
-  min-height: 44px;
-  border-style: dashed;
-  border-color: var(--line-strong);
-  background: transparent;
-  color: var(--gold);
+.bench-decks-head {
+  margin: 6px 0 -4px;
+  color: var(--text-2);
+  font: 800 12px var(--font-ui);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 .bench-deck-dot {
   flex: none;

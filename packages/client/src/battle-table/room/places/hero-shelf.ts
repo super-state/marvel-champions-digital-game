@@ -377,6 +377,9 @@ export async function buildBoxes(group: THREE.Group, look: ShelfLook, lit: Reado
       -size.across / 2 + (face ? 0.32 : 0.24),
     );
     star.visible = false;
+    // The sticker is part of the box to the pointer too: without this, its corner (where it hides, unseen, on every
+    // box that isn't a favourite) dropped the hover (Adam, 2026-12-01: "blind spots ... the right hand corner").
+    star.userData.box = i;
     const mesh = new THREE.Group();
     mesh.add(...parts, star);
     mesh.visible = false;

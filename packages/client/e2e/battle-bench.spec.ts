@@ -1,5 +1,4 @@
 import { expect, test, type Page } from "./battle-test";
-import { pickCoreScenario } from "./campaign-steps.js";
 import { installPad, PAD, tap } from "./pad-e2e-helpers.js";
 
 /**
@@ -38,7 +37,7 @@ async function padTo(page: Page, direction: number, name: RegExp, max = 8): Prom
 }
 
 test.describe("battle table: Heroes & Decks at the bench", () => {
-  test("by keyboard: bring Captain Marvel up close, choose her, and deal a game with her", async ({ page }) => {
+  test("by keyboard: bring Captain Marvel up close, open her decks, and go back", async ({ page }) => {
     test.setTimeout(180_000);
     await page.goto("/battle/?unlock");
     await at(page, "title");
@@ -62,50 +61,39 @@ test.describe("battle table: Heroes & Decks at the bench", () => {
     await page.keyboard.press("ArrowRight");
     await expect.poll(() => focused(page)).toBe("Captain Marvel");
 
-    // Picked: up close, once landed, just who she is, Play as her and Add to favourites (nothing chosen until Play; no
-    // deck lines while each hero has only the one, Adam 2026-11-28).
+    // Picked: up close, once landed, who she is, New deck as the main button, then "Manage decks": her starter deck
+    // (the one she plays), and Add to favourites. No Play as in Heroes & Decks (Adam, 2026-12-01).
     await page.keyboard.press("Enter");
     await expect(bench.locator(".bench-card")).toBeVisible();
     await expect(bench.locator(".bench-card p")).toHaveText(["Carol Danvers"]);
-    await expect.poll(() => focused(page)).toBe("Play as Captain Marvel");
-    // Her decks: New deck at the top, then her starter deck, the one she plays. A deck opens in the builder over the
-    // room, and its Back comes back to her card (Adam, 2026-12-01).
-    const decks = bench.getByRole("group", { name: "Decks" }).getByRole("button");
-    await expect(decks).toHaveCount(2);
-    await expect(decks.nth(0)).toHaveText("＋ New deck");
-    await expect(decks.nth(1)).toContainText("Captain Marvel Leadership");
-    await expect(decks.nth(1)).toContainText("Playing");
-    await decks.nth(1).click();
+    await expect.poll(() => focused(page)).toBe("＋ New deck");
+    await expect(bench.getByRole("button", { name: /^Play as/ })).toHaveCount(0);
+    await expect(bench.locator(".bench-decks-head")).toHaveText("Manage decks");
+    const decks = bench.getByRole("group", { name: "Manage decks" }).getByRole("button");
+    await expect(decks).toHaveCount(1);
+    await expect(decks.nth(0)).toContainText("Captain Marvel Leadership");
+    await expect(decks.nth(0)).toContainText("Playing");
+    // A deck opens in the builder over the room, and its Back comes back to her card.
+    await decks.nth(0).click();
     await expect(page.locator("#view-builder")).toBeVisible();
     await expect(page.locator("#deck-name")).toHaveValue("Captain Marvel Leadership");
     await page.locator("#builder-back").click();
     await expect(page.locator("#view-builder")).toBeHidden();
     await expect(bench.locator(".bench-card")).toBeVisible();
+    // New deck opens her own 15 cards.
+    await bench.getByRole("button", { name: "＋ New deck" }).click();
+    await expect(page.locator("#view-builder")).toBeVisible();
+    await page.locator("#builder-back").click();
+    await expect(page.locator("#view-builder")).toBeHidden();
     await bench.getByRole("button", { name: "Favourite", exact: true }).click();
     await expect(bench.getByRole("button", { name: "Favourite", exact: true })).toHaveAttribute("aria-pressed", "true");
-    await bench.getByRole("button", { name: "Play as Captain Marvel" }).press("Enter");
-    await expect(bench.locator(".bench-card")).toBeHidden();
-    await expect(bench.getByRole("button", { name: "Captain Marvel", exact: true })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    expect(await page.evaluate(() => localStorage.getItem("battle-hero"))).toBe("captain-marvel");
-    await expect.poll(() => focused(page)).toBe("Captain Marvel");
 
-    // Escape: back to the doorway. Campaign, Rhino, Play: the game is dealt with her.
+    // Escape puts her back on the shelf, the focus on her box; Escape again, back to the doorway.
+    await page.keyboard.press("Escape");
+    await expect(bench.locator(".bench-card")).toBeHidden();
+    await expect.poll(() => focused(page)).toBe("Captain Marvel");
     await page.keyboard.press("Escape");
     await at(page, "title");
-    await keyTo(page, "ArrowUp", /^Campaign/);
-    await page.keyboard.press("Enter");
-    await at(page, "campaign");
-    await pickCoreScenario(page, "Rhino");
-    await expect(page.locator("#shelf-play")).toHaveText("Play vs Rhino", { timeout: 30_000 });
-    await page.keyboard.press("Enter");
-    await expect(page.locator("#matchup")).toHaveText(/^Captain Marvel vs\. Rhino/, { timeout: 60_000 });
-    const look = await page.evaluate(() =>
-      (window as unknown as { __battlePlay: { wait(): Promise<string> } }).__battlePlay.wait(),
-    );
-    expect(look).toMatch(/Carol Danvers/);
   });
 
   test("the search, the sorts, favourites, and a hero not on the table yet", async ({ page }) => {
@@ -146,9 +134,7 @@ test.describe("battle table: Heroes & Decks at the bench", () => {
     await expect(bench.getByRole("button", { name: "Favourites" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  test("by controller: A to the bench, the D-pad one step at a time, A up close, A chooses, B back", async ({
-    page,
-  }) => {
+  test("by controller: A to the bench, the D-pad one step at a time, A up close, B back", async ({ page }) => {
     test.setTimeout(120_000);
     await installPad(page);
     await page.goto("/battle/?unlock");
@@ -167,16 +153,8 @@ test.describe("battle table: Heroes & Decks at the bench", () => {
     const bench = room(page).locator('[data-for="decks"]');
     await nudge(page, PAD.a);
     await expect(bench.locator(".bench-card")).toBeVisible();
-    await expect.poll(() => focused(page)).toBe("Play as Captain Marvel");
-    await nudge(page, PAD.a);
-    await expect(bench.getByRole("button", { name: "Captain Marvel", exact: true })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    // A again: up close; B puts it back, the focus on her box; B again, back to the doorway.
-    await expect.poll(() => focused(page)).toBe("Captain Marvel");
-    await nudge(page, PAD.a);
-    await expect(bench.locator(".bench-card")).toBeVisible();
+    await expect.poll(() => focused(page)).toBe("＋ New deck");
+    // B puts it back, the focus on her box; B again, back to the doorway.
     await nudge(page, PAD.b);
     await expect(bench.locator(".bench-card")).toBeHidden();
     await expect.poll(() => focused(page)).toBe("Captain Marvel");

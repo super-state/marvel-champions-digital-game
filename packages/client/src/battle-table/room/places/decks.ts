@@ -487,22 +487,23 @@ function paint(focusKey?: string) {
 
   // Who, then their decks: New deck at the top, the starter deck and every saved one under it, each opening in the
   // builder (Adam, 2026-12-01: "pick one off the shelf ... create new would be maybe at the top, but then have a list
-  // of existing decks"). Play as and Add to favourites under them.
+  // of existing decks").
   const parts: HTMLElement[] = [head];
-  if (bench) parts.push(deckList(bench));
-  if (bench) {
-    const chosen = current?.id === bench.id;
-    const choose = el(
-      "button",
-      "btn btn-primary bench-choose",
-      chosen && !request ? `Playing as ${bench.name}` : `Play as ${bench.name}`,
-    );
+  if (bench && !request) {
+    // Heroes & Decks: New deck is the main thing, then "Manage decks": the starter deck every hero comes with and the
+    // ones made since. No Play as here (Adam, 2026-12-01); Campaign asks for the hero itself.
+    const fresh = el("button", "btn btn-primary bench-choose", "＋ New deck");
+    fresh.type = "button";
+    fresh.dataset.bench = "deck:new";
+    fresh.onclick = () => openDeck(bench, "new");
+    parts.push(fresh, el("h4", "bench-decks-head", "Manage decks"), deckList(bench), star);
+  } else if (bench) {
+    // Campaign asking for a hero: Play as carries on to the table.
+    const choose = el("button", "btn btn-primary bench-choose", `Play as ${bench.name}`);
     choose.type = "button";
     choose.dataset.bench = "choose";
-    choose.setAttribute("aria-pressed", String(chosen));
     choose.onclick = () => {
       chooseHero(bench);
-      // In Campaign's play flow, on to the table with this hero.
       request?.picked(bench.id);
     };
     parts.push(choose, star);
@@ -516,7 +517,7 @@ function paint(focusKey?: string) {
   if (picks) picks.inert = true;
   if (backBar) backBar.hidden = false;
   if (hint) hint.hidden = true;
-  focusWanted = focusKey ?? (bench ? "choose" : "favourite");
+  focusWanted = focusKey ?? (bench ? (request ? "choose" : "deck:new") : "favourite");
   // The card and Back wait until the box has landed, rather than riding along with it off the shelf (Adam, 2026-11-28).
   showCard(box.fly >= 1);
 }
@@ -557,16 +558,11 @@ let building: BenchHero | null = null;
 const decksOf = (hero: BenchHero): SavedDeck[] =>
   store.list().filter((deck) => deck.identityCardId === hero.card.identityCardId);
 
-/** New deck at the top, then the starter deck and each saved deck: a row each, opening it in the builder. */
+/** The starter deck, then each saved deck: a row each, opening it in the builder. */
 function deckList(hero: BenchHero): HTMLElement {
   const list = el("div", "bench-decks");
   list.setAttribute("role", "group");
-  list.setAttribute("aria-label", "Decks");
-  const fresh = el("button", "bench-deck bench-deck-new", "＋ New deck");
-  fresh.type = "button";
-  fresh.dataset.bench = "deck:new";
-  fresh.onclick = () => openDeck(hero, "new");
-  list.append(fresh);
+  list.setAttribute("aria-label", "Manage decks");
   const playing = chosenDeck(hero.id);
   const starter = starterDraft(hero.card.identityCardId);
   const rows: { id: string; name: string; aspect: string; count: number; line: string }[] = [
@@ -648,10 +644,13 @@ let veil: THREE.Mesh | null = null;
 function boxAt(x: number, y: number): number {
   pointer.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
   raycaster.setFromCamera(pointer, camera);
-  const hit = raycaster.intersectObjects(
-    boxes.filter((box) => box.place >= 0).map((box) => box.mesh),
-    true,
-  )[0];
+  // Only what is drawn answers: a hidden part (a favourite's sticker on a box that isn't one) is no blind spot.
+  const hit = raycaster
+    .intersectObjects(
+      boxes.filter((box) => box.place >= 0).map((box) => box.mesh),
+      true,
+    )
+    .find((each) => each.object.visible && typeof each.object.userData.box === "number");
   return hit ? (hit.object.userData.box as number) : -1;
 }
 
