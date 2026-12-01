@@ -31,6 +31,7 @@ import { createPadReader, DEFAULT_PAD_SETTINGS } from "../pad/input.js";
 import type { PadLayer } from "../pad/buttons.js";
 import { GAMEPAD_BUTTON } from "../pad/buttons.js";
 import { spatialPick, type FocusDirection } from "../pad/spatial.js";
+import { icon, type IconName } from "../icons.js";
 import { cardArtUrl, PLAYER_BACK_URL } from "./card-art.js";
 import {
   ASPECT_NAMES,
@@ -41,8 +42,6 @@ import {
   resourcesOf,
   traitsOf,
   type BinderCard,
-  aspectCardCount,
-  copiesLeavingFor,
   poolPage,
   deckSplit,
   heroBand,
@@ -213,8 +212,7 @@ const TEMPLATE = `
 </dialog>
 
 <dialog class="aspect-dialog" id="aspect-dialog" aria-labelledby="aspect-dialog-title">
-  <h2 id="aspect-dialog-title">Choose the deck's aspect</h2>
-  <p class="aspect-dialog-sub" id="aspect-dialog-sub"></p>
+  <h2 id="aspect-dialog-title">Aspect</h2>
   <div class="aspect-tiles" id="aspect-tiles"></div>
   <div class="confirm-actions">
     <button type="button" class="btn btn-secondary" id="aspect-cancel">Cancel</button>
@@ -222,7 +220,9 @@ const TEMPLATE = `
 </dialog>
 
 <dialog class="confirm" id="confirm" aria-labelledby="confirm-text">
+  <div class="confirm-fan" id="confirm-fan" aria-hidden="true"></div>
   <p id="confirm-text"></p>
+  <p class="confirm-more" id="confirm-more"></p>
   <div class="confirm-actions">
     <button type="button" class="btn btn-primary" id="confirm-yes"></button>
     <button type="button" class="btn btn-secondary" id="confirm-no">Cancel</button>
@@ -605,6 +605,15 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     openBuilder({ identityCardId: deck.identityCardId, aspects: deck.aspects, cards: deck.cards }, deck.id, deck.name);
   }
 
+  /** Each aspect's symbol, drawn from the table's own symbol set (the one its payments and actions use). */
+  const ASPECT_ICON: Readonly<Partial<Record<CoreAspect, IconName>>> = {
+    aggression: "attack",
+    justice: "thwart",
+    leadership: "star",
+    protection: "tough",
+  };
+  const aspectIcon = (aspect: CoreAspect): SVGSVGElement => icon(ASPECT_ICON[aspect] ?? "star");
+
   // ── The builder ───────────────────────────────────────────────────────────────────────────────────────────────────
 
   function openBuilder(draft: Draft, savedId: string | null, name: string): void {
@@ -642,7 +651,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     badge.dataset.aspect = aspect ?? "basic";
     badge.dataset.focus = "deck-aspect";
     badge.replaceChildren(
-      h("i", { "aria-hidden": "true" }),
+      aspect ? h("span", { class: "aspect-mark" }, aspectIcon(aspect)) : h("i", { "aria-hidden": "true" }),
       aspect ? ASPECT_NAMES[aspect] : "Choose an aspect",
       h("em", { text: aspect ? "Change" : "" }),
     );
@@ -696,6 +705,10 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       }),
     );
     tile.addEventListener("click", () => add(entry.cardId));
+    if (entry.canAdd) {
+      tile.draggable = true;
+      dragFrom(tile, "pool", entry.cardId);
+    }
     const zoom = h("button", {
       type: "button",
       class: "zoom-btn",
@@ -745,6 +758,10 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       h("span", { class: "row-count", "data-zero": entry.inDeck === 0, text: `${entry.inDeck}/${limit}` }),
     );
     main.addEventListener("click", () => add(entry.cardId));
+    if (entry.canAdd) {
+      main.draggable = true;
+      dragFrom(main, "pool", entry.cardId);
+    }
     const picker = h(
       "span",
       { class: "row-qty", role: "group", "aria-label": `Copies of ${entry.name}` },
@@ -867,14 +884,66 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
         "data-deck-card": cardId,
         "data-focus": `${own ? "own" : "tray"}:${cardId}:${copy}`,
         "aria-label": own
-          ? `${name}, one of ${heroName(builder!.draft.identityCardId)}'s own cards: full size`
+          ? `${name}, one of ${heroName(builder!.draft.identityCardId)}'s own cards: can't be removed`
           : `${name}, ${quantity} in the deck, take one out`,
+        "data-hint": own ? "Can't remove" : undefined,
+        draggable: own ? undefined : "true",
       },
       // One picture per copy: the pictures are kept per class and card, so each copy needs its own.
       cardPicture(card, `deck-card-art copy-${copy}`),
     );
-    button.addEventListener("click", () => (own ? openZoom(cardId) : remove(cardId)));
+    // The hero's own cards stay: a press gives a small shake rather than a box with nothing to do in it (Adam,
+    // 2026-12-01); the preview already shows the card full size.
+    button.addEventListener("click", () => (own ? refuse(button) : remove(cardId)));
+    if (!own) dragFrom(button, "deck", cardId);
     return button;
+  }
+
+  /** A card that can't do what was asked shakes, and says why under the pointer. */
+  function refuse(button: HTMLElement): void {
+    button.dataset.refused = "";
+    button.addEventListener("animationend", () => delete button.dataset.refused, { once: true });
+    notice(`${heroName(builder!.draft.identityCardId)}'s own cards stay in the deck.`);
+  }
+
+  // ── Dragging cards between the deck and the card pool (Adam, 2026-12-01) ─────────────────────────────────────────
+
+  const DRAG_TYPE = { pool: "application/x-mc-pool-card", deck: "application/x-mc-deck-card" } as const;
+
+  function dragFrom(el: HTMLElement, from: "pool" | "deck", cardId: string): void {
+    el.addEventListener("dragstart", (event) => {
+      if (!event.dataTransfer) return;
+      event.dataTransfer.setData(DRAG_TYPE[from], cardId);
+      event.dataTransfer.effectAllowed = from === "pool" ? "copy" : "move";
+      const art = el.querySelector("img");
+      if (art) event.dataTransfer.setDragImage(art, art.clientWidth / 2, art.clientHeight / 2);
+      host.dataset.dragging = from;
+    });
+    el.addEventListener("dragend", () => {
+      delete host.dataset.dragging;
+      for (const zone of host.querySelectorAll("[data-drop-over]")) delete (zone as HTMLElement).dataset.dropOver;
+    });
+  }
+
+  /** A place a card can be dropped: from the card pool onto the deck adds a copy, from the deck onto the pool takes one out. */
+  function dropZone(zone: HTMLElement, accepts: "pool" | "deck", onDrop: (cardId: string) => void): void {
+    const wanted = (event: DragEvent): boolean => event.dataTransfer?.types.includes(DRAG_TYPE[accepts]) ?? false;
+    zone.addEventListener("dragover", (event) => {
+      if (!wanted(event)) return;
+      event.preventDefault();
+      event.dataTransfer!.dropEffect = accepts === "pool" ? "copy" : "move";
+      zone.dataset.dropOver = "";
+    });
+    zone.addEventListener("dragleave", (event) => {
+      if (!zone.contains(event.relatedTarget as Node | null)) delete zone.dataset.dropOver;
+    });
+    zone.addEventListener("drop", (event) => {
+      if (!wanted(event)) return;
+      event.preventDefault();
+      delete zone.dataset.dropOver;
+      const cardId = event.dataTransfer!.getData(DRAG_TYPE[accepts]);
+      if (cardId) onDrop(cardId);
+    });
   }
 
   function renderLegality(): void {
@@ -1007,26 +1076,15 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     protection: "Defend: block attacks and prevent damage.",
   };
 
-  /** The aspect choice: one tile per aspect, each saying what it does and, for a built deck, what it would take out. */
+  /**
+   * The aspect choice, kept simple (Adam, 2026-12-01): a tile per aspect with its symbol, its name and the way it
+   * plays, the deck's own marked. What a change takes out is said by the warning after a pick, not here.
+   */
   function openAspectChoice(): void {
     if (!builder) return;
-    const draft = builder.draft;
-    const current = aspectOfDraft(draft);
-    const hero = heroOf(draft.identityCardId);
-    $("aspect-dialog-sub").textContent = current
-      ? "Changing it takes the old aspect's cards out of the deck; the Basic cards stay."
-      : `${hero.name}'s deck takes one aspect's cards, and Basic cards. You can change it later.`;
+    const current = aspectOfDraft(builder.draft);
     $("aspect-tiles").replaceChildren(
       ...offeredAspects.map((choice) => {
-        const leaving = current && current !== choice ? copiesLeavingFor(draft, choice) : 0;
-        const consequence =
-          choice === current
-            ? "This deck's aspect"
-            : leaving > 0
-              ? `Takes out ${leaving} ${ASPECT_NAMES[current!]} card${leaving === 1 ? "" : "s"}`
-              : choice === hero.starterAspect
-                ? `${hero.name}'s starter aspect`
-                : "";
         const tile = h(
           "button",
           {
@@ -1036,10 +1094,10 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
             "data-focus": `aspect:${choice}`,
             "aria-pressed": String(choice === current),
           },
-          h("strong", {}, h("i", { "aria-hidden": "true" }), ASPECT_NAMES[choice]),
+          h("span", { class: "aspect-mark" }, aspectIcon(choice)),
+          h("strong", { text: ASPECT_NAMES[choice] }),
           h("span", { class: "aspect-tile-line", text: ASPECT_LINES[choice] ?? "" }),
-          h("small", { text: `${aspectCardCount(choice)} ${ASPECT_NAMES[choice]} cards + Basic` }),
-          h("em", { class: "aspect-tile-note", "data-warn": leaving > 0, text: consequence }),
+          ...(choice === current ? [h("em", { class: "aspect-tile-now", text: "Current" })] : []),
         );
         tile.addEventListener("click", () => void pickAspect(choice));
         return tile;
@@ -1047,8 +1105,9 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     );
     const dialog = $<HTMLDialogElement>("aspect-dialog");
     if (!dialog.open) dialog.showModal();
+    const starter = heroOf(builder.draft.identityCardId).starterAspect;
     const focus =
-      host.querySelector<HTMLElement>(`#aspect-tiles [data-focus="aspect:${current ?? hero.starterAspect}"]`) ??
+      host.querySelector<HTMLElement>(`#aspect-tiles [data-focus="aspect:${current ?? starter}"]`) ??
       host.querySelector<HTMLElement>("#aspect-tiles button");
     focus?.focus();
   }
@@ -1059,10 +1118,17 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     const result = chooseAspect(builder.draft, aspect);
     // Changing the aspect takes the old aspect's cards out: ask first (Adam, 2026-12-01). Undo brings them back.
     if (old && result.removed > 0) {
-      const sure = await confirmBox(
-        `Changing to ${ASPECT_NAMES[aspect]} takes ${result.removed} ${ASPECT_NAMES[old]} card${result.removed === 1 ? "" : "s"} out of your deck. Change it?`,
-        `Change to ${ASPECT_NAMES[aspect]}`,
-      );
+      // The cards that go, shown as a fanned hand above the question.
+      const leaving = builder.draft.cards.flatMap((line) => {
+        const after = result.draft.cards.find((kept) => kept.cardId === line.cardId)?.quantity ?? 0;
+        const card = cardById(line.cardId as string);
+        return card && line.quantity > after ? Array.from({ length: line.quantity - after }, () => card) : [];
+      });
+      const sure = await confirmBox(`Change to ${ASPECT_NAMES[aspect]}?`, `Change to ${ASPECT_NAMES[aspect]}`, {
+        cards: leaving,
+        more: `${result.removed} ${ASPECT_NAMES[old]} card${result.removed === 1 ? "" : "s"} leave your deck.`,
+        no: `Keep ${ASPECT_NAMES[old]}`,
+      });
       if (!sure || !builder) return;
     }
     if (result.draft !== builder.draft) change(result.draft);
@@ -1232,10 +1298,28 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     (target ?? $("hero-boxes").querySelector<HTMLElement>("button"))?.focus();
   }
 
-  function confirmBox(text: string, yes: string): Promise<boolean> {
+  function confirmBox(
+    text: string,
+    yes: string,
+    extra: { cards?: readonly AnyCard[]; more?: string; no?: string } = {},
+  ): Promise<boolean> {
     const dialog = $<HTMLDialogElement>("confirm");
     $("confirm-text").textContent = text;
     $("confirm-yes").textContent = yes;
+    $("confirm-no").textContent = extra.no ?? "Cancel";
+    $("confirm-more").textContent = extra.more ?? "";
+    $("confirm-more").hidden = !extra.more;
+    // A fanned hand of the cards it is about, the first ones only.
+    const fan = (extra.cards ?? []).slice(0, 7);
+    $("confirm-fan").hidden = fan.length === 0;
+    $("confirm-fan").replaceChildren(
+      ...fan.map((card, i) => {
+        const img = h("img", { class: "confirm-card", alt: "", draggable: "false" });
+        img.src = cardArtUrl(card) || PLAYER_BACK_URL;
+        img.style.setProperty("--i", String(i - (fan.length - 1) / 2));
+        return img;
+      }),
+    );
     return new Promise((resolve) => {
       const done = (answer: boolean): void => {
         $("confirm-yes").removeEventListener("click", onYes);
@@ -1589,6 +1673,8 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   $("deck-undo").addEventListener("click", undo);
   $("deck-view-all").addEventListener("click", () => setDeckView("all"));
   $("deck-hide-hero").addEventListener("click", toggleHideHero);
+  dropZone($("tray"), "pool", (cardId) => add(cardId));
+  dropZone($("binder"), "deck", (cardId) => remove(cardId));
   $("deck-view-type").addEventListener("click", () => setDeckView("type"));
   $("deck-duplicate").addEventListener("click", duplicate);
   $("deck-delete").addEventListener("click", () => void deleteDeck());

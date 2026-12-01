@@ -677,76 +677,100 @@ body.decks-page {
   border-color: var(--tint);
 }
 
-/* The aspect choice: a tile per aspect, what it does, and what changing to it would take out. */
+/* The aspect choice: a tile per aspect, its symbol, name and the way it plays; nothing more (Adam, 2026-12-01). */
 .decks .aspect-dialog[open] {
-  width: min(880px, calc(100vw - 32px));
+  width: min(760px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
-  padding: 20px;
+  padding: 22px 22px 18px;
   box-sizing: border-box;
   overflow: auto;
 }
 .decks .aspect-dialog h2 {
-  margin: 0;
-  font: 800 22px/1.2 var(--font-ui);
-}
-.decks .aspect-dialog-sub {
-  margin: 6px 0 16px;
-  color: var(--text-2);
+  margin: 0 0 16px;
+  font: 900 20px/1.1 var(--font-ui);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 .decks .aspect-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 12px;
 }
 .decks .aspect-tile {
+  position: relative;
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 8px;
-  min-height: 170px;
-  padding: 16px;
+  padding: 20px 12px 16px;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-lg);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--tint) 24%, var(--bg-1)), var(--bg-1) 70%);
-  text-align: left;
+  background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--tint) 22%, var(--bg-1)), var(--bg-1) 70%);
+  color: var(--text);
+  text-align: center;
   cursor: var(--cursor-hand, pointer);
+  transition:
+    transform 120ms,
+    border-color 120ms;
 }
-.decks .aspect-tile:hover {
+.decks .aspect-tile:hover,
+.decks .aspect-tile:focus-visible {
   border-color: var(--tint);
+  transform: translateY(-3px);
 }
 .decks .aspect-tile[aria-pressed="true"] {
   border: 2px solid var(--tint);
   box-shadow: 0 0 22px color-mix(in srgb, var(--tint) 35%, transparent);
 }
-.decks .aspect-tile strong {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font: 800 18px/1.2 var(--font-ui);
-}
-.decks .aspect-tile strong i {
-  width: 14px;
-  height: 14px;
+.decks .aspect-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
   border-radius: 50%;
   background: var(--tint);
+  color: #fff;
+}
+.decks .aspect-tile .aspect-mark {
+  width: 64px;
+  height: 64px;
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--tint) 35%, transparent),
+    0 4px 14px #0008;
+}
+.decks .aspect-tile .aspect-mark svg {
+  width: 36px;
+  height: 36px;
+}
+.decks .aspect-tile strong {
+  font: 900 18px/1.1 var(--font-ui);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
 }
 .decks .aspect-tile-line {
   color: var(--text-2);
-  font-size: 14px;
-}
-.decks .aspect-tile small {
-  margin-top: auto;
-  color: var(--text-3);
-  font-size: 12px;
-}
-.decks .aspect-tile-note {
-  min-height: 1.3em;
-  color: var(--text);
   font-size: 13px;
-  font-style: normal;
-  font-weight: 700;
+  line-height: 1.35;
 }
-.decks .aspect-tile-note[data-warn] {
-  color: var(--threat);
+.decks .aspect-tile-now {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--tint);
+  color: #fff;
+  font: 800 10px/1 var(--font-ui);
+  font-style: normal;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.decks .aspect-badge .aspect-mark {
+  width: 22px;
+  height: 22px;
+}
+.decks .aspect-badge .aspect-mark svg {
+  width: 14px;
+  height: 14px;
 }
 .decks .binder-cards {
   display: grid;
@@ -833,7 +857,13 @@ body.decks-page {
   font-size: 15px;
   cursor: var(--cursor-hand, pointer);
 }
-/* With a mouse the card panel shows a card full size on hover; the button is for touch, and stays out of the way. */
+/* Beside the preview (a wide screen with a mouse) there is no magnifier at all: the preview shows the card full size
+   (Adam, 2026-12-01). On a narrower screen there is no preview, so it stays, out of the way until hovered. */
+@media (hover: hover) and (pointer: fine) and (min-width: 900px) {
+  .decks .zoom-btn {
+    display: none;
+  }
+}
 @media (hover: hover) and (pointer: fine) {
   .decks .zoom-btn {
     opacity: 0;
@@ -1123,6 +1153,41 @@ body.decks-page {
   margin: 0 0 6px;
   font-weight: 700;
 }
+/* The warning before a change that takes cards out: the cards that go as a fanned hand, the question, the count. */
+.decks .confirm[open] {
+  width: min(460px, calc(100vw - 32px));
+  padding: 22px 24px 20px;
+  box-sizing: border-box;
+  text-align: center;
+}
+.decks .confirm #confirm-text {
+  font: 900 20px/1.2 var(--font-ui);
+}
+.decks .confirm .confirm-more {
+  color: var(--text-2);
+  font-weight: 600;
+}
+.decks .confirm .confirm-actions {
+  justify-content: center;
+  margin-top: 14px;
+}
+.decks .confirm-fan {
+  position: relative;
+  height: 150px;
+  margin: 4px 0 14px;
+}
+.decks .confirm-card {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 84px;
+  aspect-ratio: var(--card-ratio);
+  border-radius: var(--card-radius);
+  object-fit: cover;
+  box-shadow: 0 4px 12px #000b;
+  transform-origin: 50% 140%;
+  transform: translateX(-50%) translateX(calc(var(--i) * 30px)) rotate(calc(var(--i) * 6deg));
+}
 
 /* ── Phone and tablet ───────────────────────────────────────────────────── */
 @media (max-width: 899px) {
@@ -1360,6 +1425,55 @@ body.decks-page {
 .decks .deck-card:focus-visible .deck-card-art {
   outline: 2px solid var(--gold);
   outline-offset: -1px;
+}
+/* The hero's own cards can't be taken out: a hover says so, a press shakes. */
+.decks .deck-card {
+  position: relative;
+}
+.decks .deck-card[data-hint]:hover::after {
+  content: attr(data-hint);
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #0d151dee;
+  color: var(--text);
+  font: 800 12px/1 var(--font-ui);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.decks .deck-card.own {
+  cursor: var(--cursor-arrow, default);
+}
+.decks .deck-card[data-refused] {
+  animation: deck-card-refuse 320ms ease-in-out;
+}
+@keyframes deck-card-refuse {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20%,
+  60% {
+    transform: translateX(-6px);
+  }
+  40%,
+  80% {
+    transform: translateX(6px);
+  }
+}
+/* Dragging a card: where it can go lights up. */
+.decks[data-dragging="pool"] .tray,
+.decks[data-dragging="deck"] .binder {
+  outline: 2px dashed color-mix(in srgb, var(--gold) 55%, transparent);
+  outline-offset: -2px;
+}
+.decks .tray[data-drop-over],
+.decks .binder[data-drop-over] {
+  outline: 2px solid var(--gold);
+  background: color-mix(in srgb, var(--gold) 6%, var(--bg-1));
 }
 /* Hide the hero's own cards in the All view. */
 .decks .deck-hide-hero {

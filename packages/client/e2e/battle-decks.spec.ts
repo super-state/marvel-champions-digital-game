@@ -170,16 +170,17 @@ test("an illegal deck says, in the engine's words, the one thing to fix first", 
   await expect(legality(page)).toHaveAttribute("data-legal", "true");
 
   // Changing the aspect takes out the old aspect's cards, says so, and leaves the deck short.
-  // The aspect choice says first what changing would take out.
+  // The aspect choice marks the deck's own; a pick asks first, showing the cards that would go.
   await page.locator("#deck-aspect").click();
+  await expect(page.locator('#aspect-tiles [data-aspect="justice"]')).toContainText("Current");
   const aggression = page.locator("#aspect-dialog").getByRole("button", { name: /Aggression/ });
-  await expect(aggression).toContainText("Takes out 14 Justice cards");
-  // It asks first, since the cards go: No leaves the deck as it was.
   await aggression.click();
   await expect(page.locator("#confirm")).toHaveAttribute("open", "");
-  await expect(page.locator("#confirm-text")).toHaveText(
-    "Changing to Aggression takes 14 Justice cards out of your deck. Change it?",
-  );
+  await expect(page.locator("#confirm-text")).toHaveText("Change to Aggression?");
+  await expect(page.locator("#confirm-more")).toHaveText("14 Justice cards leave your deck.");
+  await expect(page.locator("#confirm-fan .confirm-card")).toHaveCount(7);
+  // Keep Justice leaves the deck as it was.
+  await expect(page.locator("#confirm-no")).toHaveText("Keep Justice");
   await page.locator("#confirm-no").click();
   await expect(page.locator("#deck-aspect")).toContainText("Justice");
   await expect(legality(page)).toHaveText("✓Legal deck: 40 cards.");
@@ -205,16 +206,14 @@ test("an illegal deck says, in the engine's words, the one thing to fix first", 
   await page.locator("#confirm-yes").click();
   await expect(legality(page)).toHaveAttribute("data-legal", "false");
 
-  // The hero's own cards are among the deck's in the All view (never in the binder): one opens full size, and can't
-  // be added or taken out.
+  // The hero's own cards are among the deck's in the All view (never in the binder): they can't be taken out, so a
+  // press only says so, with no box to close.
   await expect(page.locator("#tray-groups .deck-card.own")).toHaveCount(15);
   const count = await total(page).textContent();
+  await expect(page.locator(".deck-card.own").first()).toHaveAttribute("data-hint", "Can't remove");
   await page.locator(".deck-card.own").first().click();
-  await expect(page.locator("#zoom")).toHaveAttribute("open", "");
-  await expect(page.locator("#zoom-count")).toContainText("one of Spider-Man's own cards");
-  await expect(page.locator("#zoom-add")).toBeDisabled();
-  await expect(page.locator("#zoom-remove")).toBeDisabled();
-  await page.locator("#zoom-close").click();
+  await expect(page.locator("#zoom")).not.toHaveAttribute("open", "");
+  await expect(page.locator("#builder-notice")).toHaveText("Spider-Man's own cards stay in the deck.");
   await expect(total(page)).toHaveText(count!);
 
   // An illegal deck saves all the same, and the deck choice says it is not legal yet.
@@ -434,5 +433,15 @@ test("the screen is shared between the deck and the card pool, and the deck show
   await expect(page.locator("#tray-groups .deck-card")).toHaveCount(25);
   await expect(page.locator("#deck-hide-hero")).toHaveText("Show Spider-Man's cards");
   await page.locator("#deck-hide-hero").click();
+  await expect(page.locator("#tray-groups .deck-card")).toHaveCount(40);
+  // A card dragged from the card pool onto the deck goes in; one dragged from the deck onto the pool comes out.
+  const pool = page.locator(".binder-card:not([aria-disabled='true'])").first();
+  const added = await pool.getAttribute("data-deck-card");
+  await pool.dragTo(page.locator("#tray"));
+  await expect(page.locator("#tray-groups .deck-card")).toHaveCount(41);
+  await page
+    .locator(`#tray-groups .deck-card[data-deck-card="${added}"]`)
+    .first()
+    .dragTo(page.locator("#binder-cards"));
   await expect(page.locator("#tray-groups .deck-card")).toHaveCount(40);
 });
