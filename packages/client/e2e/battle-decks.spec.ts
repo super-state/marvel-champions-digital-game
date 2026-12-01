@@ -182,7 +182,7 @@ test("an illegal deck says, in the engine's words, the one thing to fix first", 
   // be added or taken out.
   await expect(page.locator("#hero-band")).toContainText("Comes with Spider-Man · 15");
   const count = await total(page).textContent();
-  await page.locator(".deck-strip.own").first().click();
+  await page.locator(".deck-stack.own").first().click();
   await expect(page.locator("#zoom")).toHaveAttribute("open", "");
   await expect(page.locator("#zoom-count")).toContainText("one of Spider-Man's own cards");
   await expect(page.locator("#zoom-add")).toBeDisabled();
@@ -238,7 +238,7 @@ test("a controller: D-pad through the binder, A adds, X takes out, Y full size, 
   await expect(page.getByRole("button", { name: "All", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
-test("the list view sets copies straight, and the sample hand draws the hero's hand size", async ({ page }) => {
+test("the list view sets copies straight", async ({ page }) => {
   await page.goto("/battle/decks.html?hero=01001a&deck=starter");
   // V switches the pool to a list; the same cards, a row each, with cost, kind, aspect, resources and traits.
   await page.locator(".binder-card").first().focus();
@@ -257,26 +257,6 @@ test("the list view sets copies straight, and the sample hand draws the hero's h
   await haymaker.getByRole("button", { name: "0 copies" }).click();
   await expect(total(page)).toHaveText("39 cards");
   await expect(legality(page)).toHaveAttribute("data-legal", "false");
-
-  // The sample hand: five cards as Spider-Man, six as Peter Parker, one more on request, and the odds in words.
-  await page.getByRole("button", { name: "Test hand" }).click();
-  await expect(page.locator("#tray-tab-hand")).toHaveAttribute("aria-selected", "true");
-  const hand = page.locator(".hand-card");
-  await expect(hand).toHaveCount(5);
-  await page.getByRole("button", { name: "As Peter Parker · 6" }).click();
-  await expect(hand).toHaveCount(6);
-  await page.getByRole("button", { name: "+1 card" }).click();
-  await expect(hand).toHaveCount(7);
-  await page.getByRole("button", { name: "Draw again" }).click();
-  await expect(hand).toHaveCount(6);
-  await expect(page.locator("#tray-hand")).toContainText("In an opening hand of 6: at least one ally");
-  // A card in the hand opens full size.
-  await hand.first().click();
-  await expect(page.locator("#zoom")).toHaveAttribute("open", "");
-  await page.keyboard.press("Escape");
-  // T goes back to the deck.
-  await page.keyboard.press("t");
-  await expect(page.locator("#tray-tab-deck")).toHaveAttribute("aria-selected", "true");
 });
 
 test("save, rename, duplicate and delete a deck", async ({ page }) => {
@@ -366,36 +346,49 @@ test.describe("at phone width", () => {
   });
 });
 
-test("the screen is shared between the deck and the cards to add, and parts of the deck fold away", async ({
-  page,
-}) => {
+test("the screen is shared between the deck and the card pool, and parts of the deck fold away", async ({ page }) => {
   await page.goto("/battle/decks.html?hero=01001a&deck=starter");
   const body = page.locator("#builder-body");
   test.skip((page.viewportSize()?.width ?? 0) < 900, "a phone shows one column, with no layout guide");
-  // Half and half at first: the deck as strips, beside the cards to add, with the card pointed at in the preview.
+  // Half and half at first: the deck as its cards, each copy shown, beside the card pool; the card pointed at in the
+  // preview.
   await expect(body).toHaveAttribute("data-split", "even");
-  await expect(page.locator("#tray-groups .deck-strip").first()).toBeVisible();
+  await expect(page.locator("#tray-groups .deck-stack").first()).toBeVisible();
   await page.locator(".binder-card").nth(1).hover();
   await expect(page.locator("#preview-name")).toHaveText(/Mockingbird/);
   await expect(page.locator("#card-panel")).toBeHidden();
   const cardWidth = async () => (await page.locator(".binder-card").first().boundingBox())!.width;
   const evenWidth = await cardWidth();
-  // Q gives the deck more room; E twice gives the cards most of it, the deck a slim list.
+  // Each copy is a card: Great Responsibility (two in the starter) shows two.
+  await expect(page.locator('#tray-groups [data-deck-card="01061"] .stack-art')).toHaveCount(2);
+  const deckCardWidth = (await page.locator("#tray-groups .stack-art").first().boundingBox())!.width;
+  expect(Math.abs(deckCardWidth - evenWidth)).toBeLessThan(2);
+  // Q gives the deck more room; E twice gives the card pool most of it.
   await page.locator(".binder-card").first().focus();
   await page.keyboard.press("q");
   await expect(body).toHaveAttribute("data-split", "deck");
   await page.keyboard.press("e");
   await page.keyboard.press("e");
   await expect(body).toHaveAttribute("data-split", "cards");
-  // The cards to add keep their one size; more of them fit across.
+  // The cards keep their one size; more of them fit across.
   await expect.poll(cardWidth).toBe(evenWidth);
-  await expect(page.locator("#tray-groups .deck-strip").first()).toBeVisible();
+  await expect(page.locator("#tray-groups .deck-stack").first()).toBeVisible();
   // The little screens in the guide pick a layout straight.
   await page.locator('.layout-pick[data-split="even"]').click();
   await expect(body).toHaveAttribute("data-split", "even");
+  // The line between the deck and the card pool drags anywhere between; a double-click puts it back half and half.
+  const handle = (await page.locator("#col-resize").boundingBox())!;
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x - 150, handle.y + handle.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await expect(body).toHaveAttribute("data-split", "custom");
+  expect((await page.locator("#tray").boundingBox())!.width).toBeLessThan(handle.x - 100);
+  await page.locator("#col-resize").dblclick();
+  await expect(body).toHaveAttribute("data-split", "even");
   // The hero's own cards and the cost chart fold away, and stay folded after a reload.
   await page.locator("#hero-band .fold-head").click();
-  await expect(page.locator(".deck-strip.own")).toHaveCount(0);
+  await expect(page.locator(".deck-stack.own")).toHaveCount(0);
   await page.locator("#tray-chart .fold-head").click();
   await expect(page.locator("#tray-chart .cost-bars")).toHaveCount(0);
   await page.reload();

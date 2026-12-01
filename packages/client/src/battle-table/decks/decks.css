@@ -11,6 +11,10 @@
   --basic: #9aa5ae;
   --own-stripes: repeating-linear-gradient(135deg, var(--hero) 0 4px, #3c86c7 4px 8px);
   --card-ratio: 63 / 88;
+  /* One card size on the whole builder screen, the card pool and the deck alike (Adam, 2026-12-01). */
+  --card-w: 150px;
+  /* A printed card's corner (about 3 mm on 63 mm), no rounder (Adam: rounder looked "chibi"). */
+  --card-radius: 4.6% / 3.3%;
 }
 
 html:has(body.decks-page),
@@ -240,16 +244,38 @@ body.decks-page {
   --preview-w: clamp(240px, 19vw, 340px);
   display: grid;
   flex: 1;
-  grid-template-columns: var(--preview-w) minmax(0, 1fr) minmax(0, 1fr);
-  gap: 14px;
+  grid-template-columns: var(--preview-w) minmax(250px, var(--deck-fr, 1fr)) 14px minmax(300px, var(--pool-fr, 1fr));
+  gap: 14px 8px;
   min-height: 0;
   transition: grid-template-columns 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.decks .builder-body[data-split="deck"] {
-  grid-template-columns: var(--preview-w) minmax(0, 1.8fr) minmax(0, 1fr);
+.decks[data-resizing] .builder-body {
+  transition: none;
+  cursor: col-resize;
+  user-select: none;
 }
-.decks .builder-body[data-split="cards"] {
-  grid-template-columns: var(--preview-w) minmax(280px, 0.7fr) minmax(0, 2fr);
+/* The line between the deck and the card pool: drag it to share the screen. */
+.decks .col-resize {
+  display: grid;
+  place-items: center;
+  cursor: col-resize;
+  touch-action: none;
+  border-radius: var(--r-sm);
+}
+.decks .col-resize i {
+  width: 4px;
+  height: 64px;
+  border-radius: 2px;
+  background: var(--line-strong);
+  transition:
+    background 120ms,
+    height 120ms;
+}
+.decks .col-resize:hover i,
+.decks .col-resize:focus-visible i,
+.decks[data-resizing] .col-resize i {
+  height: 120px;
+  background: var(--gold);
 }
 .decks .binder-title,
 .decks .tray-head h2 {
@@ -270,7 +296,7 @@ body.decks-page {
   min-height: 0;
 }
 .decks .preview-card {
-  border-radius: 4.5%/3.2%;
+  border-radius: var(--card-radius);
   overflow: hidden;
   aspect-ratio: var(--card-ratio);
   background: var(--bg-2);
@@ -726,7 +752,7 @@ body.decks-page {
 .decks .binder-cards {
   display: grid;
   flex: 1;
-  grid-template-columns: repeat(auto-fill, 156px);
+  grid-template-columns: repeat(auto-fill, var(--card-w));
   justify-content: start;
   align-content: start;
   gap: 14px;
@@ -744,7 +770,7 @@ body.decks-page {
   width: 100%;
   padding: 0;
   border: none;
-  border-radius: 6%/4.3%;
+  border-radius: var(--card-radius);
   background: var(--bg-2);
   aspect-ratio: var(--card-ratio);
   box-shadow: var(--shadow-1);
@@ -1465,93 +1491,61 @@ body.decks-page {
   grid-row: 2;
 }
 
-/* ── The deck as strips: a slice of each card's art, its cost, its name and copies (Hearthstone's deck list) ── */
+/* ── The deck as the cards themselves, the card pool's size, each copy shown a little behind the one in front ── */
 .decks .tray-group ul,
 .decks .hero-band-cards {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 5px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 14px;
   margin: 0;
-  padding: 0;
+  padding: 4px 0 0;
   list-style: none;
 }
-.decks .builder-body[data-split="deck"] .tray-group ul,
-.decks .builder-body[data-split="deck"] .hero-band-cards {
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-}
-.decks .tray-line.deck-strip {
+.decks .tray-line.deck-stack {
+  --step: 16px;
   position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 0 12px 0 8px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-sm);
-  background: var(--bg-2);
-  overflow: hidden;
-  isolation: isolate;
+  display: block;
+  width: calc(var(--card-w) + (var(--copies) - 1) * var(--step));
+  min-height: 0;
+  aspect-ratio: auto;
+  height: calc(var(--card-w) * 88 / 63);
+  padding: 0;
+  border: none;
+  background: none;
+  transition: transform 120ms;
 }
-.decks .deck-strip .strip-art {
+.decks .deck-stack .stack-art {
   position: absolute;
-  inset: 0 0 0 auto;
-  z-index: -2;
-  width: 62%;
-  height: 100%;
+  top: 0;
+  left: calc(var(--i) * var(--step));
+  width: var(--card-w);
+  aspect-ratio: var(--card-ratio);
+  border-radius: var(--card-radius);
   object-fit: cover;
-  object-position: 50% 22%;
+  box-shadow: -3px 0 8px #000a;
 }
-.decks .deck-strip::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: linear-gradient(90deg, var(--bg-2) 36%, #121c26d9 55%, #121c2633 100%);
+.decks .tray-line.deck-stack:hover,
+.decks .tray-line.deck-stack:focus-visible {
+  background: none;
+  transform: translateY(-4px);
 }
-.decks .tray-line.deck-strip:hover,
-.decks .tray-line.deck-strip:focus-visible {
-  border-color: var(--gold);
-  background: var(--bg-2);
+.decks .tray-line.deck-stack:hover .stack-art,
+.decks .tray-line.deck-stack:focus-visible .stack-art {
+  outline: 2px solid var(--gold);
+  outline-offset: -1px;
 }
-.decks .strip-cost {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: var(--text);
-  color: var(--bg-0);
-  font: 900 15px/1 var(--font-ui);
-}
-.decks .strip-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text);
-  font: 700 15px/1.2 var(--font-ui);
-  text-overflow: ellipsis;
-  text-shadow: 0 1px 6px #000;
-  white-space: nowrap;
-}
-.decks .deck-strip .tray-qty {
-  flex: none;
-  padding: 2px 8px;
-  border-radius: var(--r-xs);
-  background: #070c12d9;
-  color: var(--gold);
-  font: 900 15px/1.2 var(--font-ui);
-}
-.decks .deck-strip.own {
-  border-color: color-mix(in srgb, var(--hero) 55%, transparent);
-}
-.decks .deck-strip.own .tray-qty {
-  color: var(--hero);
+.decks .deck-stack.own .stack-art {
+  outline: 1.5px solid color-mix(in srgb, var(--hero) 70%, transparent);
+  outline-offset: -1px;
 }
 
 @media (max-width: 899px) {
-  .decks .builder-body[data-split] {
-    grid-template-columns: minmax(0, 1fr);
+  .decks .builder-body,
+  .decks .builder-body[style] {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .decks .col-resize {
+    display: none;
   }
   .decks .layout-guide {
     display: none;
