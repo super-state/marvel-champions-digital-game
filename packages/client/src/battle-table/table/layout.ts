@@ -422,13 +422,15 @@ export function layout(this: BattleTable): void {
       fullRoom(row.slice(0, -1)) <= rightOf(of) - left && roomPastSchemes(lastOne, of);
     // A row too long for the room first stands the piles out in the corner (above), full size; failing that they
     // shrink in place if that makes room for the row, or stay as they are while one minion stands past the schemes.
-    // Only minions that need two rows anyway have the piles both shrink and stand out, for the most room.
+    // Minions that need two rows anyway leave the piles as they are, full size and in line with the player's discard
+    // pile, as at the start of a game: shrunk and stood out in the corner they no longer lined up down the right
+    // (Adam, 2026-12-01: "the encounter deck should be in line with its discard, and the player discard should also
+    // be in that line, like how we have it when we start out").
     if (!oneRow(piles)) {
       const out = pilesOf(true, true);
       const small = pilesOf(false);
       if (oneRow(out)) piles = out;
       else if (oneRow(small)) piles = small;
-      else if (!leftFits(piles)) piles = pilesOf(false, true);
       encounterGoal = encounterPile(piles.deckY);
     }
     const right = rightOf(piles);
