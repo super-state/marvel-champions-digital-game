@@ -135,6 +135,12 @@ const TEMPLATE = `
   </header>
 
   <div class="builder-body" id="builder-body" data-split="even">
+    <aside class="preview" id="preview" aria-label="The card pointed at" aria-live="polite">
+      <div class="preview-card"><img id="preview-img" alt="" /></div>
+      <h2 class="preview-name" id="preview-name"></h2>
+      <p class="preview-count" id="preview-count"></p>
+    </aside>
+
     <aside class="tray" id="tray" aria-label="Your deck">
       <div class="tray-head">
         <h2>Your deck</h2>
@@ -151,8 +157,8 @@ const TEMPLATE = `
       <div class="tray-panel" id="tray-deck" role="tabpanel" aria-labelledby="tray-tab-deck">
         <div class="tray-chart" id="tray-chart" aria-label="Costs and resources"></div>
         <div class="tray-scroll">
-          <section class="hero-band" id="hero-band" aria-labelledby="hero-band-title"></section>
           <div class="tray-groups" id="tray-groups"></div>
+          <section class="hero-band" id="hero-band" aria-labelledby="hero-band-title"></section>
         </div>
       </div>
       <div class="tray-panel hand-panel" id="tray-hand" role="tabpanel" aria-labelledby="tray-tab-hand" hidden></div>
@@ -328,9 +334,6 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     renderLayoutGuide();
     restoreFocus(keep);
   }
-
-  /** Whether the deck pane has the room to show its cards as pictures (it is a slim list while the cards are big). */
-  const deckAsPictures = (): boolean => layout.split !== "cards";
 
   /** The button guide at the foot of the screen: the three layouts, with the keys (or pad buttons) that step them. */
   function renderLayoutGuide(): void {
@@ -522,6 +525,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   // ── The builder ───────────────────────────────────────────────────────────────────────────────────────────────────
 
   function openBuilder(draft: Draft, savedId: string | null, name: string): void {
+    previewed = null;
     chosenHero = draft.identityCardId;
     builder = {
       draft,
@@ -549,6 +553,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     const keep = focusKey();
     const b = builder;
     renderLayoutGuide();
+    setPreview(null);
     const aspect = aspectOfDraft(b.draft);
     $("binder").dataset.aspect = aspect ?? "basic";
     const badge = $("deck-aspect");
@@ -882,37 +887,8 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     renderHeroBand();
 
     const groups = trayGroups(draft);
-    const pictures = deckAsPictures();
-    $("tray-groups").dataset.pictures = String(pictures);
-    /** One of the player's cards in the deck: a picture with its copies (or a line, while the deck pane is slim). */
     const deckLine = (line: (typeof groups)[number]["lines"][number]): HTMLElement => {
-      const label = `${line.name}, ${line.quantity}, take one out`;
-      const button = pictures
-        ? h(
-            "button",
-            {
-              type: "button",
-              class: "tray-line deck-pic",
-              "data-deck-card": line.cardId,
-              "data-focus": `tray:${line.cardId}`,
-              "aria-label": label,
-            },
-            cardPicture(cardById(line.cardId)!, "deck-pic-art"),
-            h("span", { class: "tray-qty", text: `${line.quantity}×` }),
-          )
-        : h(
-            "button",
-            {
-              type: "button",
-              class: "tray-line",
-              "data-deck-card": line.cardId,
-              "data-focus": `tray:${line.cardId}`,
-              "aria-label": label,
-            },
-            h("span", { class: "tray-qty", text: `${line.quantity}×` }),
-            h("span", { class: "tray-name", text: line.name }),
-            h("span", { class: "tray-cost", text: line.cost >= 0 ? String(line.cost) : "" }),
-          );
+      const button = deckStrip(line.cardId, line.name, line.cost, line.quantity, false);
       button.addEventListener("click", () => remove(line.cardId));
       return h("li", {}, button);
     };
@@ -932,14 +908,34 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     );
   }
 
+  /**
+   * A card in the deck as one strip, the way Hearthstone and Arena list a deck (Adam, 2026-12-01): a slice of its art,
+   * its cost, its name big enough to read and its copies. The full card shows in the preview when it is pointed at.
+   */
+  function deckStrip(cardId: string, name: string, cost: number, quantity: number, own: boolean): HTMLButtonElement {
+    const card = cardById(cardId)!;
+    return h(
+      "button",
+      {
+        type: "button",
+        class: own ? "tray-line deck-strip own" : "tray-line deck-strip",
+        "data-deck-card": cardId,
+        "data-focus": own ? `own:${cardId}` : `tray:${cardId}`,
+        "aria-label": own
+          ? `${name}, ${quantity} in the deck, one of the hero's own cards: full size`
+          : `${name}, ${quantity}, take one out`,
+      },
+      cardPicture(card, "strip-art"),
+      h("span", { class: "strip-cost", text: cost >= 0 ? String(cost) : "–" }),
+      h("span", { class: "strip-name", text: name }),
+      h("span", { class: "tray-qty", text: `${quantity}×` }),
+    );
+  }
+
   /** The hero's own cards: shown apart, locked, each opening full size; and what comes with them outside the deck. */
   function renderHeroBand(): void {
     if (!builder) return;
     const band = heroBand(builder.draft);
-    const outside = [
-      band.obligation ? `${band.obligation} (obligation)` : null,
-      band.nemesis ? `${band.nemesis} (nemesis)` : null,
-    ].filter((part): part is string => part !== null);
     const fold = h(
       "button",
       {
@@ -963,35 +959,14 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     $("hero-band").replaceChildren(
       fold,
       h(
-        "div",
-        {
-          class: "hero-band-cards",
-          role: "list",
-          // One row up to eight titles, else two even rows.
-          style: `--per-row:${band.lines.length <= 8 ? band.lines.length : Math.ceil(band.lines.length / 2)}`,
-        },
+        "ul",
+        { class: "hero-band-cards" },
         ...band.lines.map((line) => {
-          const card = cardById(line.cardId)!;
-          const button = h(
-            "button",
-            {
-              type: "button",
-              class: "hero-mini",
-              role: "listitem",
-              "data-deck-card": line.cardId,
-              "data-focus": `own:${line.cardId}`,
-              "aria-label": `${line.name}, ${line.quantity} in the deck, one of ${band.hero}'s own cards: full size`,
-            },
-            cardPicture(card, "hero-mini-art"),
-            h("span", { class: "hero-mini-count", text: `×${line.quantity}` }),
-          );
+          const button = deckStrip(line.cardId, line.name, line.cost, line.quantity, true);
           button.addEventListener("click", () => openZoom(line.cardId));
-          return button;
+          return h("li", {}, button);
         }),
       ),
-      ...(outside.length > 0
-        ? [h("p", { class: "hero-band-outside", text: `Not in the deck: ${outside.join(" and ")}.` })]
-        : []),
     );
   }
 
@@ -1354,7 +1329,44 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   // ── A card full size ──────────────────────────────────────────────────────────────────────────────────────────────
 
   /** Hover (or focus) shows the card full size in the card panel, on the side away from what is being looked at. */
+  /** The builder's preview: one fixed place, left of the deck, showing the card last pointed at full size. */
+  let previewed: string | null = null;
+  function setPreview(cardId: string | null): void {
+    if (!builder) return;
+    const id = cardId ?? previewed ?? builder.draft.identityCardId;
+    const card = cardById(id);
+    if (!card) return;
+    previewed = id;
+    const img = $<HTMLImageElement>("preview-img");
+    const url = cardArtUrl(card) || PLAYER_BACK_URL;
+    if (img.getAttribute("src") !== url) {
+      img.src = url;
+      img.onerror = () => {
+        if (!img.src.endsWith(PLAYER_BACK_URL)) img.src = PLAYER_BACK_URL;
+      };
+    }
+    img.alt = card.name;
+    $("preview-name").textContent = card.name;
+    const draft = builder.draft;
+    let count = "";
+    if (card.type === "hero_identity") count = `${heroName(draft.identityCardId)}: the hero this deck is for.`;
+    else if (isOwnCard(draft, card))
+      count = `${heroName(draft.identityCardId)}'s own card: ${quantityOf(draft, id)} in the deck, always.`;
+    else {
+      const n = quantityOf(draft, id);
+      const most = n + copiesLeft(draft, id);
+      count =
+        n > 0 ? `${n} of ${most} in your deck` : most > 0 ? `Not in your deck · up to ${most}` : "Not in your deck";
+    }
+    $("preview-count").textContent = count;
+  }
+
   function showPanel(cardId: string, from: HTMLElement): void {
+    // In the builder the card shows in the fixed preview, never floating over the screen (Adam, 2026-12-01).
+    if (builder) {
+      setPreview(cardId);
+      return;
+    }
     const card = cardById(cardId);
     if (!card || !window.matchMedia("(min-width: 900px)").matches) return;
     const panel = $("card-panel");
@@ -1523,7 +1535,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   host.addEventListener("focusin", (event) => {
     const el = event.target as HTMLElement;
     const shown = previewOf(el);
-    if (shown && focusDriven()) showPanel(shown, el);
+    if (shown && (focusDriven() || builder)) showPanel(shown, el);
     else if (!shown) hidePanel();
   });
 

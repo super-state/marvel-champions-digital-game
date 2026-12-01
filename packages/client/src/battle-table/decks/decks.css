@@ -237,23 +237,59 @@ body.decks-page {
 /* The deck on the left, the cards to add on the right; the button guide at the foot shares the screen between them
    (Adam, 2026-12-01): half and half, the deck big, or the cards big with the deck a slim list. */
 .decks .builder-body {
+  --preview-w: clamp(240px, 19vw, 340px);
   display: grid;
   flex: 1;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: var(--preview-w) minmax(0, 1fr) minmax(0, 1fr);
   gap: 14px;
   min-height: 0;
   transition: grid-template-columns 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .decks .builder-body[data-split="deck"] {
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 27%);
+  grid-template-columns: var(--preview-w) minmax(0, 1.8fr) minmax(0, 1fr);
 }
 .decks .builder-body[data-split="cards"] {
-  grid-template-columns: minmax(280px, 24%) minmax(0, 1fr);
+  grid-template-columns: var(--preview-w) minmax(280px, 0.7fr) minmax(0, 2fr);
+}
+.decks .binder-title,
+.decks .tray-head h2 {
+  margin: 0;
+  font: 900 italic 20px/1.1 var(--font-ui);
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
 }
 .decks .binder-title {
-  margin: 0;
-  padding: 12px 14px 0;
+  padding: 14px 14px 0;
+}
+
+/* The preview: one fixed place for the card pointed at, full size (Adam, 2026-12-01: never floating over the screen). */
+.decks .preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+.decks .preview-card {
+  border-radius: 4.5%/3.2%;
+  overflow: hidden;
+  aspect-ratio: var(--card-ratio);
+  background: var(--bg-2);
+  box-shadow: 0 18px 40px #000b;
+}
+.decks .preview-card img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.decks .preview-name {
+  margin: 4px 0 0;
   font: 800 18px/1.2 var(--font-ui);
+}
+.decks .preview-count {
+  margin: 0;
+  color: var(--text-2);
+  font: 600 14px/1.35 var(--font-ui);
 }
 
 .decks .binder {
@@ -690,7 +726,8 @@ body.decks-page {
 .decks .binder-cards {
   display: grid;
   flex: 1;
-  grid-template-columns: repeat(auto-fill, minmax(clamp(110px, 12vw, 160px), 1fr));
+  grid-template-columns: repeat(auto-fill, 156px);
+  justify-content: start;
   align-content: start;
   gap: 14px;
   min-height: 0;
@@ -961,6 +998,7 @@ body.decks-page {
 }
 /* The hero's own cards: apart from the player's picks, locked, in the hero's blue. */
 .decks .hero-band {
+  margin-top: 16px;
   padding: 8px 10px 10px;
   border: 1px solid color-mix(in srgb, var(--hero) 40%, transparent);
   border-radius: var(--r-md);
@@ -1022,7 +1060,7 @@ body.decks-page {
 .decks .tray-groups-title {
   display: flex;
   justify-content: space-between;
-  margin: 14px 0 0;
+  margin: 4px 0 0;
   font: 800 13px/1.2 var(--font-ui);
 }
 .decks .tray-empty {
@@ -1427,52 +1465,88 @@ body.decks-page {
   grid-row: 2;
 }
 
-/* ── The deck as pictures (while it has the room) ── */
-.decks .builder-body:not([data-split="cards"]) .hero-band-cards {
-  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
-}
-.decks .tray-groups[data-pictures="true"] ul {
+/* ── The deck as strips: a slice of each card's art, its cost, its name and copies (Hearthstone's deck list) ── */
+.decks .tray-group ul,
+.decks .hero-band-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-  gap: 8px;
-}
-.decks .builder-body[data-split="deck"] .tray-groups[data-pictures="true"] ul {
-  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
-}
-.decks .tray-line.deck-pic {
-  position: relative;
-  display: block;
-  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  margin: 0;
   padding: 0;
-  border: 1.5px solid var(--line-strong);
-  border-radius: 6%/4.3%;
+  list-style: none;
+}
+.decks .builder-body[data-split="deck"] .tray-group ul,
+.decks .builder-body[data-split="deck"] .hero-band-cards {
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+}
+.decks .tray-line.deck-strip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 12px 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
   background: var(--bg-2);
-  aspect-ratio: var(--card-ratio);
   overflow: hidden;
-  box-shadow: var(--shadow-1);
-  transition: transform 120ms;
+  isolation: isolate;
 }
-.decks .tray-line.deck-pic:hover,
-.decks .tray-line.deck-pic:focus-visible {
-  border-color: var(--gold);
-  background: var(--bg-2);
-  transform: translateY(-3px);
-}
-.decks .deck-pic-art {
-  display: block;
-  width: 100%;
+.decks .deck-strip .strip-art {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: -2;
+  width: 62%;
   height: 100%;
   object-fit: cover;
+  object-position: 50% 22%;
 }
-.decks .deck-pic .tray-qty {
+.decks .deck-strip::before {
+  content: "";
   position: absolute;
-  right: 4px;
-  bottom: 4px;
-  padding: 1px 6px;
-  border-radius: 5px;
-  background: #070c12e0;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, var(--bg-2) 36%, #121c26d9 55%, #121c2633 100%);
+}
+.decks .tray-line.deck-strip:hover,
+.decks .tray-line.deck-strip:focus-visible {
+  border-color: var(--gold);
+  background: var(--bg-2);
+}
+.decks .strip-cost {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--text);
+  color: var(--bg-0);
+  font: 900 15px/1 var(--font-ui);
+}
+.decks .strip-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font: 700 15px/1.2 var(--font-ui);
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 6px #000;
+  white-space: nowrap;
+}
+.decks .deck-strip .tray-qty {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: var(--r-xs);
+  background: #070c12d9;
   color: var(--gold);
-  font: 900 13px/1.4 var(--font-ui);
+  font: 900 15px/1.2 var(--font-ui);
+}
+.decks .deck-strip.own {
+  border-color: color-mix(in srgb, var(--hero) 55%, transparent);
+}
+.decks .deck-strip.own .tray-qty {
+  color: var(--hero);
 }
 
 @media (max-width: 899px) {
@@ -1480,6 +1554,9 @@ body.decks-page {
     grid-template-columns: minmax(0, 1fr);
   }
   .decks .layout-guide {
+    display: none;
+  }
+  .decks .preview {
     display: none;
   }
   /* One column on a phone: the cards to add first, as before, then the deck. */

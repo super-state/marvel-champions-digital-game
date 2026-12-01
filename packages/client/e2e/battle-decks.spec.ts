@@ -181,9 +181,8 @@ test("an illegal deck says, in the engine's words, the one thing to fix first", 
   // The hero's own cards are apart, in the deck's locked band (never in the binder): one opens full size, and can't
   // be added or taken out.
   await expect(page.locator("#hero-band")).toContainText("Comes with Spider-Man · 15");
-  await expect(page.locator("#hero-band")).toContainText("Not in the deck: Eviction Notice (obligation) and Vulture");
   const count = await total(page).textContent();
-  await page.locator(".hero-mini").first().click();
+  await page.locator(".deck-strip.own").first().click();
   await expect(page.locator("#zoom")).toHaveAttribute("open", "");
   await expect(page.locator("#zoom-count")).toContainText("one of Spider-Man's own cards");
   await expect(page.locator("#zoom-add")).toBeDisabled();
@@ -373,9 +372,14 @@ test("the screen is shared between the deck and the cards to add, and parts of t
   await page.goto("/battle/decks.html?hero=01001a&deck=starter");
   const body = page.locator("#builder-body");
   test.skip((page.viewportSize()?.width ?? 0) < 900, "a phone shows one column, with no layout guide");
-  // Half and half at first: the deck as pictures, beside the cards to add.
+  // Half and half at first: the deck as strips, beside the cards to add, with the card pointed at in the preview.
   await expect(body).toHaveAttribute("data-split", "even");
-  await expect(page.locator("#tray-groups .deck-pic").first()).toBeVisible();
+  await expect(page.locator("#tray-groups .deck-strip").first()).toBeVisible();
+  await page.locator(".binder-card").nth(1).hover();
+  await expect(page.locator("#preview-name")).toHaveText(/Mockingbird/);
+  await expect(page.locator("#card-panel")).toBeHidden();
+  const cardWidth = async () => (await page.locator(".binder-card").first().boundingBox())!.width;
+  const evenWidth = await cardWidth();
   // Q gives the deck more room; E twice gives the cards most of it, the deck a slim list.
   await page.locator(".binder-card").first().focus();
   await page.keyboard.press("q");
@@ -383,14 +387,15 @@ test("the screen is shared between the deck and the cards to add, and parts of t
   await page.keyboard.press("e");
   await page.keyboard.press("e");
   await expect(body).toHaveAttribute("data-split", "cards");
-  await expect(page.locator("#tray-groups .deck-pic")).toHaveCount(0);
-  await expect(page.locator("#tray-groups .tray-line").first()).toBeVisible();
+  // The cards to add keep their one size; more of them fit across.
+  await expect.poll(cardWidth).toBe(evenWidth);
+  await expect(page.locator("#tray-groups .deck-strip").first()).toBeVisible();
   // The little screens in the guide pick a layout straight.
   await page.locator('.layout-pick[data-split="even"]').click();
   await expect(body).toHaveAttribute("data-split", "even");
   // The hero's own cards and the cost chart fold away, and stay folded after a reload.
   await page.locator("#hero-band .fold-head").click();
-  await expect(page.locator(".hero-mini")).toHaveCount(0);
+  await expect(page.locator(".deck-strip.own")).toHaveCount(0);
   await page.locator("#tray-chart .fold-head").click();
   await expect(page.locator("#tray-chart .cost-bars")).toHaveCount(0);
   await page.reload();
