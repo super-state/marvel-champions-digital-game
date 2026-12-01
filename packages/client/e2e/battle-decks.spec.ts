@@ -466,3 +466,30 @@ test("the screen is shared between the deck and the card pool, and the deck show
     .dragTo(page.locator("#binder-cards"));
   await expect(page.locator("#tray-groups .deck-card")).toHaveCount(40);
 });
+
+test("in the card pool left click puts a copy in, right click takes one out, and the deck scrolls to show a new copy", async ({
+  page,
+}) => {
+  await page.goto("/battle/decks.html?hero=01001a&deck=new");
+  await page.locator("#aspect-close").click();
+  const pool = page.locator(".binder-card:not([aria-disabled='true'])");
+  // Mockingbird is unique: in, her tile is full (1/1), and a right click still takes her out.
+  const first = page.locator(`.binder-card[data-deck-card="${await pool.first().getAttribute("data-deck-card")}"]`);
+  await first.click();
+  await expect(total(page)).toHaveText("16 cards");
+  await first.click({ button: "right", force: true }); // a full tile is aria-disabled for adding
+  await expect(total(page)).toHaveText("15 cards");
+  // A right click on a card that isn't in the deck does nothing.
+  await first.click({ button: "right", force: true }); // a full tile is aria-disabled for adding
+  await expect(total(page)).toHaveText("15 cards");
+
+  // Enough copies that the deck runs off its window: the last one put in is in sight each time.
+  for (let i = 0; i < 12; i++) {
+    const card = pool.nth(i % 6);
+    const id = await card.getAttribute("data-deck-card");
+    if ((await card.getAttribute("aria-disabled")) === "true") continue;
+    await card.click();
+    const copies = page.locator(`#tray-groups .deck-card[data-deck-card="${id}"]`);
+    await expect(copies.last()).toBeInViewport({ ratio: 0.5 });
+  }
+});

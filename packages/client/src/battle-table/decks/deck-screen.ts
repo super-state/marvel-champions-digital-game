@@ -105,7 +105,6 @@ const TEMPLATE = `
 <section class="decks-heroes" id="view-heroes" aria-labelledby="heroes-title">
   <header class="decks-head">
     <h1 id="heroes-title">Deck customization</h1>
-    <p class="decks-sub">Pick a hero, then a deck to play or build.</p>
   </header>
   <div class="hero-boxes" id="hero-boxes"></div>
   <section class="deck-choice" id="deck-choice" aria-labelledby="deck-choice-title" hidden>
@@ -706,6 +705,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       }),
     );
     tile.addEventListener("click", () => add(entry.cardId));
+    takeOutOnRightClick(tile, entry.cardId);
     if (entry.canAdd) {
       dragFrom(tile, "pool", entry.cardId);
     }
@@ -758,6 +758,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       h("span", { class: "row-count", "data-zero": entry.inDeck === 0, text: `${entry.inDeck}/${limit}` }),
     );
     main.addEventListener("click", () => add(entry.cardId));
+    takeOutOnRightClick(main, entry.cardId);
     if (entry.canAdd) {
       dragFrom(main, "pool", entry.cardId);
     }
@@ -1337,6 +1338,38 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     focusFirstCard();
   }
 
+  /** In the card pool, left click puts a copy in and right click takes one out (Adam, 2026-12-01). */
+  function takeOutOnRightClick(target: HTMLElement, cardId: string): void {
+    target.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      if (builder && quantityOf(builder.draft, cardId) > 0) remove(cardId);
+    });
+  }
+
+  /**
+   * The copy just put in, scrolled into sight in the deck if it landed below (or above) what the deck shows (Adam,
+   * 2026-12-01: "it should automatically scroll the deck window down so you can see"). Straight there, not smoothly,
+   * so a dragged card's landing is measured where the card now is.
+   */
+  function revealInDeck(cardId: string): void {
+    const copies = host.querySelectorAll<HTMLElement>(
+      `#tray-groups .deck-card[data-deck-card="${CSS.escape(cardId)}"]`,
+    );
+    const card = copies[copies.length - 1];
+    if (!card) return;
+    let box: HTMLElement | null = card.parentElement;
+    while (box && box !== host) {
+      const style = getComputedStyle(box);
+      if (/(auto|scroll)/.test(style.overflowY) && box.scrollHeight > box.clientHeight) break;
+      box = box.parentElement;
+    }
+    if (!box || box === host) return;
+    const view = box.getBoundingClientRect();
+    const at = card.getBoundingClientRect();
+    if (at.bottom > view.bottom) box.scrollTop += at.bottom - view.bottom + 12;
+    else if (at.top < view.top) box.scrollTop -= view.top - at.top + 12;
+  }
+
   function add(cardId: string): void {
     if (!builder || locked()) return;
     const next = addCopy(builder.draft, cardId);
@@ -1349,6 +1382,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     change(next);
     notice("");
     renderBuilder();
+    revealInDeck(cardId);
     if (!$("zoom").hasAttribute("open")) return;
     renderZoom(cardId);
   }

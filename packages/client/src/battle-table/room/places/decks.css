@@ -518,3 +518,7 @@
 .room-panel .bench-menu-danger {
   color: #ff8a80;
 }
+/* Nothing to say: no empty pill over the shelf. */
+.bench-hint:empty {
+  display: none;
+}

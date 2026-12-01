@@ -252,7 +252,9 @@ let eyebrow: HTMLElement | null = null;
 function showAsk() {
   if (heading) heading.textContent = request ? "Pick your hero" : "Deck customization";
   if (eyebrow) eyebrow.textContent = request ? `Campaign · ${request.forName}` : "Marvel Champions";
-  if (hint) hint.textContent = shownCount ? (request ? "Pick a hero, then Play as" : "Pick a hero") : "No heroes match";
+  // No "Pick a hero" over the shelf: players know (Adam, 2026-12-01). Only Campaign's question and an empty search say
+  // anything here.
+  if (hint) hint.textContent = shownCount ? (request ? "Pick a hero, then Play as" : "") : "No heroes match";
 }
 
 const PREFS = "mc-hero-shelf";
@@ -1285,7 +1287,7 @@ export function mountBench(source?: { games(): Promise<readonly FinishedGame[] |
       card.hidden = true;
       tag = el("p", "bench-tag");
       tag.hidden = true;
-      hint = el("p", "bench-hint", "Pick a hero");
+      hint = el("p", "bench-hint", "");
       const head = panel.closest(".room-panel")?.querySelector(".room-place-head");
       heading = head?.querySelector<HTMLElement>("h2") ?? null;
       eyebrow = head?.querySelector<HTMLElement>(".eyebrow") ?? null;
