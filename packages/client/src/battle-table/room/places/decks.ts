@@ -18,7 +18,16 @@
 import * as THREE from "three";
 import { HEROES, type HeroId } from "../../model.js";
 import { STARTER, chosenDeck } from "../../decks/chosen-deck.js";
-import { ASPECT_NAMES, BUILDER_HEROES, cardCount, starterDraft, type HeroChoice } from "../../decks/deck-model.js";
+import type { CoreAspect } from "@mc/content";
+import { aspectIcon } from "../../decks/aspect-icon.js";
+import {
+  ASPECT_NAMES,
+  BUILDER_HEROES,
+  cardCount,
+  legalityOf,
+  starterDraft,
+  type HeroChoice,
+} from "../../decks/deck-model.js";
 import { createDeckScreen, type DeckScreen } from "../../decks/deck-screen.js";
 import { browserDeckStore, type SavedDeck } from "../../decks/deck-store.js";
 import { TABLE_ASPECTS } from "../../decks/table-pool.js";
@@ -449,6 +458,8 @@ const heroButton = (id: HeroId | undefined) => boxes.find((box) => box.id && box
 
 /** A box picked: it comes off the shelf and up close, its card beside it. Nothing is chosen until Play as. */
 function pick(box: Box) {
+  if (box !== opened) deckSearch = "";
+  renaming = deleting = null;
   // The shelf's prints are small (`SHELF_PRINT`): up close it wears full-size ones.
   box.sharpen();
   opened = box;
@@ -485,18 +496,12 @@ function paint(focusKey?: string) {
     paint("favourite");
   };
 
-  // Who, then their decks: New deck at the top, the starter deck and every saved one under it, each opening in the
-  // builder (Adam, 2026-12-01: "pick one off the shelf ... create new would be maybe at the top, but then have a list
-  // of existing decks").
   const parts: HTMLElement[] = [head];
+  // Heroes & Decks is deck management, not choosing who to play (Adam, 2026-12-01): no Play as, no favourites, no
+  // "Playing" here. Campaign asking for a hero keeps its card as it was.
+  card.classList.toggle("bench-manage", !!bench && !request);
   if (bench && !request) {
-    // Heroes & Decks: New deck is the main thing, then "Manage decks": the starter deck every hero comes with and the
-    // ones made since. No Play as here (Adam, 2026-12-01); Campaign asks for the hero itself.
-    const fresh = el("button", "btn btn-primary bench-choose", "＋ New deck");
-    fresh.type = "button";
-    fresh.dataset.bench = "deck:new";
-    fresh.onclick = () => openDeck(bench, "new");
-    parts.push(fresh, el("h4", "bench-decks-head", "Manage decks"), deckList(bench), star);
+    parts.push(...manageDecks(bench));
   } else if (bench) {
     // Campaign asking for a hero: Play as carries on to the table.
     const choose = el("button", "btn btn-primary bench-choose", `Play as ${bench.name}`);
@@ -509,7 +514,8 @@ function paint(focusKey?: string) {
     parts.push(choose, star);
   } else {
     const release = SHELF_RELEASES.find((each) => each.id === hero.release)?.name;
-    parts.push(el("p", "bench-line", `Not on the table yet${release ? `: from ${release}` : ""}.`), star);
+    parts.push(el("p", "bench-line", `Not on the table yet${release ? `: from ${release}` : ""}.`));
+    if (request) parts.push(star);
   }
   card.replaceChildren(...parts);
   card.hidden = false;
@@ -517,7 +523,7 @@ function paint(focusKey?: string) {
   if (picks) picks.inert = true;
   if (backBar) backBar.hidden = false;
   if (hint) hint.hidden = true;
-  focusWanted = focusKey ?? (bench ? (request ? "choose" : "deck:new") : "favourite");
+  focusWanted = focusKey ?? (bench ? (request ? "choose" : "deck:new") : request ? "favourite" : "");
   // The card and Back wait until the box has landed, rather than riding along with it off the shelf (Adam, 2026-11-28).
   showCard(box.fly >= 1);
 }
@@ -558,46 +564,255 @@ let building: BenchHero | null = null;
 const decksOf = (hero: BenchHero): SavedDeck[] =>
   store.list().filter((deck) => deck.identityCardId === hero.card.identityCardId);
 
-/** The starter deck, then each saved deck: a row each, opening it in the builder. */
-function deckList(hero: BenchHero): HTMLElement {
+/** How the saved decks are listed: last edited first (the default), or by name. */
+let deckOrder: "recent" | "name" = "recent";
+/** The words in "Find a deck", while a hero has enough decks to need it. */
+let deckSearch = "";
+/** The saved deck being renamed, or asked about before it is deleted, if any. */
+let renaming: string | null = null;
+let deleting: string | null = null;
+/** "Find a deck" shows once a hero has this many saved decks. */
+const SEARCH_FROM = 6;
+
+/** "Edited just now", "Edited 5 min ago", "Edited 2 h ago", "Edited yesterday", "Edited 3 Dec". */
+export function editedLine(updatedAt: string, now = Date.now()): string {
+  const at = Date.parse(updatedAt);
+  if (Number.isNaN(at)) return "";
+  const minutes = Math.round((now - at) / 60_000);
+  if (minutes < 1) return "Edited just now";
+  if (minutes < 60) return `Edited ${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `Edited ${hours} h ago`;
+  if (hours < 48) return "Edited yesterday";
+  return `Edited ${new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`;
+}
+
+/** An aspect's mark on its coloured circle (the builder's aspect choice uses the same). */
+function aspectMark(aspect: CoreAspect | undefined): HTMLElement {
+  const mark = el("span", "bench-aspect");
+  mark.dataset.aspect = aspect ?? "basic";
+  if (aspect) mark.append(aspectIcon(aspect));
+  return mark;
+}
+
+/**
+ * The hero's decks, to manage (Adam, 2026-12-01): New deck, the starter deck everyone has (opened as a copy: it can't
+ * be edited), then every deck made for them, last edited first, each with its aspect's mark, how many cards, when it
+ * was last edited, and Rename and Delete. The list scrolls inside the panel, so 2 decks or 50 read the same way.
+ */
+function manageDecks(hero: BenchHero): HTMLElement[] {
+  const fresh = el("button", "btn btn-primary bench-choose bench-new", "＋ New deck");
+  fresh.type = "button";
+  fresh.dataset.bench = "deck:new";
+  fresh.onclick = () => openDeck(hero, "new");
+
+  const starterHead = el("h4", "bench-decks-head", "Starter deck");
+  const starter = starterDraft(hero.card.identityCardId);
+  const starterRow = deckRow({
+    key: STARTER,
+    name: `${hero.name} ${ASPECT_NAMES[hero.card.starterAspect]}`,
+    aspect: hero.card.starterAspect,
+    line: `${ASPECT_NAMES[hero.card.starterAspect]} · ${cardCount(starter)} cards · as printed`,
+    tag: "Can't be edited",
+    open: () => openDeck(hero, STARTER),
+  });
+
+  const saved = decksOf(hero);
+  const yoursHead = el("div", "bench-decks-bar");
+  yoursHead.append(el("h4", "bench-decks-head", saved.length ? `Your decks · ${saved.length}` : "Your decks"));
+  if (saved.length > 1) {
+    const order = el("div", "bench-decks-order");
+    order.setAttribute("role", "group");
+    order.setAttribute("aria-label", "Order");
+    for (const [id, label] of [
+      ["recent", "Recent"],
+      ["name", "A–Z"],
+    ] as const) {
+      const button = el("button", "bench-chip", label);
+      button.type = "button";
+      button.dataset.bench = `order:${id}`;
+      button.setAttribute("aria-pressed", String(deckOrder === id));
+      button.onclick = () => {
+        deckOrder = id;
+        paint(`order:${id}`);
+      };
+      order.append(button);
+    }
+    yoursHead.append(order);
+  }
+
+  const parts: HTMLElement[] = [fresh, starterHead, starterRow, yoursHead];
+  if (saved.length >= SEARCH_FROM) {
+    const find = el("input", "bench-search bench-deck-search");
+    find.type = "search";
+    find.placeholder = "Find a deck";
+    find.setAttribute("aria-label", "Find a deck");
+    find.dataset.bench = "deck-search";
+    find.value = deckSearch;
+    find.oninput = () => {
+      deckSearch = find.value;
+      fillList(list, hero, saved);
+    };
+    parts.push(find);
+  }
   const list = el("div", "bench-decks");
   list.setAttribute("role", "group");
-  list.setAttribute("aria-label", "Manage decks");
-  const playing = chosenDeck(hero.id);
-  const starter = starterDraft(hero.card.identityCardId);
-  const rows: { id: string; name: string; aspect: string; count: number; line: string }[] = [
-    {
-      id: STARTER,
-      name: `${hero.name} ${ASPECT_NAMES[hero.card.starterAspect]}`,
-      aspect: hero.card.starterAspect,
-      count: cardCount(starter),
-      line: "Starter deck",
-    },
-    ...decksOf(hero).map((deck) => ({
-      id: deck.id,
-      name: deck.name,
-      aspect: deck.aspects[0] ?? "basic",
-      count: cardCount(deck),
-      line: deck.aspects.map((aspect) => ASPECT_NAMES[aspect]).join(" · ") || "Basic",
-    })),
-  ];
-  for (const row of rows) {
-    const button = el("button", "bench-deck");
-    button.type = "button";
-    button.dataset.bench = `deck:${row.id}`;
-    button.dataset.aspect = row.aspect;
+  list.setAttribute("aria-label", "Your decks");
+  fillList(list, hero, saved);
+  parts.push(list);
+  return parts;
+}
+
+function fillList(list: HTMLElement, hero: BenchHero, saved: readonly SavedDeck[]) {
+  const words = deckSearch.trim().toLowerCase();
+  const shown = saved
+    .filter((deck) => !words || deck.name.toLowerCase().includes(words))
+    .sort((a, b) => (deckOrder === "name" ? a.name.localeCompare(b.name) : b.updatedAt.localeCompare(a.updatedAt)));
+  if (!saved.length) {
+    list.replaceChildren(el("p", "bench-decks-empty", `None yet. New deck starts from ${hero.name}'s own 15 cards.`));
+    return;
+  }
+  if (!shown.length) {
+    list.replaceChildren(el("p", "bench-decks-empty", "No deck by that name."));
+    return;
+  }
+  list.replaceChildren(
+    ...shown.map((deck) => {
+      const legal = legalityOf(deck).legal;
+      const aspect = deck.aspects[0];
+      const line = [
+        deck.aspects.map((each) => ASPECT_NAMES[each]).join(" · ") || "Basic",
+        `${cardCount(deck)} cards`,
+        editedLine(deck.updatedAt),
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      return deckRow({
+        key: deck.id,
+        name: deck.name,
+        aspect,
+        line,
+        tag: null,
+        warn: legal ? null : "Not legal yet",
+        open: () => openDeck(hero, deck.id),
+        deck,
+      });
+    }),
+  );
+}
+
+interface RowSpec {
+  readonly key: string;
+  readonly name: string;
+  readonly aspect: CoreAspect | undefined;
+  readonly line: string;
+  readonly tag: string | null;
+  /** A word of warning after the line ("Not legal yet"). */
+  readonly warn?: string | null;
+  open(): void;
+  /** A saved deck: it can be renamed and deleted. */
+  readonly deck?: SavedDeck;
+}
+
+/** One deck: the row opens it; a saved deck has Rename and Delete beside it, each asked in the row itself. */
+function deckRow(spec: RowSpec): HTMLElement {
+  const row = el("div", "bench-deck-row");
+  row.dataset.aspect = spec.aspect ?? "basic";
+  const { deck } = spec;
+  if (deck && renaming === deck.id) {
+    const input = el("input", "bench-rename");
+    input.value = deck.name;
+    input.maxLength = 40;
+    input.setAttribute("aria-label", "Deck name");
+    input.dataset.bench = "rename";
+    input.dataset.deck = deck.id;
+    const save = el("button", "btn btn-primary bench-row-btn", "Save");
+    save.type = "button";
+    save.dataset.bench = "rename:save";
+    save.onclick = () => finishRename(input.value);
+    const cancel = el("button", "btn btn-ghost bench-row-btn", "Cancel");
+    cancel.type = "button";
+    cancel.onclick = () => finishRename(null);
+    row.append(aspectMark(spec.aspect), input, save, cancel);
+    queueMicrotask(() => {
+      input.focus({ preventScroll: true });
+      input.select();
+    });
+    return row;
+  }
+  if (deck && deleting === deck.id) {
+    row.classList.add("bench-deck-asking");
     const words = el("span", "bench-deck-words");
     words.append(
-      el("span", "bench-deck-name", row.name),
-      el("span", "bench-deck-sub", `${row.line} · ${row.count} cards`),
+      el("span", "bench-deck-name", `Delete “${deck.name}”?`),
+      el("span", "bench-deck-sub", "It can't be undone."),
     );
-    button.append(el("span", "bench-deck-dot"), words);
-    if (row.id === playing || (playing !== STARTER && row.id === STARTER && !store.get(playing)))
-      button.append(el("span", "bench-deck-tag", "Playing"));
-    button.onclick = () => openDeck(hero, row.id);
-    list.append(button);
+    const yes = el("button", "btn btn-secondary bench-row-btn bench-danger", "Delete");
+    yes.type = "button";
+    yes.dataset.bench = "delete:yes";
+    yes.onclick = () => {
+      store.remove(deck.id);
+      say(`${deck.name} deleted.`);
+      deleting = null;
+      paint("deck:new");
+    };
+    const no = el("button", "btn btn-ghost bench-row-btn", "Keep");
+    no.type = "button";
+    no.dataset.bench = "delete:no";
+    no.onclick = () => {
+      deleting = null;
+      paint(`deck:${deck.id}`);
+    };
+    row.append(aspectMark(spec.aspect), words, yes, no);
+    queueMicrotask(() => no.focus({ preventScroll: true }));
+    return row;
   }
-  return list;
+  const open = el("button", "bench-deck");
+  open.type = "button";
+  open.dataset.bench = `deck:${spec.key}`;
+  const words = el("span", "bench-deck-words");
+  const sub = el("span", "bench-deck-sub", spec.line);
+  if (spec.warn) sub.append(" · ", el("span", "bench-deck-warn", spec.warn));
+  words.append(el("span", "bench-deck-name", spec.name), sub);
+  open.append(aspectMark(spec.aspect), words);
+  if (spec.tag) open.append(el("span", "bench-deck-tag", spec.tag));
+  open.onclick = spec.open;
+  row.append(open);
+  if (deck) {
+    const rename = el("button", "btn btn-ghost bench-row-btn", "Rename");
+    rename.type = "button";
+    rename.dataset.bench = `rename:${deck.id}`;
+    rename.setAttribute("aria-label", `Rename ${deck.name}`);
+    rename.onclick = () => {
+      renaming = deck.id;
+      deleting = null;
+      paint();
+    };
+    const remove = el("button", "btn btn-ghost bench-row-btn bench-row-delete", "Delete");
+    remove.type = "button";
+    remove.dataset.bench = `delete:${deck.id}`;
+    remove.setAttribute("aria-label", `Delete ${deck.name}`);
+    remove.onclick = () => {
+      deleting = deck.id;
+      renaming = null;
+      paint();
+    };
+    row.append(rename, remove);
+  }
+  return row;
+}
+
+/** The rename typed (null: put back as it was). An empty name keeps the old one. */
+function finishRename(name: string | null) {
+  const id = renaming;
+  renaming = null;
+  const deck = id ? store.get(id) : undefined;
+  const typed = name?.trim();
+  if (deck && typed && typed !== deck.name) {
+    store.put({ ...deck, name: typed, updatedAt: new Date().toISOString() });
+    say(`Renamed to ${typed}.`);
+  }
+  paint(id ? `deck:${id}` : undefined);
 }
 
 /** Opens a deck (or a new one) in the builder, over the room; Back there comes back to the hero's card. */
@@ -627,6 +842,7 @@ function openDeck(hero: BenchHero, deck: string) {
 /** Puts the card away and the box back on its shelf; the focus goes back to the box. */
 function closeCard(refocus = true) {
   if (!card) return;
+  renaming = deleting = null;
   card.hidden = true;
   if (picks) picks.inert = false;
   if (backBar) backBar.hidden = true;
@@ -760,6 +976,13 @@ function placeCard() {
   const box = opened;
   if (!box) return;
   const r = screenRect(box);
+  // Managing decks: as tall as the box beside it, so the two read as one even pair (Adam, 2026-12-01: "the height of
+  // the box ... rather than this off to the left and this kind of center but small").
+  if (card.classList.contains("bench-manage")) {
+    const tall = Math.max(420, Math.min(innerHeight - 88, r.bottom - r.top));
+    const want = `${Math.round(tall)}px`;
+    if (card.style.height !== want) card.style.height = want;
+  } else if (card.style.height) card.style.height = "";
   const width = card.offsetWidth;
   const height = card.offsetHeight;
   const right = r.right + 32 + width <= innerWidth - 16;
@@ -791,6 +1014,24 @@ const ARROWS: Record<string, FocusDirection> = {
 function key(event: KeyboardEvent): boolean {
   // The builder over the room has the keys while it is open.
   if (builder?.isOpen()) return builder.key(event);
+  // Renaming a deck: Enter keeps the name, Escape puts it back; the rest is typing.
+  const target = event.target as HTMLElement | null;
+  if (target instanceof HTMLInputElement && target.dataset.bench === "rename") {
+    if (event.key === "Enter") finishRename(target.value);
+    else if (event.key === "Escape") finishRename(null);
+    else return true;
+    event.preventDefault();
+    return true;
+  }
+  if (target instanceof HTMLInputElement && target.dataset.bench === "deck-search") {
+    if (event.key === "Escape" && target.value) {
+      target.value = deckSearch = "";
+      target.dispatchEvent(new Event("input"));
+      event.preventDefault();
+      return true;
+    }
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Escape") return true;
+  }
   // In the search box: typing is its own; Escape empties it first; Down or Enter goes to the first hero found.
   if (searchBox && event.target === searchBox) {
     if (event.key === "Escape" && searchBox.value) {

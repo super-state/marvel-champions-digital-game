@@ -258,67 +258,128 @@
   }
 }
 
-/* A hero's decks on their card: New deck at the top, then the starter deck and each saved one (decks.ts `deckList`). */
-.bench-decks {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+/* Heroes & Decks: the hero's decks to manage, as tall as the box beside it (decks.ts `manageDecks`, `placeCard`). */
+.room-panel .bench-card.bench-manage {
+  width: min(640px, calc(100% - 32px));
+  max-height: none;
+  overflow: hidden;
+  gap: 10px;
 }
-.room-panel .bench-deck {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 52px;
-  padding: 8px 14px;
-  box-sizing: border-box;
-  border-radius: var(--r-md);
-  border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.05);
-  color: var(--text);
-  font: 700 15px var(--font-ui);
-  text-align: left;
-  cursor: var(--cursor-hand, pointer);
-  transition:
-    background 120ms var(--ease-out),
-    border-color 120ms var(--ease-out);
-}
-/* Eases in, snaps back, as the table's cards do. */
-.room-panel .bench-deck:not(:hover) {
-  transition: none;
-}
-.room-panel .bench-deck:hover,
-.room-panel .bench-deck:focus-visible,
-:root[data-input="pad"] .room-panel .bench-deck:focus {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: var(--gold);
-  outline: none;
+.room-panel .bench-manage .bench-new {
+  flex: none;
 }
 .bench-decks-head {
-  margin: 6px 0 -4px;
+  margin: 8px 0 0;
   color: var(--text-2);
   font: 800 12px var(--font-ui);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
-.bench-deck-dot {
+.bench-decks-bar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+}
+.bench-decks-order {
+  display: flex;
+  gap: 2px;
+}
+.room-panel .bench-decks-order .bench-chip {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+.room-panel .bench-deck-search {
+  width: 100%;
   flex: none;
-  width: 14px;
-  height: 14px;
+}
+/* The list scrolls inside the panel: 2 decks or 50, the panel stays the box's height. */
+.bench-decks {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  margin-right: -8px;
+  padding-right: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+.bench-decks-empty {
+  margin: 4px 0;
+  color: var(--text-2);
+  font: 600 14px / 1.4 var(--font-ui);
+}
+.bench-deck-row {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 52px;
+  padding: 0 6px 0 0;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.05);
+}
+.bench-deck-row:has(.bench-deck:hover),
+.bench-deck-row:has(.bench-deck:focus-visible),
+:root[data-input="pad"] .bench-deck-row:has(:focus) {
+  border-color: var(--gold);
+  background: rgba(255, 255, 255, 0.09);
+}
+.bench-deck-row:not(:has(.bench-deck:hover)) {
+  transition: none;
+}
+.bench-deck-asking {
+  padding-left: 12px;
+  border-color: #e2453c;
+}
+.room-panel .bench-deck {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  align-self: stretch;
+  padding: 8px 6px 8px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: 700 15px var(--font-ui);
+  text-align: left;
+  cursor: var(--cursor-hand, pointer);
+  outline: none;
+}
+.bench-aspect {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   background: #9aa5ae;
-  box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.25);
+  color: #fff;
+  box-shadow:
+    inset 0 -2px 0 rgba(0, 0, 0, 0.25),
+    0 2px 6px rgba(0, 0, 0, 0.35);
 }
-.bench-deck[data-aspect="aggression"] .bench-deck-dot {
+.bench-aspect svg {
+  width: 16px;
+  height: 16px;
+}
+.bench-aspect[data-aspect="aggression"] {
   background: #e2453c;
 }
-.bench-deck[data-aspect="justice"] .bench-deck-dot {
+.bench-aspect[data-aspect="justice"] {
   background: #f2c230;
+  color: #3a2a00;
 }
-.bench-deck[data-aspect="leadership"] .bench-deck-dot {
+.bench-aspect[data-aspect="leadership"] {
   background: #4d8ff0;
 }
-.bench-deck[data-aspect="protection"] .bench-deck-dot {
+.bench-aspect[data-aspect="protection"] {
   background: #3fbf6a;
 }
 .bench-deck-words {
@@ -334,6 +395,9 @@
   white-space: nowrap;
 }
 .bench-deck-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--text-2);
   font: 600 12px var(--font-ui);
 }
@@ -341,11 +405,39 @@
   flex: none;
   padding: 3px 8px;
   border-radius: 999px;
-  background: var(--gold);
-  color: #1a1206;
-  font: 800 11px var(--font-ui);
+  border: 1px solid var(--line-strong);
+  color: var(--text-2);
+  font: 800 10px var(--font-ui);
   letter-spacing: 0.06em;
   text-transform: uppercase;
+}
+.room-panel .bench-row-btn {
+  flex: none;
+  min-height: 34px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+.bench-deck-warn {
+  color: #ff9a6a;
+}
+.room-panel .bench-row-delete:hover {
+  color: #ff7a70;
+}
+.room-panel .bench-danger {
+  border-color: #e2453c;
+  color: #ff8a80;
+}
+.room-panel .bench-rename {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border-radius: var(--r-sm, 6px);
+  border: 1px solid var(--gold);
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--text);
+  font: 700 15px var(--font-ui);
 }
 /* The builder laid over the room sits above the room's own layer. */
 .decks[data-mode="room"] {

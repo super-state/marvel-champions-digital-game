@@ -61,20 +61,24 @@ test.describe("battle table: Heroes & Decks at the bench", () => {
     await page.keyboard.press("ArrowRight");
     await expect.poll(() => focused(page)).toBe("Captain Marvel");
 
-    // Picked: up close, once landed, who she is, New deck as the main button, then "Manage decks": her starter deck
-    // (the one she plays), and Add to favourites. No Play as in Heroes & Decks (Adam, 2026-12-01).
+    // Picked: up close, once landed, her decks to manage (Adam, 2026-12-01): New deck as the main button, her starter
+    // deck (it can't be edited), and her own decks, none yet. No Play as, favourites or "Playing" in Heroes & Decks.
     await page.keyboard.press("Enter");
     await expect(bench.locator(".bench-card")).toBeVisible();
-    await expect(bench.locator(".bench-card p")).toHaveText(["Carol Danvers"]);
+    await expect(bench.locator(".bench-card .bench-who")).toHaveText("Carol Danvers");
     await expect.poll(() => focused(page)).toBe("＋ New deck");
     await expect(bench.getByRole("button", { name: /^Play as/ })).toHaveCount(0);
-    await expect(bench.locator(".bench-decks-head")).toHaveText("Manage decks");
-    const decks = bench.getByRole("group", { name: "Manage decks" }).getByRole("button");
-    await expect(decks).toHaveCount(1);
-    await expect(decks.nth(0)).toContainText("Captain Marvel Leadership");
-    await expect(decks.nth(0)).toContainText("Playing");
+    await expect(bench.getByRole("button", { name: "Favourite", exact: true })).toHaveCount(0);
+    await expect(bench.locator(".bench-decks-head")).toHaveText(["Starter deck", "Your decks"]);
+    await expect(bench.locator(".bench-decks-empty")).toHaveText(
+      "None yet. New deck starts from Captain Marvel's own 15 cards.",
+    );
+    const decks = bench.locator('[data-bench="deck:starter"]');
+    await expect(decks).toContainText("Captain Marvel Leadership");
+    await expect(decks).toContainText("Can't be edited");
+    await expect(bench.locator(".bench-card")).not.toContainText("Playing");
     // A deck opens in the builder over the room, and its Back comes back to her card.
-    await decks.nth(0).click();
+    await decks.click();
     await expect(page.locator("#view-builder")).toBeVisible();
     await expect(page.locator("#deck-name")).toHaveValue("Captain Marvel Leadership");
     await page.locator("#builder-back").click();
@@ -85,8 +89,38 @@ test.describe("battle table: Heroes & Decks at the bench", () => {
     await expect(page.locator("#view-builder")).toBeVisible();
     await page.locator("#builder-back").click();
     await expect(page.locator("#view-builder")).toBeHidden();
-    await bench.getByRole("button", { name: "Favourite", exact: true }).click();
-    await expect(bench.getByRole("button", { name: "Favourite", exact: true })).toHaveAttribute("aria-pressed", "true");
+
+    // A deck of hers: last edited shown, renamed in its row, then deleted after asking.
+    await page.evaluate(() =>
+      localStorage.setItem(
+        "mc-table-decks-v1",
+        JSON.stringify([
+          {
+            id: "cm1",
+            name: "Binary Blast",
+            identityCardId: "01010a",
+            aspects: ["aggression"],
+            cards: [],
+            updatedAt: new Date().toISOString(),
+          },
+        ]),
+      ),
+    );
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Enter");
+    const mine = bench.locator('[data-bench="deck:cm1"]');
+    await expect(mine).toContainText("Binary Blast");
+    await expect(mine).toContainText("Edited just now");
+    await expect(mine).toContainText("Not legal yet");
+    await bench.getByRole("button", { name: "Rename Binary Blast" }).click();
+    await page.keyboard.press("Control+A");
+    await page.keyboard.type("Higher Further Faster");
+    await page.keyboard.press("Enter");
+    await expect(mine).toContainText("Higher Further Faster");
+    await bench.getByRole("button", { name: "Delete Higher Further Faster" }).click();
+    await bench.locator('[data-bench="delete:yes"]').click();
+    await expect(mine).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem("mc-table-decks-v1"))).toBe("[]");
 
     // Escape puts her back on the shelf, the focus on her box; Escape again, back to the doorway.
     await page.keyboard.press("Escape");
@@ -120,12 +154,16 @@ test.describe("battle table: Heroes & Decks at the bench", () => {
       "Not on the table yet: from The Mad Titan's Shadow.",
     );
     await expect(bench.getByRole("button", { name: /^Play as/ })).toHaveCount(0);
-    await bench.getByRole("button", { name: "Favourite", exact: true }).click();
     await page.keyboard.press("Escape");
     await expect(bench.locator(".bench-card")).toBeHidden();
 
-    // Favourites first, in release order after them; the choice of sort is kept.
-    await bench.getByRole("button", { name: "Release" }).click();
+    // Favourites first, in release order after them (a favourite is chosen at Campaign's hero pick); the choice of
+    // sort is kept.
+    await page.evaluate(() =>
+      localStorage.setItem("mc-hero-shelf", JSON.stringify({ sort: "release", favourites: ["21031a"] })),
+    );
+    await page.reload();
+    await at(page, "decks");
     await expect(shown.first()).toHaveText("Spider-Man");
     await bench.getByRole("button", { name: "Favourites" }).click();
     await expect(shown.first()).toHaveAccessibleName("Adam Warlock, not on the table yet");

@@ -31,7 +31,8 @@ import { createPadReader, DEFAULT_PAD_SETTINGS } from "../pad/input.js";
 import type { PadLayer } from "../pad/buttons.js";
 import { GAMEPAD_BUTTON } from "../pad/buttons.js";
 import { spatialPick, type FocusDirection } from "../pad/spatial.js";
-import { icon, type IconName } from "../icons.js";
+import { icon } from "../icons.js";
+import { aspectIcon } from "./aspect-icon.js";
 import rooftop from "../inherited/art/tabletop/rooftop.webp?url";
 import { cardArtUrl, PLAYER_BACK_URL } from "./card-art.js";
 import {
@@ -613,15 +614,6 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   function openSaved(deck: SavedDeck): void {
     openBuilder({ identityCardId: deck.identityCardId, aspects: deck.aspects, cards: deck.cards }, deck.id, deck.name);
   }
-
-  /** Each aspect's symbol, drawn from the table's own symbol set (the one its payments and actions use). */
-  const ASPECT_ICON: Readonly<Partial<Record<CoreAspect, IconName>>> = {
-    aggression: "attack",
-    justice: "thwart",
-    leadership: "star",
-    protection: "tough",
-  };
-  const aspectIcon = (aspect: CoreAspect): SVGSVGElement => icon(ASPECT_ICON[aspect] ?? "star");
 
   // ── The builder ───────────────────────────────────────────────────────────────────────────────────────────────────
 
