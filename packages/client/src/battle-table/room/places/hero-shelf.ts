@@ -149,24 +149,6 @@ function luminance(colour: number) {
   return (0.2126 * ((colour >> 16) & 255) + 0.7152 * ((colour >> 8) & 255) + 0.0722 * (colour & 255)) / 255;
 }
 
-/** The colours of a box's lettering: the first boxes' cream and stone on the hero's colour, near-black on a light one. */
-function printInk(hero: ShelfHero) {
-  return luminance(mainColour(hero)) > 0.6
-    ? { text: "#16110c", soft: "#3a322a", shadow: "rgba(255, 255, 255, 0.35)" }
-    : { text: "#f3eee3", soft: "#ece4d6", shadow: "rgba(0, 0, 0, 0.55)" };
-}
-
-/** Lettering as the first boxes had it, a plain fill, with a soft shadow under it. */
-function plain(g: CanvasRenderingContext2D, text: string, x: number, y: number, fill: string, shadow: string) {
-  g.save();
-  g.shadowColor = shadow;
-  g.shadowBlur = 6;
-  g.shadowOffsetY = 2;
-  g.fillStyle = fill;
-  g.fillText(text, x, y);
-  g.restore();
-}
-
 /** A box lying flat: its spine reads straight across, the hero's colours at its left end. */
 function flatPrint(hero: ShelfHero, lit: boolean): HTMLCanvasElement {
   const [cv, g] = canvas(288, 96);
@@ -210,24 +192,26 @@ function fit(g: CanvasRenderingContext2D, text: string, weight: number, size: nu
 function frontPrint(hero: ShelfHero, scan: HTMLImageElement | null, lit: boolean, scale = 1): HTMLCanvasElement {
   const [cv, g] = canvas(Math.round(400 * scale), Math.round(560 * scale));
   g.scale(scale, scale);
-  const accent = hex(accentColour(hero));
   ground(g, hero, 400, 560);
+  // The first boxes' black label, set on the hero's coloured, printed card (Adam, 2026-12-01: "taking the backgrounds
+  // of the now and then reapplying the style of the black labeling"): a dark panel inside a frame of the box's colour,
+  // ending where the first boxes' foot band began, the box's colour below it.
+  const inner = g.createLinearGradient(0, 0, 0, 488);
+  inner.addColorStop(0, "#1d1712");
+  inner.addColorStop(1, "#0c0906");
+  g.fillStyle = inner;
+  g.fillRect(12, 12, 376, 476);
+  // "Hero deck" and the rule under it in the hero's second colour (their main colour where the second is black).
+  const accentRaw = accentColour(hero);
+  const rule = hex(luminance(accentRaw) < 0.12 ? mainColour(hero) : accentRaw);
   g.textAlign = "center";
   g.textBaseline = "middle";
-  // The lid (the top 88 of 560, `LID`): the box's own lift-off lid, so the art starts under it (Adam, 2026-12-01).
+  g.fillStyle = rule;
   g.font = "800 22px 'Public Sans', sans-serif";
-  // The first boxes' lettering, sizes and places throughout, plain, no outline (Adam, 2026-12-01: "the original font
-  // designs and sizes"): light on the hero's colour, or dark on a light one (Black Panther's silver), with a soft shadow.
-  const ink = printInk(hero);
-  g.font = "800 22px 'Public Sans', sans-serif";
-  plain(g, "H E R O   D E C K", 200, 48, ink.text, ink.shadow);
-  g.fillStyle = accent;
+  g.fillText("H E R O   D E C K", 200, 48);
   g.fillRect(40, 74, 320, 3);
-  // The art window, as the boxes first had it (Adam, 2026-12-01: the slanted one stretched and cropped the art): the
-  // top of the hero's card, square, under the lid, edged in black and the hero's second colour.
-  g.fillStyle = "#0b0705";
-  g.fillRect(18, 88, 364, 260);
-  g.fillStyle = accent;
+  // The art window: the top of the hero's card, in a frame of the box's colour, as the first boxes had it.
+  g.fillStyle = hex(mainColour(hero));
   g.fillRect(22, 92, 356, 252);
   if (scan) {
     const w = scan.naturalWidth || scan.width;
@@ -238,13 +222,15 @@ function frontPrint(hero: ShelfHero, scan: HTMLImageElement | null, lit: boolean
     g.fillStyle = "#2a221a";
     g.fillRect(26, 96, 348, 244);
   }
-  // The name and the alter ego, in the boxes' own lettering.
+  // The name and the alter ego, in the first boxes' lettering and colours.
+  g.fillStyle = "#f3eee3";
   const name = hero.name.toUpperCase();
   fit(g, name, 900, 46, 350);
-  plain(g, name, 200, 392, ink.text, ink.shadow);
+  g.fillText(name, 200, 392);
   if (hero.alterEgo !== hero.name) {
+    g.fillStyle = "#b7ad9c";
     fit(g, hero.alterEgo, 700, 24, 340);
-    plain(g, hero.alterEgo, 200, 436, ink.soft, ink.shadow);
+    g.fillText(hero.alterEgo, 200, 436);
   }
   folds(g, 400, 560);
   seam(g, 400, 560);
