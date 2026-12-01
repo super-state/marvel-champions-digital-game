@@ -103,8 +103,7 @@ test("build a legal deck by keyboard alone", async ({ page }) => {
   await page.keyboard.press("ArrowRight");
   await expect(page.locator(":focus")).toContainText("She-Hulk");
   await page.keyboard.press("Enter");
-  await expect(page.locator(":focus")).toContainText("Starter deck");
-  await page.keyboard.press("ArrowRight");
+  // New deck first, at the top of her decks (Adam, 2026-12-01).
   await expect(page.locator(":focus")).toContainText("New deck");
   await page.keyboard.press("Enter");
   await expect(total(page)).toHaveText("15 cards");
@@ -313,7 +312,7 @@ test("save, rename, duplicate and delete a deck", async ({ page }) => {
 
   const options = page.locator(".deck-option");
   await page.getByRole("button", { name: /Heroes/ }).click();
-  await expect(options).toHaveText([/Starter deck/, /Webs Deluxe copy/, /Webs Deluxe/, /New deck/]);
+  await expect(options).toHaveText([/New deck/, /Starter deck/, /Webs Deluxe copy/, /Webs Deluxe/]);
 
   // Delete asks first; Cancel keeps it, Delete removes it.
   await options.filter({ hasText: "Webs Deluxe copy" }).click();
@@ -324,7 +323,7 @@ test("save, rename, duplicate and delete a deck", async ({ page }) => {
   await expect(name).toHaveValue("Webs Deluxe copy");
   await page.getByRole("button", { name: "Delete" }).click();
   await page.locator("#confirm-yes").click();
-  await expect(options).toHaveText([/Starter deck/, /Webs Deluxe/, /New deck/]);
+  await expect(options).toHaveText([/New deck/, /Starter deck/, /Webs Deluxe/]);
 
   // Unsaved changes ask before leaving.
   await options.filter({ hasText: "Webs Deluxe" }).click();
@@ -332,7 +331,7 @@ test("save, rename, duplicate and delete a deck", async ({ page }) => {
   await page.getByRole("button", { name: /Heroes/ }).click();
   await expect(page.locator("#confirm-text")).toHaveText("Leave without saving your changes?");
   await page.locator("#confirm-yes").click();
-  await expect(options).toHaveText([/Starter deck/, /Webs Deluxe40 cards/, /New deck/]);
+  await expect(options).toHaveText([/New deck/, /Starter deck/, /Webs Deluxe40 cards/]);
 });
 
 test.describe("at phone width", () => {

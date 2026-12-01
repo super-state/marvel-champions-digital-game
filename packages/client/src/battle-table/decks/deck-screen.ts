@@ -583,6 +583,17 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     };
     const saved = store.list().filter((d) => d.identityCardId === hero.identityCardId);
     $("deck-choice-list").replaceChildren(
+      // New deck at the top, then the decks there are (Adam, 2026-12-01).
+      option("new", "New deck", `Start from ${hero.name}'s own 15 cards`, () =>
+        openBuilder(
+          ownCardsDraft(hero.identityCardId),
+          null,
+          freeName(
+            `${hero.name} deck`,
+            store.list().map((d) => d.name),
+          ),
+        ),
+      ),
       option("starter", "Starter deck", `${ASPECT_NAMES[hero.starterAspect]}, as printed`, () =>
         openBuilder(starterDraft(hero.identityCardId), null, `${hero.name} ${ASPECT_NAMES[hero.starterAspect]}`),
       ),
@@ -596,16 +607,6 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
           () => openSaved(deck),
         );
       }),
-      option("new", "New deck", `Start from ${hero.name}'s own 15 cards`, () =>
-        openBuilder(
-          ownCardsDraft(hero.identityCardId),
-          null,
-          freeName(
-            `${hero.name} deck`,
-            store.list().map((d) => d.name),
-          ),
-        ),
-      ),
     );
   }
 
