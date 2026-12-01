@@ -144,6 +144,29 @@ function skin(): THREE.Texture {
   return bump;
 }
 
+/** How light a colour looks, 0 (black) to 1 (white). */
+function luminance(colour: number) {
+  return (0.2126 * ((colour >> 16) & 255) + 0.7152 * ((colour >> 8) & 255) + 0.0722 * (colour & 255)) / 255;
+}
+
+/** The colours of a box's lettering: the first boxes' cream and stone on the hero's colour, near-black on a light one. */
+function printInk(hero: ShelfHero) {
+  return luminance(mainColour(hero)) > 0.6
+    ? { text: "#16110c", soft: "#3a322a", shadow: "rgba(255, 255, 255, 0.35)" }
+    : { text: "#f3eee3", soft: "#ece4d6", shadow: "rgba(0, 0, 0, 0.55)" };
+}
+
+/** Lettering as the first boxes had it, a plain fill, with a soft shadow under it. */
+function plain(g: CanvasRenderingContext2D, text: string, x: number, y: number, fill: string, shadow: string) {
+  g.save();
+  g.shadowColor = shadow;
+  g.shadowBlur = 6;
+  g.shadowOffsetY = 2;
+  g.fillStyle = fill;
+  g.fillText(text, x, y);
+  g.restore();
+}
+
 /** A box lying flat: its spine reads straight across, the hero's colours at its left end. */
 function flatPrint(hero: ShelfHero, lit: boolean): HTMLCanvasElement {
   const [cv, g] = canvas(288, 96);
@@ -193,11 +216,11 @@ function frontPrint(hero: ShelfHero, scan: HTMLImageElement | null, lit: boolean
   g.textBaseline = "middle";
   // The lid (the top 88 of 560, `LID`): the box's own lift-off lid, so the art starts under it (Adam, 2026-12-01).
   g.font = "800 22px 'Public Sans', sans-serif";
-  // The first boxes' lettering, sizes and places throughout (Adam, 2026-12-01), with a dark edge so it reads on the
-  // hero's colours as it did on the first boxes' dark panel.
-  inked(g, "H E R O   D E C K", 200, 48, 5);
-  g.fillStyle = "#0b0705";
-  g.fillRect(38, 72, 324, 7);
+  // The first boxes' lettering, sizes and places throughout, plain, no outline (Adam, 2026-12-01: "the original font
+  // designs and sizes"): light on the hero's colour, or dark on a light one (Black Panther's silver), with a soft shadow.
+  const ink = printInk(hero);
+  g.font = "800 22px 'Public Sans', sans-serif";
+  plain(g, "H E R O   D E C K", 200, 48, ink.text, ink.shadow);
   g.fillStyle = accent;
   g.fillRect(40, 74, 320, 3);
   // The art window, as the boxes first had it (Adam, 2026-12-01: the slanted one stretched and cropped the art): the
@@ -218,10 +241,10 @@ function frontPrint(hero: ShelfHero, scan: HTMLImageElement | null, lit: boolean
   // The name and the alter ego, in the boxes' own lettering.
   const name = hero.name.toUpperCase();
   fit(g, name, 900, 46, 350);
-  inked(g, name, 200, 392);
+  plain(g, name, 200, 392, ink.text, ink.shadow);
   if (hero.alterEgo !== hero.name) {
     fit(g, hero.alterEgo, 700, 24, 340);
-    inked(g, hero.alterEgo, 200, 436, 6, "#e6dfd2");
+    plain(g, hero.alterEgo, 200, 436, ink.soft, ink.shadow);
   }
   folds(g, 400, 560);
   seam(g, 400, 560);
