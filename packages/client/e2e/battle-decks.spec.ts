@@ -216,8 +216,12 @@ test("an illegal deck says, in the engine's words, the one thing to fix first", 
   await expect(page.locator("#builder-notice")).toHaveText("Spider-Man's own cards stay in the deck.");
   await expect(total(page)).toHaveText(count!);
 
-  // An illegal deck saves all the same, and the deck choice says it is not legal yet.
+  // An illegal deck asks first, saying what is wrong; it saves all the same, and the deck choice says it is not legal
+  // yet.
   await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator("#confirm-text")).toHaveText("This deck isn't legal yet");
+  await expect(page.locator("#confirm-more")).toContainText(/The deck has \d+ cards/);
+  await page.locator("#confirm-yes").click();
   await expect(page.locator("#builder-notice")).toHaveText(/\(not legal yet\)/);
   await page.getByRole("button", { name: /Heroes/ }).click();
   await expect(page.locator(".deck-option", { hasText: "not legal yet" })).toBeVisible();

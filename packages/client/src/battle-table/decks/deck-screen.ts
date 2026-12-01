@@ -706,7 +706,6 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     );
     tile.addEventListener("click", () => add(entry.cardId));
     if (entry.canAdd) {
-      tile.draggable = true;
       dragFrom(tile, "pool", entry.cardId);
     }
     const zoom = h("button", {
@@ -759,7 +758,6 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     );
     main.addEventListener("click", () => add(entry.cardId));
     if (entry.canAdd) {
-      main.draggable = true;
       dragFrom(main, "pool", entry.cardId);
     }
     const picker = h(
@@ -805,6 +803,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   function renderTray(): void {
     if (!builder) return;
     const draft = builder.draft;
+    const before = deckRects();
     const split = deckSplit(draft);
     const total = $("tray-total");
     total.textContent = `${split.total} cards`;
@@ -849,25 +848,67 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       $("tray-groups").replaceChildren(
         list(lines.flatMap((line) => copies(line.cardId, line.name, line.quantity, line.own))),
       );
-      return;
-    }
-
-    // By type: the cards the player chose, grouped; the hero's own cards are left to the All view.
-    const groups = trayGroups(draft);
-    $("tray-groups").replaceChildren(
-      ...(groups.length === 0
-        ? [h("p", { class: "tray-empty", text: "None yet. Pick cards from the card pool to add them." })]
-        : []),
-      ...groups.map((group) =>
-        h(
-          "section",
-          { class: "tray-group" },
-          h("h3", { text: group.name }),
-          list(group.lines.flatMap((line) => copies(line.cardId, line.name, line.quantity, false))),
+    } else {
+      // By type: the cards the player chose, grouped; the hero's own cards are left to the All view.
+      const groups = trayGroups(draft);
+      $("tray-groups").replaceChildren(
+        ...(groups.length === 0
+          ? [h("p", { class: "tray-empty", text: "None yet. Pick cards from the card pool to add them." })]
+          : []),
+        ...groups.map((group) =>
+          h(
+            "section",
+            { class: "tray-group" },
+            h("h3", { text: group.name }),
+            list(group.lines.flatMap((line) => copies(line.cardId, line.name, line.quantity, false))),
+          ),
         ),
-      ),
-    );
+      );
+    }
+    shuffle(before);
   }
+
+  /** Where each card of the deck sits now, by its place key, so a redraw can slide them to their new places. */
+  function deckRects(): Map<string, DOMRect> {
+    const rects = new Map<string, DOMRect>();
+    for (const card of host.querySelectorAll<HTMLElement>("#tray-groups .deck-card")) {
+      if (card.dataset.focus) rects.set(card.dataset.focus, card.getBoundingClientRect());
+    }
+    return rects;
+  }
+
+  /** The deck's cards slide from where they were to where they are now; a card new to the deck settles in. */
+  function shuffle(before: Map<string, DOMRect>): void {
+    if (before.size === 0 || reducedMotion()) return;
+    for (const card of host.querySelectorAll<HTMLElement>("#tray-groups .deck-card")) {
+      const was = before.get(card.dataset.focus ?? "");
+      if (!was) {
+        if (card.dataset.arriving === undefined) {
+          card.animate(
+            [
+              { opacity: 0, transform: "scale(0.92)" },
+              { opacity: 1, transform: "none" },
+            ],
+            {
+              duration: 220,
+              easing: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+            },
+          );
+        }
+        continue;
+      }
+      const now = card.getBoundingClientRect();
+      const dx = was.left - now.left;
+      const dy = was.top - now.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
+      card.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], {
+        duration: 260,
+        easing: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+      });
+    }
+  }
+
+  const reducedMotion = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /**
    * One copy of a card in the deck, at the card pool's size: two copies are two cards side by side (Adam, 2026-12-01:
@@ -887,7 +928,6 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
           ? `${name}, one of ${heroName(builder!.draft.identityCardId)}'s own cards: can't be removed`
           : `${name}, ${quantity} in the deck, take one out`,
         "data-hint": own ? "Can't remove" : undefined,
-        draggable: own ? undefined : "true",
       },
       // One picture per copy: the pictures are kept per class and card, so each copy needs its own.
       cardPicture(card, `deck-card-art copy-${copy}`),
@@ -908,43 +948,145 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
 
   // ── Dragging cards between the deck and the card pool (Adam, 2026-12-01) ─────────────────────────────────────────
 
-  const DRAG_TYPE = { pool: "application/x-mc-pool-card", deck: "application/x-mc-deck-card" } as const;
+  // The card itself is carried under the pointer, an outline left where it was; let go over the deck (from the pool)
+  // or the pool (from the deck) and it goes there, the deck shuffling to make room; anywhere else it flies back. A
+  // press that hardly moves is a click. Touch scrolls instead.
+
+  interface Held {
+    readonly from: "pool" | "deck";
+    readonly cardId: string;
+    readonly origin: HTMLElement;
+    readonly startX: number;
+    readonly startY: number;
+    ghost: HTMLImageElement | null;
+    offX: number;
+    offY: number;
+  }
+  let held: Held | null = null;
+  /** A drag ends with a click on what it started on: that click is swallowed. */
+  let swallowClick = false;
 
   function dragFrom(el: HTMLElement, from: "pool" | "deck", cardId: string): void {
-    el.addEventListener("dragstart", (event) => {
-      if (!event.dataTransfer) return;
-      event.dataTransfer.setData(DRAG_TYPE[from], cardId);
-      event.dataTransfer.effectAllowed = from === "pool" ? "copy" : "move";
-      const art = el.querySelector("img");
-      if (art) event.dataTransfer.setDragImage(art, art.clientWidth / 2, art.clientHeight / 2);
-      host.dataset.dragging = from;
-    });
-    el.addEventListener("dragend", () => {
-      delete host.dataset.dragging;
-      for (const zone of host.querySelectorAll("[data-drop-over]")) delete (zone as HTMLElement).dataset.dropOver;
+    el.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || event.pointerType === "touch" || held) return;
+      held = { from, cardId, origin: el, startX: event.clientX, startY: event.clientY, ghost: null, offX: 0, offY: 0 };
     });
   }
 
-  /** A place a card can be dropped: from the card pool onto the deck adds a copy, from the deck onto the pool takes one out. */
-  function dropZone(zone: HTMLElement, accepts: "pool" | "deck", onDrop: (cardId: string) => void): void {
-    const wanted = (event: DragEvent): boolean => event.dataTransfer?.types.includes(DRAG_TYPE[accepts]) ?? false;
-    zone.addEventListener("dragover", (event) => {
-      if (!wanted(event)) return;
-      event.preventDefault();
-      event.dataTransfer!.dropEffect = accepts === "pool" ? "copy" : "move";
-      zone.dataset.dropOver = "";
-    });
-    zone.addEventListener("dragleave", (event) => {
-      if (!zone.contains(event.relatedTarget as Node | null)) delete zone.dataset.dropOver;
-    });
-    zone.addEventListener("drop", (event) => {
-      if (!wanted(event)) return;
-      event.preventDefault();
-      delete zone.dataset.dropOver;
-      const cardId = event.dataTransfer!.getData(DRAG_TYPE[accepts]);
-      if (cardId) onDrop(cardId);
+  const dropTarget = (from: "pool" | "deck"): HTMLElement => $(from === "pool" ? "tray" : "binder");
+  const over = (el: HTMLElement, x: number, y: number): boolean => {
+    const r = el.getBoundingClientRect();
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  };
+
+  function liftCard(h0: Held, x: number, y: number): void {
+    const card = cardById(h0.cardId);
+    if (!card) return;
+    const rect = (h0.origin.querySelector("img") ?? h0.origin).getBoundingClientRect();
+    const width = h0.origin.querySelector("img") ? rect.width : 150;
+    const ghost = h("img", { class: "held-card", alt: "", draggable: "false" });
+    ghost.src = cardArtUrl(card) || PLAYER_BACK_URL;
+    ghost.style.width = `${width}px`;
+    h0.offX = h0.origin.querySelector("img") ? h0.startX - rect.left : width / 2;
+    h0.offY = h0.origin.querySelector("img") ? h0.startY - rect.top : width * 0.7;
+    h0.ghost = ghost;
+    host.append(ghost);
+    h0.origin.dataset.lifted = "";
+    host.dataset.dragging = h0.from;
+    moveHeld(h0, x, y);
+  }
+
+  function moveHeld(h0: Held, x: number, y: number): void {
+    h0.ghost!.style.transform = `translate(${x - h0.offX}px, ${y - h0.offY}px) rotate(-3deg) scale(1.05)`;
+    const target = dropTarget(h0.from);
+    if (over(target, x, y)) target.dataset.dropOver = "";
+    else delete target.dataset.dropOver;
+  }
+
+  /** The carried card flies to `to` (or back where it came from) and is gone; `then` runs as it lands. */
+  function landHeld(ghost: HTMLImageElement, to: DOMRect | null, then: () => void): void {
+    const from = ghost.getBoundingClientRect();
+    if (!to || reducedMotion()) {
+      ghost.remove();
+      then();
+      return;
+    }
+    const flight = ghost.animate(
+      [
+        { transform: ghost.style.transform, width: `${from.width}px` },
+        { transform: `translate(${to.left}px, ${to.top}px) rotate(0deg) scale(1)`, width: `${to.width}px` },
+      ],
+      { duration: 200, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", fill: "forwards" },
+    );
+    flight.onfinish = () => {
+      ghost.remove();
+      then();
+    };
+  }
+
+  function endHeld(x: number, y: number, cancelled: boolean): void {
+    const h0 = held;
+    held = null;
+    if (!h0?.ghost) return;
+    swallowClick = true;
+    setTimeout(() => (swallowClick = false), 0);
+    const target = dropTarget(h0.from);
+    delete target.dataset.dropOver;
+    delete host.dataset.dragging;
+    const ghost = h0.ghost;
+    const dropped = !cancelled && over(target, x, y);
+    const before = builder?.draft;
+    if (dropped) {
+      if (h0.from === "pool") add(h0.cardId);
+      else remove(h0.cardId);
+    }
+    if (!dropped || builder?.draft === before) {
+      // Back where it came from; the outline goes as it lands.
+      const home = h0.origin.isConnected ? (h0.origin.querySelector("img") ?? h0.origin).getBoundingClientRect() : null;
+      landHeld(ghost, home, () => delete h0.origin.dataset.lifted);
+      return;
+    }
+    delete h0.origin.dataset.lifted;
+    // Into its new place: the new copy in the deck, or the card in the pool.
+    const selector =
+      h0.from === "pool"
+        ? `#tray-groups .deck-card[data-deck-card="${CSS.escape(h0.cardId)}"]`
+        : `#binder-cards [data-deck-card="${CSS.escape(h0.cardId)}"]`;
+    const places = host.querySelectorAll<HTMLElement>(selector);
+    const place = h0.from === "pool" ? places[places.length - 1] : places[0];
+    if (!place) {
+      landHeld(ghost, null, () => undefined);
+      return;
+    }
+    place.dataset.arriving = "";
+    place.style.visibility = "hidden";
+    const art = place.querySelector("img") ?? place;
+    landHeld(ghost, art.getBoundingClientRect(), () => {
+      place.style.visibility = "";
+      delete place.dataset.arriving;
     });
   }
+
+  document.addEventListener("pointermove", (event) => {
+    if (!held) return;
+    if (!held.ghost) {
+      if (Math.hypot(event.clientX - held.startX, event.clientY - held.startY) < 6) return;
+      liftCard(held, event.clientX, event.clientY);
+      return;
+    }
+    moveHeld(held, event.clientX, event.clientY);
+  });
+  document.addEventListener("pointerup", (event) => endHeld(event.clientX, event.clientY, false));
+  document.addEventListener("pointercancel", (event) => endHeld(event.clientX, event.clientY, true));
+  host.addEventListener(
+    "click",
+    (event) => {
+      if (!swallowClick) return;
+      event.stopPropagation();
+      event.preventDefault();
+    },
+    true,
+  );
 
   function renderLegality(): void {
     if (!builder) return;
@@ -1206,7 +1348,15 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
 
   const typedName = (): string => $<HTMLInputElement>("deck-name").value.trim();
 
-  function save(): void {
+  /** Saving a deck that isn't legal yet asks first, saying what is wrong (Adam, 2026-12-01: no standing line for it). */
+  async function save(): Promise<void> {
+    if (!builder) return;
+    const legality = legalityOf(builder.draft);
+    if (
+      !legality.legal &&
+      !(await confirmBox("This deck isn't legal yet", "Save anyway", { more: legality.line, no: "Keep building" }))
+    )
+      return;
     if (!builder) return;
     const others = store
       .list()
@@ -1580,7 +1730,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     if (event.target instanceof HTMLInputElement) {
       if (event.key === "Enter") {
         event.preventDefault();
-        save();
+        void save();
       } else if (event.key === "Escape") {
         event.preventDefault();
         (event.target as HTMLInputElement).blur();
@@ -1669,12 +1819,10 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   if (!inRoom) document.addEventListener("keydown", (event) => void handleKey(event));
 
   $("builder-back").addEventListener("click", () => void back());
-  $("deck-save").addEventListener("click", save);
+  $("deck-save").addEventListener("click", () => void save());
   $("deck-undo").addEventListener("click", undo);
   $("deck-view-all").addEventListener("click", () => setDeckView("all"));
   $("deck-hide-hero").addEventListener("click", toggleHideHero);
-  dropZone($("tray"), "pool", (cardId) => add(cardId));
-  dropZone($("binder"), "deck", (cardId) => remove(cardId));
   $("deck-view-type").addEventListener("click", () => setDeckView("type"));
   $("deck-duplicate").addEventListener("click", duplicate);
   $("deck-delete").addEventListener("click", () => void deleteDeck());
@@ -1728,7 +1876,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       case GAMEPAD_BUTTON.a:
         if (inRoom) return;
         if (focused instanceof HTMLButtonElement) focused.click();
-        else if (focused instanceof HTMLInputElement) save();
+        else if (focused instanceof HTMLInputElement) void save();
         return;
       case GAMEPAD_BUTTON.b:
         // In the room the table's controller sends B to the room's Back (the bench's `back`), except while a dialog is
