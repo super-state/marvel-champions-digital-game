@@ -293,6 +293,8 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     view: "cards" | "list";
     /** The decks before each change, newest last, for Undo. */
     undo: Draft[];
+    /** The starter deck: looked at, not changed (Adam, 2026-12-01); Save is Exit, and Duplicate makes a copy to edit. */
+    readOnly: boolean;
   }
 
   let chosenHero: string | null = null;
@@ -596,7 +598,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
         ),
       ),
       option("starter", "Starter deck", `${ASPECT_NAMES[hero.starterAspect]}, as printed`, () =>
-        openBuilder(starterDraft(hero.identityCardId), null, `${hero.name} ${ASPECT_NAMES[hero.starterAspect]}`),
+        openBuilder(starterDraft(hero.identityCardId), null, `${hero.name} ${ASPECT_NAMES[hero.starterAspect]}`, true),
       ),
       ...saved.map((deck) => {
         const legal = legalityOf(deck).legal;
@@ -617,7 +619,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
 
   // ── The builder ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-  function openBuilder(draft: Draft, savedId: string | null, name: string): void {
+  function openBuilder(draft: Draft, savedId: string | null, name: string, readOnly = false): void {
     previewed = null;
     chosenHero = draft.identityCardId;
     builder = {
@@ -628,6 +630,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       filter: NO_FILTER,
       view: builder?.view ?? "cards",
       undo: [],
+      readOnly,
     };
     $<HTMLInputElement>("deck-name").value = name;
     notice("");
@@ -636,7 +639,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     renderBuilder();
     // A new deck chooses its aspect first (deck builder design, 2026-11-30): the pool is that aspect and Basic. Closing
     // the choice puts the focus on the pool (its close handler), without scrolling the page to wherever it was.
-    if (!aspectOfDraft(draft) && offeredAspects.length > 0) openAspectChoice();
+    if (!readOnly && !aspectOfDraft(draft) && offeredAspects.length > 0) openAspectChoice();
     else focusFirstCard();
   }
 
@@ -781,7 +784,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
 
   /** The copies picker: takes copies out or puts them in until the deck holds `n` (as far as the engine allows). */
   function setCopies(cardId: string, n: number): void {
-    if (!builder) return;
+    if (!builder || locked()) return;
     let draft = builder.draft;
     while (quantityOf(draft, cardId) > n && canRemove(draft, cardId)) draft = removeCopy(draft, cardId);
     while (quantityOf(draft, cardId) < n && copiesLeft(draft, cardId) > 0) draft = addCopy(draft, cardId);
@@ -1273,7 +1276,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
    * plays, the deck's own marked. What a change takes out is said by the warning after a pick, not here.
    */
   function openAspectChoice(): void {
-    if (!builder) return;
+    if (!builder || locked()) return;
     const current = aspectOfDraft(builder.draft);
     $("aspect-tiles").replaceChildren(
       ...offeredAspects.map((choice) => {
@@ -1338,7 +1341,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   }
 
   function add(cardId: string): void {
-    if (!builder) return;
+    if (!builder || locked()) return;
     const next = addCopy(builder.draft, cardId);
     if (next === builder.draft) {
       const card = cardById(cardId);
@@ -1354,7 +1357,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   }
 
   function remove(cardId: string): void {
-    if (!builder) return;
+    if (!builder || locked()) return;
     if (!canRemove(builder.draft, cardId)) {
       const card = cardById(cardId);
       if (card && isOwnCard(builder.draft, card)) notice("The hero's own cards are fixed.");
@@ -1364,6 +1367,13 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     notice("");
     renderBuilder();
     if ($("zoom").hasAttribute("open")) renderZoom(cardId);
+  }
+
+  /** The starter deck can't be changed: says so, and how to make one that can. */
+  function locked(): boolean {
+    if (!builder?.readOnly) return false;
+    notice("The starter deck can't be edited. Duplicate it to make your own.");
+    return true;
   }
 
   /** Every change to the cards goes through here, so Undo can step back through them. */
@@ -1387,11 +1397,24 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     $("builder-notice").textContent = text;
   }
 
-  /** Duplicate copies a saved deck, so it waits until this one has been saved. */
+  /**
+   * Duplicate copies a saved deck, so it waits until this one has been saved; the starter deck can always be copied.
+   * The starter deck shows Exit in Save's place, and no Delete or Undo (Adam, 2026-12-01).
+   */
   function syncSavedButtons(): void {
+    const readOnly = builder?.readOnly ?? false;
     const duplicateButton = $<HTMLButtonElement>("deck-duplicate");
-    duplicateButton.disabled = builder?.savedId === null;
-    duplicateButton.title = duplicateButton.disabled ? "Save the deck first" : "Save a copy under a new name";
+    duplicateButton.disabled = !readOnly && builder?.savedId === null;
+    duplicateButton.title = readOnly
+      ? "Save a copy of the starter deck to edit"
+      : duplicateButton.disabled
+        ? "Save the deck first"
+        : "Save a copy under a new name";
+    $("deck-save").textContent = readOnly ? "Exit" : "Save";
+    $("deck-delete").hidden = readOnly;
+    $("deck-undo").hidden = readOnly;
+    $<HTMLInputElement>("deck-name").readOnly = readOnly;
+    host.querySelector<HTMLElement>("#view-builder")?.toggleAttribute("data-readonly", readOnly);
   }
 
   // ── Saving ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1401,6 +1424,10 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   /** Saving a deck that isn't legal yet asks first, saying what is wrong (Adam, 2026-12-01: no standing line for it). */
   async function save(): Promise<void> {
     if (!builder) return;
+    if (builder.readOnly) {
+      goToHeroes();
+      return;
+    }
     const legality = legalityOf(builder.draft);
     if (
       !legality.legal &&
@@ -1449,6 +1476,8 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     builder.savedId = copy.id;
     builder.savedName = copy.name;
     builder.base = builder.draft;
+    builder.readOnly = false;
+    syncSavedButtons();
     $<HTMLInputElement>("deck-name").value = copy.name;
     notice(`Saved a copy as “${copy.name}”. You are now editing the copy.`);
   }
@@ -1999,7 +2028,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     if (hero && offeredHeroes.some((h) => h.identityCardId === hero)) {
       const name = heroName(hero);
       if (deck === "starter")
-        openBuilder(starterDraft(hero), null, `${name} ${ASPECT_NAMES[heroOf(hero).starterAspect]}`);
+        openBuilder(starterDraft(hero), null, `${name} ${ASPECT_NAMES[heroOf(hero).starterAspect]}`, true);
       else if (deck === "new") openBuilder(ownCardsDraft(hero), null, `${name} deck`);
       else if (deck && store.get(deck)?.identityCardId === hero) openSaved(store.get(deck)!);
       else pickHero(hero);
@@ -2018,7 +2047,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       const hero = heroOf(identityCardId);
       host.hidden = false;
       if (deck === "starter")
-        openBuilder(starterDraft(identityCardId), null, `${hero.name} ${ASPECT_NAMES[hero.starterAspect]}`);
+        openBuilder(starterDraft(identityCardId), null, `${hero.name} ${ASPECT_NAMES[hero.starterAspect]}`, true);
       else if (deck === "new")
         openBuilder(
           ownCardsDraft(identityCardId),

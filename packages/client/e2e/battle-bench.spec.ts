@@ -81,6 +81,17 @@ test.describe("battle table: Deck customization at the bench", () => {
     await decks.click();
     await expect(page.locator("#view-builder")).toBeVisible();
     await expect(page.locator("#deck-name")).toHaveValue("Captain Marvel Leadership");
+    // The starter deck is looked at, not changed (Adam, 2026-12-01): no aspect choice, no Delete, Save is Exit, and a
+    // card taken out says so and stays.
+    await expect(page.locator("#aspect-dialog")).not.toHaveAttribute("open", "");
+    await expect(page.locator("#deck-save")).toHaveText("Exit");
+    await expect(page.locator("#deck-delete")).toBeHidden();
+    await expect(page.locator("#deck-duplicate")).toBeEnabled();
+    await page.locator(".binder-card[data-full]").first().focus();
+    await page.keyboard.press("Delete");
+    await expect(page.locator("#builder-notice")).toHaveText(
+      "The starter deck can't be edited. Duplicate it to make your own.",
+    );
     await page.locator("#builder-back").click();
     await expect(page.locator("#view-builder")).toBeHidden();
     await expect(bench.locator(".bench-card")).toBeVisible();
@@ -116,15 +127,39 @@ test.describe("battle table: Deck customization at the bench", () => {
     await expect(mine).toContainText("Binary Blast");
     await expect(mine).toContainText("Edited just now");
     await expect(mine).toContainText("Not legal yet");
-    await bench.getByRole("button", { name: "Rename Binary Blast" }).click();
+    // Its "⋯" menu: Rename, Duplicate, Delete (Adam, 2026-12-01).
+    await bench.getByRole("button", { name: "More for Binary Blast" }).click();
+    await expect(bench.getByRole("menuitem")).toHaveText(["Rename", "Duplicate", "Delete"]);
+    await bench.getByRole("menuitem", { name: "Rename" }).click();
     await page.keyboard.press("Control+A");
     await page.keyboard.type("Higher Further Faster");
     await page.keyboard.press("Enter");
     await expect(mine).toContainText("Higher Further Faster");
-    await bench.getByRole("button", { name: "Delete Higher Further Faster" }).click();
+    await bench.getByRole("button", { name: "More for Higher Further Faster" }).click();
+    await bench.getByRole("menuitem", { name: "Duplicate" }).click();
+    await expect(bench.locator(".bench-deck-name")).toContainText(["Higher Further Faster"]);
+    await expect(bench.locator(".bench-decks [data-deck]")).toHaveCount(2);
+
+    // Custom: the decks dragged into her own order, kept.
+    await bench.locator('[data-bench="order:custom"]').click();
+    const rows = bench.locator(".bench-decks .bench-deck-row");
+    const firstName = await rows.nth(0).locator(".bench-deck-name").textContent();
+    const grip = rows.nth(0).locator(".bench-grip");
+    const target = await rows.nth(1).boundingBox();
+    const from = await grip.boundingBox();
+    await page.mouse.move(from!.x + from!.width / 2, from!.y + from!.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from!.x + from!.width / 2, target!.y + target!.height - 4, { steps: 8 });
+    await page.mouse.up();
+    await expect(rows.nth(1).locator(".bench-deck-name")).toHaveText(firstName!);
+    await expect(bench.locator('[data-bench="order:custom"]')).toHaveAttribute("aria-pressed", "true");
+
+    // Delete, from the menu, after asking.
+    await bench.getByRole("button", { name: "More for Higher Further Faster", exact: true }).click();
+    await bench.getByRole("menuitem", { name: "Delete" }).click();
     await bench.locator('[data-bench="delete:yes"]').click();
     await expect(mine).toHaveCount(0);
-    expect(await page.evaluate(() => localStorage.getItem("mc-table-decks-v1"))).toBe("[]");
+    await expect(bench.locator(".bench-decks [data-deck]")).toHaveCount(1);
 
     // Escape puts her back on the shelf, the focus on her box; Escape again, back to the doorway.
     await page.keyboard.press("Escape");

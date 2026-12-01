@@ -443,3 +443,78 @@
 .decks[data-mode="room"] {
   z-index: 1100;
 }
+/* A saved deck's grip (drag into your own order) and its "⋯" menu: Rename, Duplicate, Delete (Adam, 2026-12-01). */
+.bench-deck-row {
+  position: relative;
+}
+.bench-grip {
+  flex: none;
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  margin-left: 4px;
+  color: var(--text-2);
+  font: 800 13px var(--font-ui);
+  letter-spacing: -0.2em;
+  cursor: grab;
+  touch-action: none;
+  opacity: 0.55;
+}
+.bench-grip:hover {
+  opacity: 1;
+}
+.bench-deck-row:has(.bench-grip) .bench-deck {
+  padding-left: 4px;
+}
+.bench-dragging {
+  z-index: 3;
+  border-color: var(--gold);
+  background: rgba(30, 34, 44, 0.96);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5);
+}
+.bench-dragging .bench-grip {
+  cursor: grabbing;
+}
+.room-panel .bench-more {
+  width: 36px;
+  padding: 0;
+  font-size: 18px;
+  letter-spacing: 0.05em;
+}
+.bench-menu {
+  position: absolute;
+  z-index: 4;
+  top: calc(100% - 6px);
+  right: 6px;
+  display: flex;
+  flex-direction: column;
+  min-width: 150px;
+  padding: 4px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line-strong);
+  background: rgba(22, 26, 36, 0.98);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+}
+.bench-menu.bench-menu-up {
+  top: auto;
+  bottom: calc(100% - 6px);
+}
+.room-panel .bench-menu-item {
+  padding: 9px 12px;
+  border: 0;
+  border-radius: var(--r-sm, 6px);
+  background: transparent;
+  color: var(--text);
+  font: 700 14px var(--font-ui);
+  text-align: left;
+  cursor: var(--cursor-hand, pointer);
+  outline: none;
+}
+.room-panel .bench-menu-item:hover,
+.room-panel .bench-menu-item:focus-visible {
+  background: rgba(255, 255, 255, 0.1);
+}
+.room-panel .bench-menu-danger {
+  color: #ff8a80;
+}

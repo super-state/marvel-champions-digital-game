@@ -29,7 +29,7 @@ import {
   type HeroChoice,
 } from "../../decks/deck-model.js";
 import { createDeckScreen, type DeckScreen } from "../../decks/deck-screen.js";
-import { browserDeckStore, type SavedDeck } from "../../decks/deck-store.js";
+import { browserDeckStore, duplicateOf, type SavedDeck } from "../../decks/deck-store.js";
 import { TABLE_ASPECTS } from "../../decks/table-pool.js";
 import type { FinishedGame } from "../../record/game.js";
 import { spatialPick, type FocusDirection } from "../../pad/spatial.js";
@@ -564,8 +564,44 @@ let building: BenchHero | null = null;
 const decksOf = (hero: BenchHero): SavedDeck[] =>
   store.list().filter((deck) => deck.identityCardId === hero.card.identityCardId);
 
-/** How the saved decks are listed: last edited first (the default), or by name. */
-let deckOrder: "recent" | "name" = "recent";
+/** How the saved decks are listed: last edited first (the default), by name, or in the player's own order. */
+type DeckOrder = "recent" | "name" | "custom";
+let deckOrder: DeckOrder = "recent";
+/** The saved deck whose "⋯" menu is open, if any. */
+let menuFor: string | null = null;
+
+/** The player's own order of each hero's decks (Custom), deck ids first to last, and the sort, kept in this browser. */
+const ORDER_KEY = "mc-table-deck-order-v1";
+function loadOrder(): Record<string, string[]> {
+  try {
+    const saved = JSON.parse(localStorage.getItem(ORDER_KEY) ?? "null") as { sort?: unknown; heroes?: unknown } | null;
+    if (saved?.sort === "recent" || saved?.sort === "name" || saved?.sort === "custom") deckOrder = saved.sort;
+    if (saved?.heroes && typeof saved.heroes === "object") return saved.heroes as Record<string, string[]>;
+  } catch {
+    // Nothing kept yet, or a private window.
+  }
+  return {};
+}
+const customOrder = loadOrder();
+function saveOrder() {
+  try {
+    localStorage.setItem(ORDER_KEY, JSON.stringify({ sort: deckOrder, heroes: customOrder }));
+  } catch {
+    // It lasts while the page is open.
+  }
+}
+
+/** The decks in the order chosen: Custom keeps the player's order, a deck it doesn't know yet at the top. */
+function ordered(hero: BenchHero, decks: readonly SavedDeck[]): SavedDeck[] {
+  const recent = [...decks].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  if (deckOrder === "name") return [...decks].sort((a, b) => a.name.localeCompare(b.name));
+  if (deckOrder === "recent") return recent;
+  const mine = customOrder[hero.card.identityCardId] ?? [];
+  return recent
+    .map((deck, i) => ({ deck, i, at: mine.indexOf(deck.id) }))
+    .sort((a, b) => a.at - b.at || a.i - b.i)
+    .map(({ deck }) => deck);
+}
 /** The words in "Find a deck", while a hero has enough decks to need it. */
 let deckSearch = "";
 /** The saved deck being renamed, or asked about before it is deleted, if any. */
@@ -627,6 +663,7 @@ function manageDecks(hero: BenchHero): HTMLElement[] {
     for (const [id, label] of [
       ["recent", "Recent"],
       ["name", "A–Z"],
+      ["custom", "Custom"],
     ] as const) {
       const button = el("button", "bench-chip", label);
       button.type = "button";
@@ -634,6 +671,8 @@ function manageDecks(hero: BenchHero): HTMLElement[] {
       button.setAttribute("aria-pressed", String(deckOrder === id));
       button.onclick = () => {
         deckOrder = id;
+        menuFor = null;
+        saveOrder();
         paint(`order:${id}`);
       };
       order.append(button);
@@ -665,9 +704,7 @@ function manageDecks(hero: BenchHero): HTMLElement[] {
 
 function fillList(list: HTMLElement, hero: BenchHero, saved: readonly SavedDeck[]) {
   const words = deckSearch.trim().toLowerCase();
-  const shown = saved
-    .filter((deck) => !words || deck.name.toLowerCase().includes(words))
-    .sort((a, b) => (deckOrder === "name" ? a.name.localeCompare(b.name) : b.updatedAt.localeCompare(a.updatedAt)));
+  const shown = ordered(hero, saved).filter((deck) => !words || deck.name.toLowerCase().includes(words));
   if (!saved.length) {
     list.replaceChildren(el("p", "bench-decks-empty", `None yet. New deck starts from ${hero.name}'s own 15 cards.`));
     return;
@@ -676,6 +713,9 @@ function fillList(list: HTMLElement, hero: BenchHero, saved: readonly SavedDeck[
     list.replaceChildren(el("p", "bench-decks-empty", "No deck by that name."));
     return;
   }
+  // Dragging a deck by its grip puts it where it is dropped, and the list in Custom order (Adam, 2026-12-01). Not
+  // while "Find a deck" hides some of them.
+  const canDrag = shown.length > 1 && !words;
   list.replaceChildren(
     ...shown.map((deck) => {
       const legal = legalityOf(deck).legal;
@@ -696,9 +736,57 @@ function fillList(list: HTMLElement, hero: BenchHero, saved: readonly SavedDeck[
         warn: legal ? null : "Not legal yet",
         open: () => openDeck(hero, deck.id),
         deck,
+        drag: canDrag ? { list, hero } : undefined,
       });
     }),
   );
+}
+
+/** A grip that drags its row up or down the list; dropped, the order is kept and the list shows Custom. */
+function dragGrip(row: HTMLElement, deck: SavedDeck, list: HTMLElement, hero: BenchHero): HTMLElement {
+  const grip = el("span", "bench-grip", "⋮⋮");
+  grip.setAttribute("aria-hidden", "true");
+  grip.title = "Drag to reorder";
+  grip.onpointerdown = (down: PointerEvent) => {
+    if (down.button !== 0) return;
+    down.preventDefault();
+    grip.setPointerCapture(down.pointerId);
+    row.classList.add("bench-dragging");
+    menuFor = null;
+    const grabbed = down.clientY - row.getBoundingClientRect().top;
+    const move = (event: PointerEvent) => {
+      const y = event.clientY;
+      const before = [...list.querySelectorAll<HTMLElement>(".bench-deck-row")]
+        .filter((each) => each !== row)
+        .find((each) => {
+          const box = each.getBoundingClientRect();
+          return y < box.top + box.height / 2;
+        });
+      if (before) {
+        if (row.nextElementSibling !== before) list.insertBefore(row, before);
+      } else if (list.lastElementChild !== row) list.append(row);
+      // The row rides under the pointer, offset from the place it now holds in the list.
+      row.style.transform = "";
+      const top = row.getBoundingClientRect().top;
+      row.style.transform = `translateY(${y - grabbed - top}px)`;
+    };
+    const up = () => {
+      grip.removeEventListener("pointermove", move);
+      grip.removeEventListener("pointerup", up);
+      grip.removeEventListener("pointercancel", up);
+      row.style.transform = "";
+      row.classList.remove("bench-dragging");
+      const ids = [...list.querySelectorAll<HTMLElement>(".bench-deck-row")].map((each) => each.dataset.deck ?? "");
+      customOrder[hero.card.identityCardId] = ids.filter(Boolean);
+      deckOrder = "custom";
+      saveOrder();
+      paint(`deck:${deck.id}`);
+    };
+    grip.addEventListener("pointermove", move);
+    grip.addEventListener("pointerup", up);
+    grip.addEventListener("pointercancel", up);
+  };
+  return grip;
 }
 
 interface RowSpec {
@@ -710,15 +798,21 @@ interface RowSpec {
   /** A word of warning after the line ("Not legal yet"). */
   readonly warn?: string | null;
   open(): void;
-  /** A saved deck: it can be renamed and deleted. */
+  /** A saved deck: it can be renamed, duplicated and deleted. */
   readonly deck?: SavedDeck;
+  /** The list it sits in, when its decks can be dragged into an order. */
+  readonly drag?: { readonly list: HTMLElement; readonly hero: BenchHero } | undefined;
 }
 
-/** One deck: the row opens it; a saved deck has Rename and Delete beside it, each asked in the row itself. */
+/**
+ * One deck: the row opens it; a saved deck has a "⋯" menu with Rename, Duplicate and Delete (Adam, 2026-12-01), the
+ * rename and the delete asked in the row itself, and a grip to drag it into the player's own order.
+ */
 function deckRow(spec: RowSpec): HTMLElement {
   const row = el("div", "bench-deck-row");
   row.dataset.aspect = spec.aspect ?? "basic";
   const { deck } = spec;
+  if (deck) row.dataset.deck = deck.id;
   if (deck && renaming === deck.id) {
     const input = el("input", "bench-rename");
     input.value = deck.name;
@@ -779,27 +873,115 @@ function deckRow(spec: RowSpec): HTMLElement {
   open.onclick = spec.open;
   row.append(open);
   if (deck) {
-    const rename = el("button", "btn btn-ghost bench-row-btn", "Rename");
-    rename.type = "button";
-    rename.dataset.bench = `rename:${deck.id}`;
-    rename.setAttribute("aria-label", `Rename ${deck.name}`);
-    rename.onclick = () => {
+    if (spec.drag) row.prepend(dragGrip(row, deck, spec.drag.list, spec.drag.hero));
+    const more = el("button", "btn btn-ghost bench-row-btn bench-more", "⋯");
+    more.type = "button";
+    more.dataset.bench = `more:${deck.id}`;
+    more.setAttribute("aria-label", `More for ${deck.name}`);
+    more.setAttribute("aria-haspopup", "menu");
+    more.setAttribute("aria-expanded", String(menuFor === deck.id));
+    more.onclick = (event) => {
+      event.stopPropagation();
+      menuFor = menuFor === deck.id ? null : deck.id;
+      renaming = deleting = null;
+      paint(menuFor ? `menu:rename:${deck.id}` : `more:${deck.id}`);
+    };
+    row.append(more);
+    if (menuFor === deck.id) row.append(deckMenu(deck));
+  }
+  return row;
+}
+
+/** The "⋯" menu of a saved deck: Rename, Duplicate, Delete. Escape or a click anywhere else closes it. */
+function deckMenu(deck: SavedDeck): HTMLElement {
+  const menu = el("div", "bench-menu");
+  menu.setAttribute("role", "menu");
+  menu.setAttribute("aria-label", deck.name);
+  const item = (key: string, label: string, act: () => void, danger = false) => {
+    const button = el("button", `bench-menu-item${danger ? " bench-menu-danger" : ""}`, label);
+    button.type = "button";
+    button.setAttribute("role", "menuitem");
+    button.dataset.bench = `menu:${key}:${deck.id}`;
+    button.onclick = (event) => {
+      event.stopPropagation();
+      menuFor = null;
+      act();
+    };
+    return button;
+  };
+  menu.append(
+    item("rename", "Rename", () => {
       renaming = deck.id;
       deleting = null;
       paint();
-    };
-    const remove = el("button", "btn btn-ghost bench-row-btn bench-row-delete", "Delete");
-    remove.type = "button";
-    remove.dataset.bench = `delete:${deck.id}`;
-    remove.setAttribute("aria-label", `Delete ${deck.name}`);
-    remove.onclick = () => {
-      deleting = deck.id;
-      renaming = null;
-      paint();
-    };
-    row.append(rename, remove);
+    }),
+    item("duplicate", "Duplicate", () => duplicateDeck(deck)),
+    item(
+      "delete",
+      "Delete",
+      () => {
+        deleting = deck.id;
+        renaming = null;
+        paint();
+      },
+      true,
+    ),
+  );
+  menu.onkeydown = (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      menuFor = null;
+      paint(`more:${deck.id}`);
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      event.stopPropagation();
+      const items = [...menu.querySelectorAll<HTMLElement>(".bench-menu-item")];
+      const i = items.indexOf(document.activeElement as HTMLElement);
+      items[(i + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
+    }
+  };
+  // Opens upward when the list would cut it off at the foot.
+  requestAnimationFrame(() => {
+    const list = menu.closest(".bench-decks");
+    if (list && menu.getBoundingClientRect().bottom > list.getBoundingClientRect().bottom)
+      menu.classList.add("bench-menu-up");
+  });
+  setTimeout(() =>
+    document.addEventListener(
+      "pointerdown",
+      (event) => {
+        if (menuFor !== deck.id || menu.contains(event.target as Node)) return;
+        menuFor = null;
+        paint();
+      },
+      { once: true, capture: true },
+    ),
+  );
+  return menu;
+}
+
+/** A copy of a saved deck under a free name; in Custom order it goes just under the deck it came from. */
+function duplicateDeck(deck: SavedDeck) {
+  const copy = duplicateOf(
+    deck,
+    `deck-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    new Date().toISOString(),
+    store.list().map((each) => each.name),
+  );
+  if (!store.put(copy)) {
+    say("Couldn't save the copy: this browser's storage is full or switched off.");
+    paint(`more:${deck.id}`);
+    return;
   }
-  return row;
+  const mine = customOrder[deck.identityCardId];
+  if (mine) {
+    const at = mine.indexOf(deck.id);
+    mine.splice(at < 0 ? 0 : at + 1, 0, copy.id);
+    saveOrder();
+  }
+  say(`Saved a copy as ${copy.name}.`);
+  paint(`deck:${copy.id}`);
 }
 
 /** The rename typed (null: put back as it was). An empty name keeps the old one. */
@@ -842,7 +1024,7 @@ function openDeck(hero: BenchHero, deck: string) {
 /** Puts the card away and the box back on its shelf; the focus goes back to the box. */
 function closeCard(refocus = true) {
   if (!card) return;
-  renaming = deleting = null;
+  renaming = deleting = menuFor = null;
   card.hidden = true;
   if (picks) picks.inert = false;
   if (backBar) backBar.hidden = true;
@@ -971,6 +1153,17 @@ function placeTag() {
 }
 
 /** The card beside the box up close: to its right, or under it where there is no room. Narrow: decks.css pins it. */
+/**
+ * How far left of the middle a box up close stands: managing decks, the box and its panel together sit in the
+ * middle of the screen (Adam, 2026-12-01: "the center column of the screen ... floating a little bit to the left").
+ * The box's middle goes left by half the panel and the gap, so the pair's middle is the screen's.
+ */
+function pairLeft(): number | undefined {
+  if (!card?.classList.contains("bench-manage") || innerWidth <= 600) return undefined;
+  const panel = card.offsetWidth || Math.min(640, innerWidth - 32);
+  return Math.min(0.42, (32 + panel) / innerWidth);
+}
+
 function placeCard() {
   if (!card || !cardOpen() || innerWidth <= 600) return;
   const box = opened;
@@ -1179,7 +1372,7 @@ export function mountBench(source?: { games(): Promise<readonly FinishedGame[] |
         box.mesh.visible = box.size01 > 0.02;
         box.mesh.scale.setScalar(Math.max(0.001, box.size01));
         if (up) {
-          unseatPoint(closeSpot(box.size, closeAt), HERO_SEAT);
+          unseatPoint(closeSpot(box.size, closeAt, pairLeft()), HERO_SEAT);
           // Off the shelf the way a scenario box comes (`pullForward`): from wherever it is, towards you, then across
           // to its place, square to you; no swoop over the top, no spin.
           if (box.fly === 0) box.from.copy(box.mesh.position);
