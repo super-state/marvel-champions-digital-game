@@ -38,7 +38,7 @@ import { placeLabels } from "./place-labels.js";
 import { inHand, paintReading, placeHoverCard } from "./layout.js";
 import { discarding } from "./picking.js";
 import { cards } from "./game-view.js";
-import { dropGuardHint, hpPill, showGuardHint, threatPill } from "./nameplates.js";
+import { dropCrisisHint, dropGuardHint, hpPill, showCrisisHint, showGuardHint, threatPill } from "./nameplates.js";
 import { render } from "./render.js";
 
 /** What each status card does, in the Rules Reference's terms (v1.8: Tough, Stunned, Confused). */
@@ -137,6 +137,9 @@ export function hoverCard(id: string | null) {
   if (id !== pointedCard) {
     if (id && state.choice?.guard?.blocked.includes(id)) showGuardHint(id, true);
     else dropGuardHint();
+    // The main scheme locked by a crisis icon: the side scheme doing it is stamped "Crisis" while it is pointed at.
+    if (id && state.enemyCards.some((card) => card.id === id && card.crisisFrom?.length)) showCrisisHint(id, true);
+    else dropCrisisHint();
   }
   pointedCard = id;
   showHovered();
@@ -248,7 +251,10 @@ export function inspect(id: string | null) {
   if (card?.art) {
     if (card.id !== inspectedId) setPanelFlippedFor(null);
     inspectedId = card.id;
-    const reverse = "reverseArt" in card ? card.reverseArt : null;
+    // The identity's other form, or the other face of a two-sided card in play (Norman Osborn / Green Goblin, player
+    // report #319): the panel turns it over on "Other side", the 3D card stays as it lies.
+    const reverse =
+      ("reverseArt" in card ? card.reverseArt : null) || ("otherSideArt" in card ? card.otherSideArt : null) || null;
     const flipped = !!reverse && (panelFlippedFor === card.id || (peekingOtherSide && card.id === state.hero.id));
     previewFlip.hidden = !reverse;
     if (reverse) {

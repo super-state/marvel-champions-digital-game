@@ -870,6 +870,16 @@ const SCENES: Record<string, Scene> = {
     villainAttachments: [{ code: "02019" }, { code: "02020" }],
     play: [{ code: "01002" }, { code: "01008", counters: { web: 2 } }, { code: "01065" }],
   },
+  /**
+   * Risky Business with Collapsing Bridge in play (player report #320): its plate wears the crisis icon, the main
+   * scheme's threat the same icon as its lock, and pointing at the main scheme stamps "Crisis" on the bridge.
+   */
+  crisis: {
+    scenario: "risky-business",
+    hero: { form: "hero" },
+    mainThreat: 5,
+    schemes: [{ code: "02009", threat: 2 }],
+  },
   /** End the turn: the Green Goblin's boost card is a Goblin Soldier, which comes into play engaged with Spider-Man. */
   goblinboost: {
     scenario: "mutagen-formula",

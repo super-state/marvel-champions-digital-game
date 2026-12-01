@@ -45,6 +45,16 @@ function guardPill(): HTMLElement {
   return pill;
 }
 
+/** A side scheme's crisis icon on its plate: while it is in play, no threat comes off the main scheme. */
+function crisisPill(): HTMLElement {
+  const pill = make("span", "stat-pill");
+  pill.dataset.kind = "crisis";
+  pill.title = "Crisis: while this is in play, no threat can be removed from the main scheme";
+  pill.setAttribute("aria-label", pill.title);
+  pill.append(icon("crisis"));
+  return pill;
+}
+
 /** Retaliate on a character's plate (`BattleCard.retaliate`): the amount, and the card giving it. */
 function retaliatePill(amount: number, by: string | undefined): HTMLElement {
   const pill = make("span", "stat-pill");
@@ -150,6 +160,75 @@ export function announceGuards() {
   }
 }
 
+/**
+ * Crisis side schemes already called out: each is stamped "Crisis" once as it comes onto the table, and the main
+ * scheme it locks "Locked" under its name, as a guard minion is called out "Guard" (player report #320: "a bit like how
+ * guard has a symbol to show you can't attack the villain").
+ */
+export const crisesCalled = new Set<string>();
+export function announceCrises() {
+  if (presenting || flying) return;
+  const placed = new Set(table?.anchors().map((anchor) => anchor.id) ?? []);
+  const now = state.enemyCards.filter((card) => card.crisis).map((card) => card.id);
+  for (const id of [...crisesCalled]) if (!now.includes(id)) crisesCalled.delete(id);
+  const fresh = now.filter((id) => !crisesCalled.has(id) && placed.has(id));
+  if (!fresh.length) return;
+  for (const id of fresh) {
+    crisesCalled.add(id);
+    stampCard(id, "Crisis", "crisis");
+  }
+  const main = state.enemyCards.find((card) => card.crisisFrom?.length);
+  if (main && placed.has(main.id)) stampCard(main.id, "Locked", "crisis", `by ${nameOf(fresh[0]!)}`);
+}
+
+/**
+ * The player points at (or clicks) the main scheme while a crisis icon locks it: "Crisis" stamped on the side
+ * scheme(s) doing it, held while the pointer stays, as the guard minion is stamped when the villain is pointed at.
+ */
+let crisisHeld: HTMLElement[] = [];
+let crisisHintAt = 0;
+export function showCrisisHint(id: string, held = false) {
+  const from = state.enemyCards.find((card) => card.id === id)?.crisisFrom;
+  if (!from?.length) return;
+  if (!held) {
+    if (crisisHeld.some((node) => node.isConnected)) return;
+    const now = performance.now();
+    if (now - crisisHintAt < 900) return;
+    crisisHintAt = now;
+    for (const scheme of from) stampCard(scheme, "Crisis", "crisis");
+    return;
+  }
+  dropCrisisHint();
+  const anchors = table?.anchors() ?? [];
+  for (const scheme of from) {
+    const anchor = anchors.find((point) => point.id === scheme);
+    if (!anchor) continue;
+    const node = make("div", "card-stamp", "Crisis");
+    node.dataset.tone = "crisis";
+    node.dataset.card = scheme;
+    node.prepend(icon("crisis"));
+    node.style.left = anchor.x + "px";
+    node.style.top = anchor.y + "px";
+    node.style.setProperty("--float-size", Math.round(Math.min(78, Math.max(40, anchor.width * 0.62))) + "px");
+    stage.append(node);
+    crisisHeld.push(node);
+    if (!reducedMotion())
+      node.animate(
+        [
+          { transform: "scale(2.4)", opacity: 0 },
+          { transform: "scale(.92)", opacity: 1, offset: 0.6 },
+          { transform: "scale(1)", opacity: 1 },
+        ],
+        { duration: 300, easing: "cubic-bezier(.2,.8,.3,1)" },
+      );
+  }
+}
+
+export function dropCrisisHint() {
+  for (const node of crisisHeld) node.remove();
+  crisisHeld = [];
+}
+
 export function threatPill(count: number, target: number | null, lock?: string): HTMLElement {
   const pill = make("span", "stat-pill scheme-threat");
   pill.dataset.kind = "threat";
@@ -160,7 +239,11 @@ export function threatPill(count: number, target: number | null, lock?: string):
   if (lock) {
     pill.dataset.locked = "";
     pill.title = lock;
-    pill.append(icon("lock", lock));
+    // Locked by a crisis icon: the main scheme wears the same octagon as the side scheme that locks it, so the two
+    // read as one rule (player report #320); any other rule keeps the padlock.
+    const crisis = lock.startsWith("Crisis:");
+    if (crisis) pill.dataset.locked = "crisis";
+    pill.append(icon(crisis ? "crisis" : "lock", lock));
   }
   updateThreatLabel(pill, count);
   return pill;
@@ -321,6 +404,7 @@ export function synchronizeLabels() {
       label.append(
         threatPill(shownThreat !== undefined ? Number(shownThreat) : card.threat, card.threatTarget, card.threatLock),
       );
+    if (card.crisis && onTable(card.id) && !discardOpen) label.append(crisisPill());
     if (
       !inHand &&
       target &&

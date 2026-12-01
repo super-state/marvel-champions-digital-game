@@ -7,10 +7,12 @@
  * One input path: every control is a real `<button>` answering `click` (a press and a release on the same control, so
  * the end of a swipe never presses anything), and the keyboard and the pad move the focus and press the same buttons.
  *
- *   Mouse / touch  click a binder card: add a copy · click a tray line: take one out · 🔍: the card full size
- *   Keyboard       arrows move · Enter adds · Delete / Backspace / - takes out · [ ] or Page Up / Down change tab ·
- *                  F full size
- *   Controller     D-pad moves · A adds · X takes out · LB / RB change tab · Y full size · B back
+ *   Mouse / touch  click a pool card or row: add a copy · a row's copies picker: set the count · click a deck line: take
+ *                  one out · 🔍: the card full size
+ *   Keyboard       arrows move · Enter adds · Delete / Backspace / - takes out · [ ] kind · Page Up / Down cost ·
+ *                  V cards / list · T deck / sample hand · R draw again · F full size
+ *   Controller     D-pad moves · A adds · X takes out · LB / RB kind · LT / RT cost · View cards / list ·
+ *                  Menu deck / sample hand · R3 draw again · Y full size · B back
  *
  * It lives in two places. On its own page (`decks-page.ts`, `battle/decks.html`) it offers the whole Core Set pool,
  * for checking, with its own heroes view and its own controller loop. Laid over the room at the bench
@@ -25,19 +27,33 @@
 import "./decks.css";
 import type { AnyCard, CoreAspect } from "@mc/content";
 import { createPadReader, DEFAULT_PAD_SETTINGS } from "../pad/input.js";
+import type { PadLayer } from "../pad/buttons.js";
 import { GAMEPAD_BUTTON } from "../pad/buttons.js";
 import { spatialPick, type FocusDirection } from "../pad/spatial.js";
 import { cardArtUrl, PLAYER_BACK_URL } from "./card-art.js";
 import {
   ASPECT_NAMES,
-  BINDER_TABS,
+  DECK_KINDS,
+  KIND_NAMES,
+  NO_FILTER,
+  costOf,
+  handSizesOf,
+  openingOdds,
+  resourcesOf,
+  shuffledDeck,
+  traitsOf,
+  type BinderCard,
+  aspectCardCount,
+  copiesLeavingFor,
+  poolPage,
+  deckSplit,
+  heroBand,
   BUILDER_ASPECTS,
   BUILDER_HEROES,
   COST_BUCKETS,
   DECK_MAX_CARDS,
   DECK_MIN_CARDS,
   addCopy,
-  binderPage,
   cardById,
   cardCount,
   chooseAspect,
@@ -53,7 +69,9 @@ import {
   trayGroups,
   canRemove,
   isOwnCard,
-  type BinderTab,
+  type CostBucket,
+  type DeckKind,
+  type PoolFilter,
   type Draft,
 } from "./deck-model.js";
 import { browserDeckStore, duplicateOf, freeName, type DeckStore, type SavedDeck } from "./deck-store.js";
@@ -106,7 +124,9 @@ const TEMPLATE = `
       <span class="visually-hidden">Deck name</span>
       <input id="deck-name" type="text" maxlength="40" autocomplete="off" spellcheck="false" />
     </label>
+    <button type="button" class="aspect-badge" id="deck-aspect" title="The deck's aspect: change it"></button>
     <div class="builder-actions">
+      <button type="button" class="btn btn-ghost" id="deck-test-hand" title="Draw a sample opening hand (T)">Test hand</button>
       <button type="button" class="btn btn-primary" id="deck-save">Save</button>
       <button type="button" class="btn btn-secondary" id="deck-duplicate">Duplicate</button>
       <button type="button" class="btn btn-ghost" id="deck-delete">Delete</button>
@@ -116,9 +136,15 @@ const TEMPLATE = `
 
   <div class="builder-body">
     <section class="binder" id="binder" aria-label="Binder">
-      <div class="binder-tabs" role="tablist" aria-label="Binder pages" id="binder-tabs"></div>
-      <div class="aspect-picker" id="aspect-picker" role="radiogroup" aria-label="Aspect"></div>
-      <p class="binder-help" id="binder-help"></p>
+      <div class="pool-filters" id="pool-filters"></div>
+      <div class="pool-bar">
+        <div class="view-toggle" role="group" aria-label="Show the cards as">
+          <button type="button" id="view-cards" data-focus="view:cards" title="Cards (V)">Cards</button>
+          <button type="button" id="view-list" data-focus="view:list" title="List (V)">List</button>
+        </div>
+        <p class="pool-count" id="pool-count" role="status"></p>
+        <button type="button" class="btn btn-ghost pool-clear" id="pool-clear">Clear filters</button>
+      </div>
       <div class="binder-cards" id="binder-cards" role="list"></div>
     </section>
 
@@ -127,8 +153,22 @@ const TEMPLATE = `
         <h2>Your deck</h2>
         <p class="tray-total" id="tray-total"></p>
       </div>
-      <div class="tray-chart" id="tray-chart" aria-label="Costs and resources"></div>
-      <div class="tray-groups" id="tray-groups"></div>
+      <p class="tray-split" id="tray-split"></p>
+      <div class="split-bar" id="split-bar" aria-hidden="true">
+        <i class="split-hero"></i><i class="split-yours"></i><i class="split-range"></i>
+      </div>
+      <div class="tray-tabs" role="tablist" aria-label="Your deck">
+        <button type="button" role="tab" id="tray-tab-deck" data-focus="tray-tab:deck">Deck</button>
+        <button type="button" role="tab" id="tray-tab-hand" data-focus="tray-tab:hand">Sample hand</button>
+      </div>
+      <div class="tray-panel" id="tray-deck" role="tabpanel" aria-labelledby="tray-tab-deck">
+        <div class="tray-chart" id="tray-chart" aria-label="Costs and resources"></div>
+        <div class="tray-scroll">
+          <section class="hero-band" id="hero-band" aria-labelledby="hero-band-title"></section>
+          <div class="tray-groups" id="tray-groups"></div>
+        </div>
+      </div>
+      <div class="tray-panel hand-panel" id="tray-hand" role="tabpanel" aria-labelledby="tray-tab-hand" hidden></div>
     </aside>
   </div>
 
@@ -149,6 +189,15 @@ const TEMPLATE = `
       <button type="button" class="btn btn-secondary" id="zoom-remove">Take one out</button>
       <button type="button" class="btn btn-ghost" id="zoom-close">Close</button>
     </div>
+  </div>
+</dialog>
+
+<dialog class="aspect-dialog" id="aspect-dialog" aria-labelledby="aspect-dialog-title">
+  <h2 id="aspect-dialog-title">Choose the deck's aspect</h2>
+  <p class="aspect-dialog-sub" id="aspect-dialog-sub"></p>
+  <div class="aspect-tiles" id="aspect-tiles"></div>
+  <div class="confirm-actions">
+    <button type="button" class="btn btn-secondary" id="aspect-cancel">Cancel</button>
   </div>
 </dialog>
 
@@ -206,10 +255,17 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     /** The saved deck being edited, or null for one not saved yet. */
     savedId: string | null;
     savedName: string;
-    tab: BinderTab;
-    /** The aspect the aspect page shows before one is chosen. */
-    lookAspect: CoreAspect;
+    /** What the pool shows. */
+    filter: PoolFilter;
+    /** The pool as big cards to browse, or a list to scan. */
+    view: "cards" | "list";
+    /** The deck pane: the deck itself, or a sample opening hand. */
+    trayTab: "deck" | "hand";
+    /** The sample hand: its shuffle, the form whose hand size it draws, and cards drawn on top of that. */
+    hand: { seed: number; form: "hero" | "alterEgo"; extra: number };
   }
+
+  const freshSeed = (): number => Math.floor(Math.random() * 2 ** 31);
 
   let chosenHero: string | null = null;
   let builder: BuilderState | null = null;
@@ -345,12 +401,6 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
 
   // ── The builder ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-  /** The aspect the aspect page shows before one is chosen: the hero's starter one if it is offered here. */
-  function lookFirst(identityCardId: string): CoreAspect {
-    const starter = heroOf(identityCardId).starterAspect;
-    return offeredAspects.includes(starter) ? starter : (offeredAspects[0] ?? starter);
-  }
-
   function openBuilder(draft: Draft, savedId: string | null, name: string): void {
     chosenHero = draft.identityCardId;
     builder = {
@@ -358,124 +408,56 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       base: draft,
       savedId,
       savedName: name,
-      tab: aspectOfDraft(draft) ? "aspect" : "basic",
-      lookAspect: aspectOfDraft(draft) ?? lookFirst(draft.identityCardId),
+      filter: NO_FILTER,
+      view: builder?.view ?? "cards",
+      trayTab: "deck",
+      hand: { seed: freshSeed(), form: "hero", extra: 0 },
     };
     $<HTMLInputElement>("deck-name").value = name;
     notice("");
     syncSavedButtons();
     showView("builder");
     renderBuilder();
-    focusFirstCard();
+    // A new deck chooses its aspect first (deck builder design, 2026-11-30): the pool is that aspect and Basic. Closing
+    // the choice puts the focus on the pool (its close handler), without scrolling the page to wherever it was.
+    if (!aspectOfDraft(draft) && offeredAspects.length > 0) openAspectChoice();
+    else focusFirstCard();
   }
-
-  const tabLabel = (tab: BinderTab, b: BuilderState): string =>
-    tab === "hero"
-      ? `${heroName(b.draft.identityCardId)}'s cards`
-      : tab === "basic"
-        ? "Basic"
-        : aspectOfDraft(b.draft)
-          ? ASPECT_NAMES[aspectOfDraft(b.draft)!]
-          : "Aspect";
 
   function renderBuilder(): void {
     if (!builder) return;
     const keep = focusKey();
     const b = builder;
     const aspect = aspectOfDraft(b.draft);
-    const shownAspect = aspect ?? b.lookAspect;
-    $("binder").dataset.aspect = b.tab === "aspect" ? shownAspect : b.tab === "basic" ? "basic" : "hero";
-
-    // Tabs.
-    $("binder-tabs").replaceChildren(
-      ...BINDER_TABS.map((tab) => {
-        const button = h("button", {
-          type: "button",
-          role: "tab",
-          class: "binder-tab",
-          id: `tab-${tab}`,
-          "aria-selected": String(tab === b.tab),
-          "data-focus": `tab:${tab}`,
-          "data-aspect": tab === "aspect" ? shownAspect : tab,
-          text: tabLabel(tab, b),
-        });
-        button.addEventListener("click", () => setTab(tab));
-        return button;
-      }),
+    $("binder").dataset.aspect = aspect ?? "basic";
+    const badge = $("deck-aspect");
+    badge.dataset.aspect = aspect ?? "basic";
+    badge.dataset.focus = "deck-aspect";
+    badge.replaceChildren(
+      h("i", { "aria-hidden": "true" }),
+      aspect ? ASPECT_NAMES[aspect] : "Choose an aspect",
+      h("em", { text: aspect ? "Change" : "" }),
+    );
+    badge.setAttribute(
+      "aria-label",
+      aspect ? `Aspect: ${ASPECT_NAMES[aspect]}. Change it` : "Choose the deck's aspect",
     );
 
-    // The aspect picker, on the aspect page only.
-    const picker = $("aspect-picker");
-    picker.hidden = b.tab !== "aspect";
-    picker.replaceChildren(
-      ...offeredAspects.map((choice) => {
-        const button = h("button", {
-          type: "button",
-          role: "radio",
-          class: "aspect-chip",
-          "data-aspect": choice,
-          "data-focus": `aspect:${choice}`,
-          "aria-checked": String(choice === aspect),
-          text: ASPECT_NAMES[choice],
-        });
-        button.addEventListener("click", () => pickAspect(choice));
-        return button;
-      }),
-    );
-
-    // The help line over the cards.
-    $("binder-help").textContent =
-      b.tab === "hero"
-        ? `${heroName(b.draft.identityCardId)}'s own cards are always in the deck, all of them.`
-        : b.tab === "aspect" && !aspect
-          ? "Choose the deck's one aspect to add its cards."
-          : "Click a card to add a copy. Click it in your deck to take one out.";
-
-    // The cards.
-    const page = binderPage(b.draft, b.tab, b.tab === "aspect" ? shownAspect : undefined);
-    $("binder-cards").replaceChildren(
-      ...page.map((entry) => {
-        const left = entry.fixed ? 0 : copiesLeft(b.draft, entry.cardId);
-        const limit = entry.inDeck + left;
-        const label = entry.fixed
-          ? `${entry.name}, ${entry.inDeck} in the deck, fixed`
-          : `${entry.name}, ${entry.inDeck} in the deck${entry.canAdd ? ", add a copy" : ""}`;
-        const tile = h(
-          "button",
-          {
-            type: "button",
-            class: "binder-card",
-            "data-deck-card": entry.cardId,
-            "data-focus": `card:${entry.cardId}`,
-            "data-fixed": entry.fixed,
-            "data-full": !entry.fixed && !entry.canAdd && entry.inDeck > 0,
-            "aria-disabled": String(!entry.canAdd),
-            "aria-label": label,
-          },
-          cardPicture(entry.card, "binder-card-art"),
-          h("span", {
-            class: "binder-count",
-            "data-zero": entry.inDeck === 0,
-            text: entry.fixed ? `×${entry.inDeck}` : `${entry.inDeck}/${Math.max(limit, entry.inDeck)}`,
-          }),
-        );
-        tile.addEventListener("click", () => add(entry.cardId));
-        const zoom = h("button", {
-          type: "button",
-          class: "zoom-btn",
-          "aria-label": `${entry.name} full size`,
-          "data-zoom": entry.cardId,
-          tabindex: "-1",
-          text: "🔍",
-        });
-        zoom.addEventListener("click", (event) => {
-          event.stopPropagation();
-          openZoom(entry.cardId);
-        });
-        // In the room the table's controller steps through every button on the page, so the magnifier (a touch control) is
-        // only there on a touch screen; the mouse has the hover panel, the keys F and the pad Y.
-        return h("div", { class: "binder-slot", role: "listitem" }, tile, inRoom && !touchScreen ? null : zoom);
-      }),
+    renderFilters(b);
+    const everything = poolPage(b.draft);
+    const page = poolPage(b.draft, b.filter);
+    const filtered = b.filter.kind !== null || b.filter.cost !== null || b.filter.source !== null;
+    $("pool-count").textContent = filtered
+      ? `${page.length} of ${everything.length} cards match`
+      : `${everything.length} cards for ${heroName(b.draft.identityCardId)}${aspect ? ` · ${ASPECT_NAMES[aspect]}` : ", Basic only until you choose an aspect"}`;
+    $("pool-clear").hidden = !filtered;
+    $("view-cards").setAttribute("aria-pressed", String(b.view === "cards"));
+    $("view-list").setAttribute("aria-pressed", String(b.view === "list"));
+    const cards = $("binder-cards");
+    cards.dataset.view = b.view;
+    cards.replaceChildren(
+      ...(page.length === 0 ? [h("p", { class: "pool-empty", text: "No cards match these filters." })] : []),
+      ...page.map((entry) => (b.view === "list" ? poolRow(b, entry) : poolCard(b, entry))),
     );
 
     renderTray();
@@ -483,30 +465,268 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     restoreFocus(keep);
   }
 
+  /** A card in the pool, as a big card: a click adds a copy. */
+  function poolCard(b: BuilderState, entry: BinderCard): HTMLElement {
+    const limit = entry.inDeck + copiesLeft(b.draft, entry.cardId);
+    const label = `${entry.name}, ${entry.inDeck} in the deck${entry.canAdd ? ", add a copy" : ""}`;
+    const tile = h(
+      "button",
+      {
+        type: "button",
+        class: "binder-card",
+        "data-deck-card": entry.cardId,
+        "data-focus": `card:${entry.cardId}`,
+        "data-full": !entry.canAdd && entry.inDeck > 0,
+        "aria-disabled": String(!entry.canAdd),
+        "aria-label": label,
+      },
+      cardPicture(entry.card, "binder-card-art"),
+      h("span", {
+        class: "binder-count",
+        "data-zero": entry.inDeck === 0,
+        text: `${entry.inDeck}/${Math.max(limit, entry.inDeck)}`,
+      }),
+    );
+    tile.addEventListener("click", () => add(entry.cardId));
+    const zoom = h("button", {
+      type: "button",
+      class: "zoom-btn",
+      "aria-label": `${entry.name} full size`,
+      "data-zoom": entry.cardId,
+      tabindex: "-1",
+      text: "🔍",
+    });
+    zoom.addEventListener("click", (event) => {
+      event.stopPropagation();
+      openZoom(entry.cardId);
+    });
+    // In the room the table's controller steps through every button on the page, so the magnifier (a touch control) is
+    // only there on a touch screen; the mouse has the hover panel, the keys F and the pad Y.
+    return h("div", { class: "binder-slot", role: "listitem" }, tile, inRoom && !touchScreen ? null : zoom);
+  }
+
+  /**
+   * A card in the pool, as a list row to scan: cost, name, kind, aspect, the resources it pays, traits and copies. The
+   * row adds a copy like a card does; the copies picker beside it (mouse and touch) sets the count straight.
+   */
+  function poolRow(b: BuilderState, entry: BinderCard): HTMLElement {
+    const limit = Math.max(entry.inDeck + copiesLeft(b.draft, entry.cardId), entry.inDeck);
+    const cost = costOf(entry.card);
+    const aspect = entry.card.aspect as CoreAspect;
+    const main = h(
+      "button",
+      {
+        type: "button",
+        class: "pool-row-main",
+        "data-deck-card": entry.cardId,
+        "data-focus": `card:${entry.cardId}`,
+        "data-full": !entry.canAdd && entry.inDeck > 0,
+        "aria-disabled": String(!entry.canAdd),
+        "aria-label": `${entry.name}, ${entry.inDeck} in the deck${entry.canAdd ? ", add a copy" : ""}`,
+      },
+      h("span", { class: "row-cost", text: cost >= 0 ? String(cost) : "–" }),
+      h("span", { class: "row-name" }, entry.name, entry.card.unique ? h("small", { text: " · unique" }) : null),
+      h("span", { class: "row-kind", text: KIND_SINGULAR[entry.card.type as DeckKind] }),
+      h("span", { class: "row-aspect", text: ASPECT_NAMES[aspect] ?? "" }),
+      h(
+        "span",
+        { class: "row-res", title: resourcesOf(entry.card).join(", ") },
+        ...resourcesOf(entry.card).map((kind) => h("i", { "data-resource": kind })),
+      ),
+      h("span", { class: "row-traits", text: traitsOf(entry.card) }),
+      h("span", { class: "row-count", "data-zero": entry.inDeck === 0, text: `${entry.inDeck}/${limit}` }),
+    );
+    main.addEventListener("click", () => add(entry.cardId));
+    const picker = h(
+      "span",
+      { class: "row-qty", role: "group", "aria-label": `Copies of ${entry.name}` },
+      ...Array.from({ length: limit + 1 }, (_, n) => {
+        const button = h("button", {
+          type: "button",
+          tabindex: "-1",
+          "aria-pressed": String(n === entry.inDeck),
+          "aria-label": `${n} ${n === 1 ? "copy" : "copies"}`,
+          text: String(n),
+        });
+        button.addEventListener("click", () => setCopies(entry.cardId, n));
+        return button;
+      }),
+    );
+    return h("div", { class: "pool-row", role: "listitem", "data-aspect": aspect }, main, picker);
+  }
+
+  /** The copies picker: takes copies out or puts them in until the deck holds `n` (as far as the engine allows). */
+  function setCopies(cardId: string, n: number): void {
+    if (!builder) return;
+    let draft = builder.draft;
+    while (quantityOf(draft, cardId) > n && canRemove(draft, cardId)) draft = removeCopy(draft, cardId);
+    while (quantityOf(draft, cardId) < n && copiesLeft(draft, cardId) > 0) draft = addCopy(draft, cardId);
+    if (draft === builder.draft) return;
+    builder.draft = draft;
+    notice("");
+    renderBuilder();
+  }
+
+  function setView(view: "cards" | "list"): void {
+    if (!builder || builder.view === view) return;
+    const keep = focusKey();
+    builder.view = view;
+    renderBuilder();
+    if (!keep?.startsWith("card:")) return;
+    // The same card keeps the focus in the other view.
+    host.querySelector<HTMLElement>(`[data-focus="${CSS.escape(keep)}"]`)?.focus({ preventScroll: false });
+  }
+
+  function setTrayTab(tab: "deck" | "hand"): void {
+    if (!builder) return;
+    builder.trayTab = tab;
+    renderTray();
+  }
+
+  /** The sample hand: drawn from the deck as it stands, at the hero's hand size (or the alter ego's), plus any extra. */
+  function renderHand(): void {
+    if (!builder) return;
+    const b = builder;
+    const sizes = handSizesOf(b.draft.identityCardId);
+    const base = b.hand.form === "hero" ? sizes.hero : sizes.alterEgo;
+    const drawn = shuffledDeck(b.draft, b.hand.seed).slice(0, base + b.hand.extra);
+    const own = drawn.filter((id) => {
+      const card = cardById(id);
+      return card !== undefined && isOwnCard(b.draft, card);
+    }).length;
+    const odds = openingOdds(b.draft, base);
+    const percent = (p: number): string => `${Math.round(p * 100)}%`;
+    const button = (key: string, label: string, press: () => void, pressed?: boolean): HTMLButtonElement => {
+      const el = h("button", {
+        type: "button",
+        class: "pool-chip",
+        "data-focus": key,
+        "aria-pressed": pressed === undefined ? undefined : String(pressed),
+        text: label,
+      });
+      el.addEventListener("click", press);
+      return el;
+    };
+    const form = (which: "hero" | "alterEgo"): void => {
+      b.hand = { ...b.hand, form: which, extra: 0 };
+      renderTray();
+    };
+    $("tray-hand").replaceChildren(
+      h(
+        "div",
+        { class: "hand-controls" },
+        button(`hand:form-hero`, `As ${sizes.heroName} · ${sizes.hero}`, () => form("hero"), b.hand.form === "hero"),
+        button(
+          `hand:form-alter`,
+          `As ${sizes.alterEgoName} · ${sizes.alterEgo}`,
+          () => form("alterEgo"),
+          b.hand.form === "alterEgo",
+        ),
+        button("hand:again", "Draw again", drawAgain),
+        button("hand:more", "+1 card", () => {
+          b.hand = { ...b.hand, extra: b.hand.extra + 1 };
+          renderTray();
+        }),
+      ),
+      h(
+        "div",
+        { class: "hand-cards", role: "list", "aria-label": "The hand" },
+        ...drawn.map((id, i) => {
+          const card = cardById(id)!;
+          const mine = isOwnCard(b.draft, card);
+          const el = h(
+            "button",
+            {
+              type: "button",
+              class: "hand-card",
+              role: "listitem",
+              "data-deck-card": id,
+              "data-focus": `hand:${i}`,
+              "data-own": mine,
+              "aria-label": `${card.name}${mine ? `, one of ${sizes.heroName}'s own cards` : ""}: full size`,
+            },
+            cardPicture(card, "hand-card-art"),
+            h("span", { class: "hand-card-name", text: card.name }),
+          );
+          el.addEventListener("click", () => openZoom(id));
+          return el;
+        }),
+      ),
+      h(
+        "p",
+        { class: "hand-stat" },
+        `${heroName(b.draft.identityCardId)}'s own cards in this hand: `,
+        h("b", { text: `${own} of ${drawn.length}` }),
+        " (marked blue).",
+      ),
+      h(
+        "p",
+        { class: "hand-stat" },
+        `In an opening hand of ${base}: at least one ally `,
+        h("b", { text: percent(odds.ally) }),
+        `, at least one of ${heroName(b.draft.identityCardId)}'s own cards `,
+        h("b", { text: percent(odds.own) }),
+        ".",
+      ),
+    );
+  }
+
+  function drawAgain(): void {
+    if (!builder) return;
+    builder.hand = { ...builder.hand, seed: freshSeed(), extra: 0 };
+    renderTray();
+  }
+
   function renderTray(): void {
     if (!builder) return;
     const draft = builder.draft;
-    const count = cardCount(draft);
+    const onHand = builder.trayTab === "hand";
+    $("tray-tab-deck").setAttribute("aria-selected", String(!onHand));
+    $("tray-tab-hand").setAttribute("aria-selected", String(onHand));
+    $("tray-deck").hidden = onHand;
+    $("tray-hand").hidden = !onHand;
+    if (onHand) {
+      const keep = focusKey();
+      renderHand();
+      restoreFocus(keep);
+    }
+    const split = deckSplit(draft);
     const total = $("tray-total");
-    total.textContent = `${count} cards (${DECK_MIN_CARDS} to ${DECK_MAX_CARDS})`;
+    total.textContent = `${split.total} cards`;
     // Coloured by the engine's verdict on size, not by a count of our own.
     const sizeWrong = legalityOf(draft).problems.some((problem) => problem.code === "deck_size");
     total.dataset.range = sizeWrong ? "wrong" : "ok";
+    $("tray-split").textContent =
+      `${split.hero} ${heroName(draft.identityCardId)} + ${split.yours} yours · ${DECK_MIN_CARDS} to ${DECK_MAX_CARDS}`;
+    // The bar fills from the hero's cards (which every deck of theirs starts with) and marks the legal size band.
+    const scale = Math.max(DECK_MAX_CARDS, split.total);
+    const pct = (n: number): string => `${((n / scale) * 100).toFixed(2)}%`;
+    const bar = $("split-bar");
+    bar.style.setProperty("--hero-w", pct(split.hero));
+    bar.style.setProperty("--yours-w", pct(split.yours));
+    bar.style.setProperty("--range-from", pct(DECK_MIN_CARDS));
+    bar.style.setProperty("--range-w", pct(DECK_MAX_CARDS - DECK_MIN_CARDS));
 
     const chart = deckChart(draft);
     const top = Math.max(1, ...chart.costs);
     const bars = h(
       "div",
-      { class: "cost-bars", role: "img", "aria-label": costSummary(chart.costs) },
-      ...chart.costs.map((n, i) =>
-        h(
+      { class: "cost-bars", role: "img", "aria-label": costSummary(chart.costs, chart.heroCosts) },
+      ...chart.costs.map((n, i) => {
+        const own = chart.heroCosts[i] ?? 0;
+        return h(
           "span",
           { class: "cost-bar" },
           h("b", { text: String(n) }),
-          h("i", { style: `height:${Math.round((n / top) * 100)}%` }),
+          h(
+            "span",
+            { class: "cost-stack", style: `height:${Math.round((n / top) * 100)}%` },
+            h("i", { class: "cost-yours", style: `flex-grow:${n - own}` }),
+            h("i", { class: "cost-hero", style: `flex-grow:${own}` }),
+          ),
           h("small", { text: COST_BUCKETS[i]! }),
-        ),
-      ),
+        );
+      }),
     );
     const resources = h(
       "div",
@@ -521,10 +741,26 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
         ),
       ),
     );
-    $("tray-chart").replaceChildren(h("p", { class: "chart-title", text: "Costs" }), bars, resources);
+    $("tray-chart").replaceChildren(
+      h(
+        "p",
+        { class: "chart-title" },
+        "Costs ",
+        h("span", { class: "chart-key", text: `${heroName(draft.identityCardId)}'s striped` }),
+      ),
+      bars,
+      resources,
+    );
 
+    renderHeroBand();
+
+    const groups = trayGroups(draft);
     $("tray-groups").replaceChildren(
-      ...trayGroups(draft).map((group) =>
+      h("h3", { class: "tray-groups-title" }, "Your cards", h("span", { text: String(split.yours) })),
+      ...(groups.length === 0
+        ? [h("p", { class: "tray-empty", text: "None yet. Pick cards on the left to add them." })]
+        : []),
+      ...groups.map((group) =>
         h(
           "section",
           { class: "tray-group" },
@@ -540,11 +776,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
                   class: "tray-line",
                   "data-deck-card": line.cardId,
                   "data-focus": `tray:${line.cardId}`,
-                  "data-fixed": line.fixed,
-                  "aria-disabled": String(line.fixed),
-                  "aria-label": line.fixed
-                    ? `${line.name}, ${line.quantity}, ${heroName(draft.identityCardId)}'s own card`
-                    : `${line.name}, ${line.quantity}, take one out`,
+                  "aria-label": `${line.name}, ${line.quantity}, take one out`,
                 },
                 h("span", { class: "tray-qty", text: `${line.quantity}×` }),
                 h("span", { class: "tray-name", text: line.name }),
@@ -559,8 +791,58 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     );
   }
 
-  const costSummary = (costs: readonly number[]): string =>
-    `Cards by cost: ${costs.map((n, i) => `${n} at ${COST_BUCKETS[i]}`).join(", ")}`;
+  /** The hero's own cards: shown apart, locked, each opening full size; and what comes with them outside the deck. */
+  function renderHeroBand(): void {
+    if (!builder) return;
+    const band = heroBand(builder.draft);
+    const outside = [
+      band.obligation ? `${band.obligation} (obligation)` : null,
+      band.nemesis ? `${band.nemesis} (nemesis)` : null,
+    ].filter((part): part is string => part !== null);
+    $("hero-band").replaceChildren(
+      h(
+        "h3",
+        { class: "hero-band-head", id: "hero-band-title" },
+        h("span", { text: `Comes with ${band.hero} · ${band.count}` }),
+        h("em", { text: "Locked" }),
+      ),
+      h(
+        "div",
+        {
+          class: "hero-band-cards",
+          role: "list",
+          // One row up to eight titles, else two even rows.
+          style: `--per-row:${band.lines.length <= 8 ? band.lines.length : Math.ceil(band.lines.length / 2)}`,
+        },
+        ...band.lines.map((line) => {
+          const card = cardById(line.cardId)!;
+          const button = h(
+            "button",
+            {
+              type: "button",
+              class: "hero-mini",
+              role: "listitem",
+              "data-deck-card": line.cardId,
+              "data-focus": `own:${line.cardId}`,
+              "aria-label": `${line.name}, ${line.quantity} in the deck, one of ${band.hero}'s own cards: full size`,
+            },
+            cardPicture(card, "hero-mini-art"),
+            h("span", { class: "hero-mini-count", text: `×${line.quantity}` }),
+          );
+          button.addEventListener("click", () => openZoom(line.cardId));
+          return button;
+        }),
+      ),
+      ...(outside.length > 0
+        ? [h("p", { class: "hero-band-outside", text: `Not in the deck: ${outside.join(" and ")}.` })]
+        : []),
+    );
+  }
+
+  const costSummary = (costs: readonly number[], heroCosts: readonly number[]): string =>
+    `Cards by cost: ${costs
+      .map((n, i) => `${n} at ${COST_BUCKETS[i]}${heroCosts[i] ? ` (${heroCosts[i]} the hero's own)` : ""}`)
+      .join(", ")}`;
 
   function renderLegality(): void {
     if (!builder) return;
@@ -577,33 +859,181 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     );
   }
 
-  function setTab(tab: BinderTab): void {
-    if (!builder || builder.tab === tab) return;
-    builder.tab = tab;
-    renderBuilder();
-    $(`tab-${tab}`).focus();
+  const KIND_SINGULAR: Readonly<Record<DeckKind, string>> = {
+    ally: "Ally",
+    event: "Event",
+    support: "Support",
+    upgrade: "Upgrade",
+    resource: "Resource",
+  };
+
+  const KIND_STEPS: readonly (DeckKind | null)[] = [null, ...DECK_KINDS];
+  const COST_STEPS: readonly (CostBucket | null)[] = [null, ...COST_BUCKETS];
+
+  /** The pool's quick filters: kind, cost and aspect-or-Basic, each a row of chips that press on and off. */
+  function renderFilters(b: BuilderState): void {
+    const aspect = aspectOfDraft(b.draft);
+    const chip = (
+      key: string,
+      label: string,
+      on: boolean,
+      press: () => void,
+      extra: Record<string, string | boolean | undefined> = {},
+    ): HTMLButtonElement => {
+      const button = h("button", {
+        type: "button",
+        class: "pool-chip",
+        "data-focus": key,
+        "aria-pressed": String(on),
+        text: label,
+        ...extra,
+      });
+      button.addEventListener("click", press);
+      return button;
+    };
+    const group = (label: string, ...chips: HTMLElement[]): HTMLElement =>
+      h("div", { class: "pool-group", role: "group", "aria-label": label }, ...chips);
+    $("pool-filters").replaceChildren(
+      group(
+        "Kind",
+        ...KIND_STEPS.map((kind) =>
+          chip(`kind:${kind ?? "all"}`, kind ? KIND_NAMES[kind] : "All", b.filter.kind === kind, () =>
+            setFilter({ kind }),
+          ),
+        ),
+      ),
+      group(
+        "Cost",
+        h("span", { class: "pool-label", "aria-hidden": "true", text: "Cost" }),
+        ...COST_BUCKETS.map((cost) =>
+          chip(
+            `cost:${cost}`,
+            cost,
+            b.filter.cost === cost,
+            () => setFilter({ cost: b.filter.cost === cost ? null : cost }),
+            { "aria-label": `Cost ${cost}`, class: "pool-chip pool-chip-num" },
+          ),
+        ),
+      ),
+      group(
+        "Aspect or Basic",
+        ...(aspect
+          ? [
+              chip(
+                "source:aspect",
+                ASPECT_NAMES[aspect],
+                b.filter.source === "aspect",
+                () => setFilter({ source: b.filter.source === "aspect" ? null : "aspect" }),
+                { "data-aspect": aspect },
+              ),
+            ]
+          : []),
+        chip(
+          "source:basic",
+          "Basic",
+          b.filter.source === "basic",
+          () => setFilter({ source: b.filter.source === "basic" ? null : "basic" }),
+          { "data-aspect": "basic" },
+        ),
+      ),
+    );
   }
 
-  function stepTab(by: number): void {
+  /** Narrows the pool; the focus stays on the chip pressed, else goes to the first card. */
+  function setFilter(change: Partial<PoolFilter>): void {
     if (!builder) return;
-    const i = BINDER_TABS.indexOf(builder.tab);
-    const next = BINDER_TABS[(i + by + BINDER_TABS.length) % BINDER_TABS.length]!;
-    builder.tab = next;
+    const keep = focusKey();
+    builder.filter = { ...builder.filter, ...change };
+    renderBuilder();
+    if (!keep || !keep.match(/^(kind|cost|source):/)) focusFirstCard();
+  }
+
+  /** LB / RB and [ ]: the next kind along (All, Allies ... Resources). */
+  function stepKind(by: number): void {
+    if (!builder) return;
+    const i = KIND_STEPS.indexOf(builder.filter.kind);
+    builder.filter = { ...builder.filter, kind: KIND_STEPS[(i + by + KIND_STEPS.length) % KIND_STEPS.length]! };
     renderBuilder();
     focusFirstCard();
+  }
+
+  /** LT / RT and Page Up / Down: the next cost along (any, 0 ... 5+). */
+  function stepCost(by: number): void {
+    if (!builder) return;
+    const i = COST_STEPS.indexOf(builder.filter.cost);
+    builder.filter = { ...builder.filter, cost: COST_STEPS[(i + by + COST_STEPS.length) % COST_STEPS.length]! };
+    renderBuilder();
+    focusFirstCard();
+  }
+
+  const ASPECT_LINES: Readonly<Partial<Record<CoreAspect, string>>> = {
+    aggression: "Hit hard: damage and attacks.",
+    justice: "Thwart: take threat off schemes.",
+    leadership: "Allies: more of them, and stronger.",
+    protection: "Defend: block attacks and prevent damage.",
+  };
+
+  /** The aspect choice: one tile per aspect, each saying what it does and, for a built deck, what it would take out. */
+  function openAspectChoice(): void {
+    if (!builder) return;
+    const draft = builder.draft;
+    const current = aspectOfDraft(draft);
+    const hero = heroOf(draft.identityCardId);
+    $("aspect-dialog-sub").textContent = current
+      ? "Changing it takes the old aspect's cards out of the deck; the Basic cards stay."
+      : `${hero.name}'s deck takes one aspect's cards, and Basic cards. You can change it later.`;
+    $("aspect-tiles").replaceChildren(
+      ...offeredAspects.map((choice) => {
+        const leaving = current && current !== choice ? copiesLeavingFor(draft, choice) : 0;
+        const consequence =
+          choice === current
+            ? "This deck's aspect"
+            : leaving > 0
+              ? `Takes out ${leaving} ${ASPECT_NAMES[current!]} card${leaving === 1 ? "" : "s"}`
+              : choice === hero.starterAspect
+                ? `${hero.name}'s starter aspect`
+                : "";
+        const tile = h(
+          "button",
+          {
+            type: "button",
+            class: "aspect-tile",
+            "data-aspect": choice,
+            "data-focus": `aspect:${choice}`,
+            "aria-pressed": String(choice === current),
+          },
+          h("strong", {}, h("i", { "aria-hidden": "true" }), ASPECT_NAMES[choice]),
+          h("span", { class: "aspect-tile-line", text: ASPECT_LINES[choice] ?? "" }),
+          h("small", { text: `${aspectCardCount(choice)} ${ASPECT_NAMES[choice]} cards + Basic` }),
+          h("em", { class: "aspect-tile-note", "data-warn": leaving > 0, text: consequence }),
+        );
+        tile.addEventListener("click", () => pickAspect(choice));
+        return tile;
+      }),
+    );
+    const dialog = $<HTMLDialogElement>("aspect-dialog");
+    if (!dialog.open) dialog.showModal();
+    const focus =
+      host.querySelector<HTMLElement>(`#aspect-tiles [data-focus="aspect:${current ?? hero.starterAspect}"]`) ??
+      host.querySelector<HTMLElement>("#aspect-tiles button");
+    focus?.focus();
   }
 
   function pickAspect(aspect: CoreAspect): void {
     if (!builder) return;
     const result = chooseAspect(builder.draft, aspect);
     builder.draft = result.draft;
-    builder.lookAspect = aspect;
+    // The old aspect's chip would show nothing now.
+    if (builder.filter.source === "aspect") builder.filter = { ...builder.filter, source: null };
+    const dialog = $<HTMLDialogElement>("aspect-dialog");
+    if (dialog.open) dialog.close();
     notice(
       result.removed > 0
         ? `${ASPECT_NAMES[aspect]} chosen: took out ${result.removed} card${result.removed === 1 ? "" : "s"} of the old aspect.`
         : `${ASPECT_NAMES[aspect]} chosen.`,
     );
     renderBuilder();
+    focusFirstCard();
   }
 
   function add(cardId: string): void {
@@ -612,7 +1042,6 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     if (next === builder.draft) {
       const card = cardById(cardId);
       if (card && isOwnCard(builder.draft, card)) notice("The hero's own cards are fixed.");
-      else if (builder.tab === "aspect" && !aspectOfDraft(builder.draft)) notice("Choose the aspect first.");
       else notice("No more copies of that card can go in.");
       return;
     }
@@ -829,10 +1258,14 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   $("zoom").addEventListener("close", () => {
     const byKey = (key: string | null): HTMLElement | null =>
       key ? host.querySelector<HTMLElement>(`[data-focus="${CSS.escape(key)}"]`) : null;
-    const back = byKey(zoomOpener) ?? byKey(zoomed && `card:${zoomed}`) ?? byKey(zoomed && `tray:${zoomed}`);
+    const back =
+      byKey(zoomOpener) ??
+      byKey(zoomed && `card:${zoomed}`) ??
+      byKey(zoomed && `tray:${zoomed}`) ??
+      byKey(zoomed && `own:${zoomed}`);
     zoomed = null;
     zoomOpener = null;
-    const target = back ?? $("binder-cards").querySelector<HTMLElement>(".binder-card");
+    const target = back ?? $("binder-cards").querySelector<HTMLElement>('[data-focus^="card:"]');
     target?.focus();
     // The browser hands the focus back to whatever had it when the dialog opened; when a copy went in or out meanwhile,
     // that card was redrawn and the old one is gone, so the focus can land on the page. Put it on the card again once the
@@ -870,8 +1303,10 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   }
 
   function focusFirstCard(): void {
-    const first = $("binder-cards").querySelector<HTMLElement>(".binder-card") ?? $(`tab-${builder?.tab ?? "basic"}`);
-    first.focus({ preventScroll: true });
+    const first =
+      $("binder-cards").querySelector<HTMLElement>('[data-focus^="card:"]') ??
+      $("pool-filters").querySelector<HTMLElement>(".pool-chip");
+    first?.focus({ preventScroll: true });
   }
 
   /** Every control the arrows and the D-pad can stop on, in the open dialog when there is one. */
@@ -888,7 +1323,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     const all = stops();
     const current = document.activeElement as HTMLElement | null;
     if (!current || !all.includes(current)) {
-      (all.find((el) => el.classList.contains("binder-card")) ?? all[0])?.focus();
+      (all.find((el) => el.dataset.focus?.startsWith("card:")) ?? all[0])?.focus();
       return;
     }
     const rects = all.filter((el) => el !== current).map((el) => ({ key: el, rect: rectOf(el) }));
@@ -1006,12 +1441,29 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       add(card);
       return true;
     }
-    if (
-      (event.key === "[" || event.key === "]" || event.key === "PageUp" || event.key === "PageDown") &&
-      !host.querySelector("dialog[open]")
-    ) {
+    if ((event.key === "[" || event.key === "]") && !host.querySelector("dialog[open]")) {
       event.preventDefault();
-      stepTab(event.key === "]" || event.key === "PageDown" ? 1 : -1);
+      stepKind(event.key === "]" ? 1 : -1);
+      return true;
+    }
+    if ((event.key === "PageUp" || event.key === "PageDown") && !host.querySelector("dialog[open]")) {
+      event.preventDefault();
+      stepCost(event.key === "PageDown" ? 1 : -1);
+      return true;
+    }
+    if ((event.key === "v" || event.key === "V") && !host.querySelector("dialog[open]")) {
+      event.preventDefault();
+      setView(builder.view === "cards" ? "list" : "cards");
+      return true;
+    }
+    if ((event.key === "t" || event.key === "T") && !host.querySelector("dialog[open]")) {
+      event.preventDefault();
+      setTrayTab(builder.trayTab === "deck" ? "hand" : "deck");
+      return true;
+    }
+    if ((event.key === "r" || event.key === "R") && builder.trayTab === "hand" && !host.querySelector("dialog[open]")) {
+      event.preventDefault();
+      drawAgain();
       return true;
     }
     if ((event.key === "f" || event.key === "F") && card) {
@@ -1028,10 +1480,35 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   $("deck-save").addEventListener("click", save);
   $("deck-duplicate").addEventListener("click", duplicate);
   $("deck-delete").addEventListener("click", () => void deleteDeck());
+  $("deck-aspect").addEventListener("click", openAspectChoice);
+  $("deck-test-hand").addEventListener("click", () => {
+    setTrayTab("hand");
+    $("tray-tab-hand").focus();
+  });
+  $("tray-tab-deck").addEventListener("click", () => setTrayTab("deck"));
+  $("tray-tab-hand").addEventListener("click", () => setTrayTab("hand"));
+  $("view-cards").addEventListener("click", () => setView("cards"));
+  $("view-list").addEventListener("click", () => setView("list"));
+  $("aspect-cancel").addEventListener("click", () => $<HTMLDialogElement>("aspect-dialog").close());
+  $("aspect-dialog").addEventListener("close", () => {
+    // The browser hands the focus back to what had it before (nothing, for a new deck): the pool's first card instead,
+    // once the browser is done.
+    setTimeout(() => {
+      if (builder && !host.querySelector("dialog[open]") && !host.contains(document.activeElement)) focusFirstCard();
+    }, 0);
+  });
+  $("pool-clear").addEventListener("click", () => {
+    if (!builder) return;
+    builder.filter = NO_FILTER;
+    renderBuilder();
+    focusFirstCard();
+  });
 
   // ── Controller ────────────────────────────────────────────────────────────────────────────────────────────────────
 
   const pads = createPadReader();
+
+  let lastLayer: PadLayer | null = null;
 
   function padLoop(now: number): void {
     const list = typeof navigator.getGamepads === "function" ? navigator.getGamepads() : [];
@@ -1043,7 +1520,12 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       // In the room the table's controller moves the focus and presses A; here, the page's own loop does.
       if (frame.move && !inRoom) moveFocus(frame.move);
       for (const press of frame.presses) padPress(press);
+      // LT / RT step the cost filter, once per pull (the triggers are holds to the pad reader, not presses).
+      if (frame.layer !== lastLayer && frame.layer && builder && !host.querySelector("dialog[open]")) {
+        stepCost(frame.layer === "rt" ? 1 : -1);
+      }
     }
+    lastLayer = frame.layer;
     requestAnimationFrame(padLoop);
   }
 
@@ -1079,11 +1561,20 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
         }
         return;
       }
+      case GAMEPAD_BUTTON.view:
+        if (builder && !dialog) setView(builder.view === "cards" ? "list" : "cards");
+        return;
+      case GAMEPAD_BUTTON.menu:
+        if (builder && !dialog) setTrayTab(builder.trayTab === "deck" ? "hand" : "deck");
+        return;
+      case GAMEPAD_BUTTON.r3:
+        if (builder && !dialog && builder.trayTab === "hand") drawAgain();
+        return;
       case GAMEPAD_BUTTON.l1:
-        if (builder && !dialog) stepTab(-1);
+        if (builder && !dialog) stepKind(-1);
         return;
       case GAMEPAD_BUTTON.r1:
-        if (builder && !dialog) stepTab(1);
+        if (builder && !dialog) stepKind(1);
         return;
     }
   }

@@ -119,15 +119,18 @@ At the bench:
 
 1. **Pick a hero**: the deck boxes stand in a row; the chosen one slides forward and opens.
 2. **Pick a deck**: the starter deck, one of your saved decks, or New.
-3. **Build**:
-   - Left, the binder: pages of cards, with tabs for the hero's own cards (shown, fixed), the aspect (choose one of
-     four; the binder takes its colour) and Basic.
-   - Right, the deck tray: your deck grouped by kind with a count each, the total out of 40 to 50, and a small chart
-     of costs and resources.
+3. **Build** (redesigned 2026-11-30, Adam's yes to the deck builder design: the pool beside the deck, the hero's
+   own cards apart):
+   - A new deck chooses its aspect first (a tile per aspect); the aspect is then a badge beside the deck's name, and
+     changing it says first how many cards it takes out.
+   - Left, the pool: the aspect's cards and Basic's together, narrowed by chips for kind, cost and aspect-or-Basic,
+     as big cards or a list (cost, name, kind, aspect, resources, traits, a copies picker).
+   - Right, the deck: the total split ("15 Spider-Man + 25 yours"), the cost chart with the hero's cards striped,
+     the hero's 15 as a locked band (with their obligation and nemesis, not in the deck), your own picks by kind, and
+     a sample hand at the hero's hand size with the odds of an ally and a hero card.
    - One line at the bottom says in plain words whether the deck is legal and, if not, the one thing to fix first.
-   - Click a card to add a copy, click it in the tray to take one out; hover or focus shows it full size in the
-     card panel the table already has.
-   - Controller: D-pad through the binder, A add, X take out, LB/RB change tab, Y full size.
+   - Controller: D-pad through the pool, A add, X take out, LB/RB kind, LT/RT cost, View cards/list, Menu sample
+     hand, Y full size.
 4. **Save** it under a name. It then shows as a deck box choice in Free Play and Campaign.
 
 The builder can only offer cards the 3D table has been checked with, so it opens once all four aspects are in (after

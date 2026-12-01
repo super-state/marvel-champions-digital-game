@@ -25,6 +25,8 @@ import {
   locateCard,
   paymentOptionsPool,
   printsBoostAbility,
+  controllerOf,
+  iconsOn,
   traitsOf,
   satisfies,
   combineRequirements,
@@ -65,6 +67,7 @@ import {
 } from "./inherited/view/board-model.js";
 import { answeredEventsOf, triggerEffectOf, triggerWindowContextOf } from "./inherited/view/trigger-window-context.js";
 import { plainRulesTextOf } from "./inherited/view/card-search-document.js";
+import { otherFaceVisible } from "./inherited/view/hidden-reverse.js";
 import { missLineOf } from "./deck-reveal.js";
 import { perfOn, perfRecord, perfTime, perfVillain } from "./perf.js";
 import { readTraitMarker, traitMarker, traitMarkerWords, traitTitle, type TraitSpan } from "./trait-marker.js";
@@ -216,6 +219,12 @@ export interface BattleCard {
   hp?: number;
   showAsFullCard?: boolean;
   reverseArt: string | null;
+  /**
+   * The picture of a two-sided card's other face, for the card panel's "Other side" only (never the 3D piece's back,
+   * which `reverseArt` paints): a villain that flips (Norman Osborn / Green Goblin, at the stage he is on) and a
+   * double-sided encounter card whose reverse may be read (Criminal Enterprise / State of Madness). Player report #319.
+   */
+  otherSideArt?: string;
   threat: number | null;
   threatTarget: number | null;
   markers: { name: string; count: number }[];
@@ -234,6 +243,14 @@ export interface BattleCard {
    * lock, and a thwart never offers it.
    */
   threatLock?: string;
+  /**
+   * On a side scheme with a crisis icon (printed or gained): while it is in play, player cards can't remove threat from
+   * the main scheme (RRG 1.8 "Crisis Icon", p. 14). Its plate wears the crisis icon, it is called out "Crisis" as it
+   * arrives, and pointing at the locked main scheme calls it out again (player report #320).
+   */
+  crisis?: true;
+  /** On the main scheme while a crisis icon locks it: the side schemes doing it, so the table can point to them. */
+  crisisFrom?: string[];
   /**
    * A minion engaged with the player that has guard now: while it is there the player cannot attack the villain (RRG
    * 1.8 "Guard", p. 21). The table wears a shield on its plate, and calls "Guard" out as it arrives.
@@ -2908,15 +2925,39 @@ export class BattleModel {
     if (threatCannotBeRemoved(state, TABLE_DEPS, id, true, player.playerId, hero, [hero]))
       return "Threat cannot be removed from this scheme";
     if (id !== state.mainScheme.instanceId) return null;
-    const crisis = [...state.villainArea, ...player.playArea].find((other) => {
-      const card = cardOf(state, other);
-      return (
-        card?.type === "side_scheme" &&
-        "icons" in card &&
-        ((card.icons as readonly string[] | undefined) ?? []).includes("crisis")
-      );
-    });
+    const [crisis] = this.#crisisSchemes();
     return crisis ? `Crisis: no threat comes off the main scheme while ${faceUpName(state, crisis)} is in play` : null;
+  }
+
+  /** The side schemes in play with a crisis icon, printed or gained (`iconsOn`, RRG 1.8 "Crisis Icon"). */
+  #crisisSchemes(): InstanceId[] {
+    const state = this.#game;
+    return [...state.villainArea, ...state.players.flatMap((player) => player.playArea)].filter(
+      (other) => cardOf(state, other)?.type === "side_scheme" && iconsOn(state, TABLE_DEPS, other, "crisis") > 0,
+    );
+  }
+
+  /**
+   * The other printed face of a two-sided card in play, when the player may look at it (player report #319: "preview
+   * both sides of him to double check when it's best to flip him"). A villain's other side at the stage it is on; a
+   * double-sided encounter card's other face unless its reverse is hidden (`otherFaceVisible`, Hypnotic Gaze).
+   */
+  #otherSideArt(id: InstanceId): string | undefined {
+    const state = this.#game;
+    const card = cardOf(state, id);
+    if (!card) return undefined;
+    const face = faceOf(state, id, { viewer: state.players[0]!.playerId, deps: TABLE_DEPS });
+    if (card.type === "villain") {
+      if (face.kind !== "villainStage" || card.sides.length !== 2) return undefined;
+      const sideIndex = 1 - face.sideIndex;
+      if (!card.sides[sideIndex]?.stages[face.stageIndex]) return undefined;
+      return artFor(card, { kind: "villainStage", sideIndex, stageIndex: face.stageIndex })?.url || undefined;
+    }
+    if (!("flipSide" in card) || !card.flipSide || !otherFaceVisible(state, id)) return undefined;
+    if (face.kind !== "front" && face.kind !== "flipSide") return undefined;
+    const other = artFor(card, { kind: face.kind === "front" ? "flipSide" : "front" })?.url;
+    const shown = artFor(card, face)?.url;
+    return other && other !== shown ? other : undefined;
   }
 
   #card(id: InstanceId): BattleCard {
@@ -2952,6 +2993,7 @@ export class BattleModel {
       : [];
     const held = this.#heldText(id);
     const retaliate = this.#retaliateOf(id);
+    const otherSide = this.#otherSideArt(id);
     return {
       id,
       attachedTo: instance?.attachedTo ?? null,
@@ -2972,6 +3014,7 @@ export class BattleModel {
         id === state.players[0]!.identity.instanceId
           ? (artFor(card, { kind: state.players[0]!.identity.form === "hero" ? "alterEgo" : "hero" })?.url ?? null)
           : null,
+      ...(otherSide ? { otherSideArt: otherSide } : {}),
       threatTarget: card?.type === "main_scheme" ? schemePanel(state, id, TABLE_DEPS, true).target : null,
       threat:
         card && ["main_scheme", "side_scheme", "player_side_scheme"].includes(card.type)
@@ -2991,6 +3034,12 @@ export class BattleModel {
             ? playerReason(card, blocked.message)
             : null,
       ...(lock ? { threatLock: lock } : {}),
+      ...(card?.type === "side_scheme" && iconsOn(state, TABLE_DEPS, id, "crisis") > 0
+        ? { crisis: true as const }
+        : {}),
+      ...(lock && id === state.mainScheme.instanceId && this.#crisisSchemes().length
+        ? { crisisFrom: this.#crisisSchemes().map(String) }
+        : {}),
     };
   }
 
@@ -3792,6 +3841,12 @@ export class BattleModel {
         const counters = getInstance(this.#game, id)?.counters?.energy ?? 0;
         return `Discard it: deal ${Math.min(10, 2 * counters)} damage`;
       }
+      // Iron Man's Powered Gauntlets and Mark V Helmet do more while he is Aerial (Rocket Boots): the button says what
+      // it does now, not the printed base, which read "Deal 1 damage" while it would deal 2 (issue #332).
+      case "01038.powered-gauntlets-action":
+        return this.#youAreAerial(id) ? "Deal 2 damage to an enemy" : "Deal 1 damage to an enemy";
+      case "01037.mark-v-helmet-action":
+        return this.#youAreAerial(id) ? "Remove 1 threat from each scheme" : "Remove 1 threat from a scheme";
       case "01027.focused-rage-action":
         return "Take 1 damage: draw 1 card";
       case "01020.hellcat-action":
@@ -3805,6 +3860,16 @@ export class BattleModel {
       default:
         return null;
     }
+  }
+
+  /** Whether the controller of this card has the Aerial trait now (printed or gained, Rocket Boots). */
+  #youAreAerial(id: InstanceId): boolean {
+    const controller = controllerOf(this.#game, id);
+    const identity = this.#game.players.find((player) => player.playerId === controller)?.identity;
+    if (!identity) return false;
+    return traitsOf(this.#game, identity.instanceId, TABLE_DEPS).some(
+      (trait) => String(trait).toUpperCase() === "AERIAL",
+    );
   }
 
   /**
