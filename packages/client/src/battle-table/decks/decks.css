@@ -731,15 +731,15 @@ body.decks-page {
   color: #fff;
 }
 .decks .aspect-tile .aspect-mark {
-  width: 64px;
-  height: 64px;
+  width: 88px;
+  height: 88px;
   box-shadow:
     0 0 0 3px color-mix(in srgb, var(--tint) 35%, transparent),
     0 4px 14px #0008;
 }
 .decks .aspect-tile .aspect-mark svg {
-  width: 36px;
-  height: 36px;
+  width: 30px;
+  height: 30px;
 }
 .decks .aspect-tile strong {
   font: 900 18px/1.1 var(--font-ui);
@@ -765,12 +765,12 @@ body.decks-page {
   text-transform: uppercase;
 }
 .decks .aspect-badge .aspect-mark {
-  width: 22px;
-  height: 22px;
+  width: 26px;
+  height: 26px;
 }
 .decks .aspect-badge .aspect-mark svg {
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
 }
 .decks .binder-cards {
   display: grid;
