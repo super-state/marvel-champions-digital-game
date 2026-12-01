@@ -165,8 +165,23 @@ function frontPrint(hero: ShelfHero, scan: HTMLImageElement | null, lit: boolean
   const aspect = ASPECT_LABEL[hero.aspect ?? ""];
   fit(g, `STARTER DECK${aspect ? ` · ${aspect.toUpperCase()}` : ""}`, 800, 22, 340);
   g.fillText(`STARTER DECK${aspect ? ` · ${aspect.toUpperCase()}` : ""}`, 200, 519);
+  edge(g, 400, 560, EDGE * 200, EDGE * 200);
   if (!lit) greyOut(cv);
   return cv;
+}
+
+/**
+ * The dark edge round every printed face of a box, the same width on the front and the sides (Adam, 2026-12-01: the
+ * side's strips at top and foot read as the front stuck on; "have it go all the way around the front and the side").
+ * In the box's own units; the prints turn it into pixels by their own scale (front 200 a unit, side 133 across by 149 up).
+ */
+const EDGE = 0.03;
+function edge(g: CanvasRenderingContext2D, w: number, h: number, across: number, up: number) {
+  g.fillStyle = "#120d08";
+  g.fillRect(0, 0, w, up);
+  g.fillRect(0, h - up, w, up);
+  g.fillRect(0, 0, across, h);
+  g.fillRect(w - across, 0, across, h);
 }
 
 /** A deck box's side: the aspect's colour, the hero's name running up it. */
@@ -175,9 +190,7 @@ function sidePrint(hero: ShelfHero, lit: boolean, scale = 1): HTMLCanvasElement 
   g.scale(scale, scale);
   g.fillStyle = hex(aspectColour(hero));
   g.fillRect(0, 0, 140, 416);
-  g.fillStyle = "#120d08";
-  g.fillRect(0, 0, 140, 8);
-  g.fillRect(0, 408, 140, 8);
+  edge(g, 140, 416, (EDGE * 140) / 1.05, (EDGE * 416) / 2.8);
   g.save();
   g.translate(70, 208);
   g.rotate(-Math.PI / 2);

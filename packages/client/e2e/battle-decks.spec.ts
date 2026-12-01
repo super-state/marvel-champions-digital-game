@@ -163,7 +163,10 @@ test("build a legal deck by keyboard alone", async ({ page }) => {
 });
 
 test("an illegal deck says, in the engine's words, the one thing to fix first", async ({ page }) => {
+  // The starter deck is view only (Adam, 2026-12-01): Duplicate makes a copy to edit.
   await page.goto("/battle/decks.html?hero=01001a&deck=starter");
+  await page.getByRole("button", { name: "Duplicate" }).click();
+  await expect(page.locator("#deck-save")).toHaveText("Save");
   await expect(legality(page)).toHaveText("✓Legal deck: 40 cards.");
   await expect(legality(page)).toHaveAttribute("data-legal", "true");
 
@@ -269,7 +272,10 @@ test("a controller: D-pad through the binder, A adds, X takes out, Y full size, 
 });
 
 test("the list view sets copies straight", async ({ page }) => {
+  // The starter deck is view only (Adam, 2026-12-01): Duplicate makes a copy to edit.
   await page.goto("/battle/decks.html?hero=01001a&deck=starter");
+  await page.getByRole("button", { name: "Duplicate" }).click();
+  await expect(page.locator("#deck-save")).toHaveText("Save");
   // V switches the pool to a list; the same cards, a row each, with cost, kind, aspect, resources and traits.
   await page.locator(".binder-card").first().focus();
   await page.keyboard.press("v");
@@ -290,15 +296,21 @@ test("the list view sets copies straight", async ({ page }) => {
 });
 
 test("save, rename, duplicate and delete a deck", async ({ page }) => {
-  await page.goto("/battle/decks.html?hero=01001a&deck=starter");
+  await page.goto("/battle/decks.html?hero=01001a&deck=new");
+  await page.locator("#aspect-cancel").click();
   const name = page.getByLabel("Deck name");
   const notice = page.locator("#builder-notice");
   // Duplicate copies a saved deck, so it waits for the first save.
   await expect(page.getByRole("button", { name: "Duplicate" })).toBeDisabled();
+  await page.goto("/battle/decks.html?hero=01001a&deck=starter");
+  // The starter deck is view only (Adam, 2026-12-01): its Save is Exit, and Duplicate makes the copy to edit.
+  await expect(page.locator("#deck-save")).toHaveText("Exit");
+  await expect(name).not.toBeEditable();
+  await page.getByRole("button", { name: "Duplicate" }).click();
+  await expect(notice).toHaveText(/Saved a copy as “Spider-Man Justice copy”/);
   await name.fill("Webs");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(notice).toHaveText("Saved as “Webs”.");
-  await expect(page.getByRole("button", { name: "Duplicate" })).toBeEnabled();
+  await expect(notice).toHaveText("Renamed and saved as “Webs”.");
 
   // Rename: a new name and Save keeps the one deck, under the new name.
   await name.fill("Webs Deluxe");
@@ -380,6 +392,9 @@ test("the screen is shared between the deck and the card pool, and the deck show
   page,
 }) => {
   await page.goto("/battle/decks.html?hero=01001a&deck=starter");
+  await expect(page.locator("#deck-save")).toHaveText("Exit");
+  await page.getByRole("button", { name: "Duplicate" }).click();
+  await expect(page.locator("#deck-save")).toHaveText("Save");
   const body = page.locator("#builder-body");
   test.skip((page.viewportSize()?.width ?? 0) < 900, "a phone shows one column, with no layout guide");
   // Half and half at first: the deck as its cards, each copy shown, beside the card pool; the card pointed at in the
@@ -427,6 +442,10 @@ test("the screen is shared between the deck and the card pool, and the deck show
   await expect(page.locator("#tray-groups .tray-group h3").first()).toHaveText("Allies");
   await page.reload();
   await expect(page.locator("#deck-view-type")).toHaveAttribute("aria-pressed", "true");
+  // The reload opens the starter deck again, view only: a copy of it to drag cards in and out of below.
+  await expect(page.locator("#deck-save")).toHaveText("Exit");
+  await page.getByRole("button", { name: "Duplicate" }).click();
+  await expect(page.locator("#deck-save")).toHaveText("Save");
   await page.locator("#deck-view-all").click();
   await expect(page.locator("#tray-groups .deck-card")).toHaveCount(40);
   // All shows the hero's own cards first, since they can't change; they hide at a press.
