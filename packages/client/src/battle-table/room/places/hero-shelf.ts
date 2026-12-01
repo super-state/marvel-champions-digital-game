@@ -197,10 +197,9 @@ function flatPrint(hero: ShelfHero, lit: boolean): HTMLCanvasElement {
 }
 
 /** Fits a line of text to a width by stepping its size down. */
-function fit(g: CanvasRenderingContext2D, text: string, weight: number, size: number, width: number, style = "") {
-  g.font = `${style}${weight} ${size}px 'Public Sans', sans-serif`;
-  while (size > 12 && g.measureText(text).width > width)
-    g.font = `${style}${weight} ${--size}px 'Public Sans', sans-serif`;
+function fit(g: CanvasRenderingContext2D, text: string, weight: number, size: number, width: number) {
+  g.font = `${weight} ${size}px 'Public Sans', sans-serif`;
+  while (size > 12 && g.measureText(text).width > width) g.font = `${weight} ${--size}px 'Public Sans', sans-serif`;
 }
 
 /**
@@ -257,15 +256,11 @@ function frontPrint(hero: ShelfHero, scan: HTMLImageElement | null, lit: boolean
   g.fillRect(12, 482, 376, 6);
   g.fillStyle = accent;
   g.fillRect(12, 488, 376, 60);
-  // The game's name on the band, in the title screen's lettering (Adam, 2026-12-01: in place of "Starter deck ·
-  // Justice"), dark or light, whichever reads on the hero's second colour.
-  const lightBand = luminance(accentColour(hero)) > 0.45;
-  g.font = "italic 900 30px 'Public Sans', sans-serif";
-  fit(g, "MARVEL CHAMPIONS", 900, 30, 330, "italic ");
-  g.fillStyle = lightBand ? "rgba(255, 255, 255, 0.35)" : "rgba(0, 0, 0, 0.45)";
-  g.fillText("MARVEL CHAMPIONS", 200, 520);
-  g.fillStyle = lightBand ? "#16110c" : "#f6f1e6";
-  g.fillText("MARVEL CHAMPIONS", 200, 518);
+  // The game's name on the band, in the lettering "Starter deck · Justice" had there before (Adam, 2026-12-01), dark
+  // or light, whichever reads on the hero's second colour.
+  g.fillStyle = luminance(accentColour(hero)) > 0.45 ? "#120d08" : "#f6f1e6";
+  fit(g, "MARVEL CHAMPIONS", 800, 22, 340);
+  g.fillText("MARVEL CHAMPIONS", 200, 519);
   inset(g, 22, 92, 356, 252, 2);
   seam(g, 400, 560);
   finish(g, 400, 560);
