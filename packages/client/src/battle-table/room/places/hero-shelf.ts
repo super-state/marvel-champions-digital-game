@@ -67,15 +67,10 @@ export function buildCase(group: THREE.Group, layout: ShelfFrame) {
 
 const hex = (colour: number) => `#${colour.toString(16).padStart(6, "0")}`;
 
-/** The hero's main colour (`hero-colours.ts`): the lid's top. */
+/** The hero's main colour (`hero-colours.ts`): the frame, the sides, the lid's top. */
 const mainColour = (hero: ShelfHero) => heroColours(hero.code)[0];
-
-/** A gradient through the hero's three colours, from (x0, y0) to (x1, y1). */
-function heroGradient(g: CanvasRenderingContext2D, hero: ShelfHero, x0: number, y0: number, x1: number, y1: number) {
-  const run = g.createLinearGradient(x0, y0, x1, y1);
-  heroColours(hero.code).forEach((colour, i, all) => run.addColorStop(i / (all.length - 1), hex(colour)));
-  return run;
-}
+/** The hero's second colour: the band along the foot, the rule under "Hero deck", the stripes on the sides. */
+const accentColour = (hero: ShelfHero) => heroColours(hero.code)[1];
 
 /** Light lettering with a dark edge, readable on any of the heroes' colours, black and white included. */
 function inked(g: CanvasRenderingContext2D, text: string, x: number, y: number) {
@@ -92,8 +87,10 @@ function flatPrint(hero: ShelfHero, lit: boolean): HTMLCanvasElement {
   const [cv, g] = canvas(288, 96);
   g.fillStyle = "#15110d";
   g.fillRect(0, 0, 288, 96);
-  g.fillStyle = heroGradient(g, hero, 0, 0, 0, 96);
+  g.fillStyle = hex(mainColour(hero));
   g.fillRect(0, 0, 18, 96);
+  g.fillStyle = hex(accentColour(hero));
+  g.fillRect(18, 0, 6, 96);
   g.textAlign = "center";
   g.textBaseline = "middle";
   g.fillStyle = "#f3eee3";
@@ -119,14 +116,16 @@ function fit(g: CanvasRenderingContext2D, text: string, weight: number, size: nu
 }
 
 /**
- * A deck box's front, printed as a box is: a frame running through the hero's own colours (`hero-colours.ts`), "Hero
- * deck" across the lid, the hero's art in a window (cut from their card), their name on a banner, and a band of their
- * colours along the foot. No aspect on the box (Adam, 2026-12-01): a hero's decks can be any aspect.
+ * A deck box's front, printed as a box is, in the hero's two flat colours (`hero-colours.ts`): a frame in the main one,
+ * "Hero deck" across the lid over a rule in the second, the hero's art in a window (cut from their card), their name on
+ * a banner, and a band of the second colour along the foot. No aspect on the box (Adam, 2026-12-01): a hero's decks can
+ * be any aspect.
  */
 function frontPrint(hero: ShelfHero, scan: HTMLImageElement | null, lit: boolean, scale = 1): HTMLCanvasElement {
   const [cv, g] = canvas(Math.round(400 * scale), Math.round(560 * scale));
   g.scale(scale, scale);
-  const colour = heroGradient(g, hero, 0, 0, 400, 560);
+  const colour = hex(mainColour(hero));
+  const accent = hex(accentColour(hero));
   g.fillStyle = colour;
   g.fillRect(0, 0, 400, 560);
   const inner = g.createLinearGradient(0, 0, 0, 560);
@@ -140,7 +139,7 @@ function frontPrint(hero: ShelfHero, scan: HTMLImageElement | null, lit: boolean
   g.fillStyle = "#e9e2d4";
   g.font = "800 22px 'Public Sans', sans-serif";
   g.fillText("H E R O   D E C K", 200, 48);
-  g.fillStyle = heroGradient(g, hero, 40, 0, 360, 0);
+  g.fillStyle = accent;
   g.fillRect(40, 72, 320, 5);
   // The art window: the top of the hero's card, under its title.
   g.fillStyle = colour;
@@ -164,28 +163,24 @@ function frontPrint(hero: ShelfHero, scan: HTMLImageElement | null, lit: boolean
     fit(g, hero.alterEgo, 700, 24, 340);
     g.fillText(hero.alterEgo, 200, 436);
   }
-  // The hero's colours, along the foot.
-  g.fillStyle = heroGradient(g, hero, 12, 0, 388, 0);
-  g.fillRect(12, 488, 376, 60);
-  const shine = g.createLinearGradient(0, 488, 0, 548);
-  shine.addColorStop(0, "rgba(255, 255, 255, 0.28)");
-  shine.addColorStop(0.45, "rgba(255, 255, 255, 0)");
-  shine.addColorStop(1, "rgba(0, 0, 0, 0.3)");
-  g.fillStyle = shine;
+  // The second colour along the foot, under a line of the main one (so a black band still reads on the dark box).
+  g.fillStyle = colour;
+  g.fillRect(12, 482, 376, 6);
+  g.fillStyle = accent;
   g.fillRect(12, 488, 376, 60);
   if (!lit) greyOut(cv);
   return cv;
 }
 
-/** A deck box's side: the hero's colours, top to bottom, the hero's name running up it. */
+/** A deck box's side: the hero's main colour, a stripe of the second at each end, the hero's name running up it. */
 function sidePrint(hero: ShelfHero, lit: boolean, scale = 1): HTMLCanvasElement {
   const [cv, g] = canvas(Math.round(140 * scale), Math.round(416 * scale));
   g.scale(scale, scale);
-  g.fillStyle = heroGradient(g, hero, 0, 0, 0, 416);
+  g.fillStyle = hex(mainColour(hero));
   g.fillRect(0, 0, 140, 416);
-  g.fillStyle = "#120d08";
-  g.fillRect(0, 0, 140, 8);
-  g.fillRect(0, 408, 140, 8);
+  g.fillStyle = hex(accentColour(hero));
+  g.fillRect(0, 0, 140, 22);
+  g.fillRect(0, 394, 140, 22);
   g.save();
   g.translate(70, 208);
   g.rotate(-Math.PI / 2);
