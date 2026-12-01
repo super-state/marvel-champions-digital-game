@@ -151,6 +151,15 @@ function luminance(colour: number) {
   return (0.2126 * ((colour >> 16) & 255) + 0.7152 * ((colour >> 8) & 255) + 0.0722 * (colour & 255)) / 255;
 }
 
+/**
+ * Where the art window's crop starts down a hero's card, as a share of its height: just under the title, which leaves
+ * the foot of the card's dark title bar along the window's top. For a hero listed here, the crop starts below that bar
+ * instead (Adam, 2026-12-01, trying it on Spider-Man first: "remove it somehow, but still have his web coming out").
+ * Not for every hero: on some (Iron Man) the figure is drawn over the bar, and starting below it cuts the figure.
+ */
+const ART_BELOW_BAR: Readonly<Record<string, number>> = { "01001a": 0.132 };
+const artTop = (hero: ShelfHero) => ART_BELOW_BAR[hero.code] ?? 0.1;
+
 /** A box lying flat: its spine reads straight across, the hero's colours at its left end. */
 function flatPrint(hero: ShelfHero, lit: boolean): HTMLCanvasElement {
   const [cv, g] = canvas(288, 96);
@@ -220,7 +229,7 @@ function frontPrint(hero: ShelfHero, scan: HTMLImageElement | null, lit: boolean
     const w = scan.naturalWidth || scan.width;
     const h = scan.naturalHeight || scan.height;
     // Clear of the stat badges down its left side and the title above.
-    g.drawImage(scan, w * 0.2, h * 0.1, w * 0.78, h * 0.39, 26, 96, 348, 244);
+    g.drawImage(scan, w * 0.2, h * artTop(hero), w * 0.78, h * 0.39, 26, 96, 348, 244);
   } else {
     g.fillStyle = "#2a221a";
     g.fillRect(26, 96, 348, 244);
