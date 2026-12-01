@@ -32,6 +32,7 @@ import type { PadLayer } from "../pad/buttons.js";
 import { GAMEPAD_BUTTON } from "../pad/buttons.js";
 import { spatialPick, type FocusDirection } from "../pad/spatial.js";
 import { icon, type IconName } from "../icons.js";
+import rooftop from "../inherited/art/tabletop/rooftop.webp?url";
 import { cardArtUrl, PLAYER_BACK_URL } from "./card-art.js";
 import {
   ASPECT_NAMES,
@@ -235,6 +236,8 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   host.classList.add("decks");
   host.dataset.view = "heroes";
   host.dataset.mode = options.mode;
+  // The night-city rooftop under the table's own mat, blurred behind the builder's panels (Adam, 2026-12-01).
+  host.style.setProperty("--backdrop", `url("${rooftop}")`);
   host.innerHTML = TEMPLATE;
   const store = options.store ?? browserDeckStore();
   const inRoom = options.mode === "room";
@@ -411,27 +414,8 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   function renderLayoutGuide(): void {
     applyShare();
     const current = splitOf(layout.share);
-    const pad = host.dataset.input === "pad";
-    const key = (keyCap: string, padCap: string, label: string, step: -1 | 1): HTMLButtonElement => {
-      const button = h(
-        "button",
-        {
-          type: "button",
-          class: "guide-key",
-          "data-focus": `guide:${step}`,
-          "aria-label": label,
-          disabled: (step < 0 ? layout.share < SPLIT_SHARE.deck - 0.015 : layout.share > SPLIT_SHARE.cards + 0.015)
-            ? undefined
-            : true,
-        },
-        h("kbd", { text: pad ? padCap : keyCap }),
-        h("span", { text: label }),
-      );
-      button.addEventListener("click", () => stepSplit(step));
-      return button;
-    };
+    // Only the three little screens: no key names on the screen (Adam, 2026-12-01).
     $("layout-guide").replaceChildren(
-      key("Q", "LS", "More deck", -1),
       h(
         "div",
         { class: "layout-picks" },
@@ -454,7 +438,6 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
           return button;
         }),
       ),
-      key("E", "RS", "More card pool", 1),
     );
   }
 

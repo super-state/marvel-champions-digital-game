@@ -72,7 +72,9 @@ body.decks-page {
   min-height: 100vh;
   min-height: 100dvh;
   box-sizing: border-box;
-  padding: 24px clamp(16px, 3vw, 40px) 0;
+  /* One gutter for the outer edges and between every panel (Adam, 2026-12-01). */
+  --gutter: clamp(16px, 3vw, 40px);
+  padding: 24px var(--gutter) 0;
 }
 /* Laid over the room at the bench: the whole screen, over the room's picture, which shows dimly behind. */
 .decks[data-mode="room"] {
@@ -203,6 +205,26 @@ body.decks-page {
   height: 100vh;
   height: 100dvh;
   padding-top: 20px;
+  position: relative;
+  isolation: isolate;
+}
+/* Behind the panels, the table's night-city rooftop, blurred and darkened, so the screen is a place rather than a
+   black window (Adam, 2026-12-01). The panels themselves stay plain, so the cards read as on the table. */
+.decks[data-view="builder"]::before {
+  content: "";
+  position: fixed;
+  inset: -24px;
+  z-index: -1;
+  background:
+    linear-gradient(180deg, rgba(6, 16, 29, 0.55), rgba(6, 16, 29, 0.82)),
+    var(--backdrop, none) center / cover no-repeat,
+    #0a1018;
+  filter: blur(7px) saturate(1.1);
+  pointer-events: none;
+}
+.decks[data-view="builder"] .tray,
+.decks[data-view="builder"] .binder {
+  background-color: #0d151dee;
 }
 .decks .decks-builder {
   display: flex;
@@ -245,8 +267,12 @@ body.decks-page {
   --preview-w: clamp(240px, 19vw, 340px);
   display: grid;
   flex: 1;
-  grid-template-columns: var(--preview-w) minmax(250px, var(--deck-fr, 1fr)) 14px minmax(300px, var(--pool-fr, 1fr));
-  gap: 14px 8px;
+  /* The preview's track carries the gutter after it, and the line that is dragged is a gutter wide, so every gap on
+     the screen is the same as the edges'. */
+  grid-template-columns:
+    calc(var(--preview-w) + var(--gutter)) minmax(250px, var(--deck-fr, 1fr)) var(--gutter)
+    minmax(300px, var(--pool-fr, 1fr));
+  gap: 14px 0;
   min-height: 0;
   transition: grid-template-columns 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -291,6 +317,7 @@ body.decks-page {
 
 /* The preview: one fixed place for the card pointed at, full size (Adam, 2026-12-01: never floating over the screen). */
 .decks .preview {
+  padding-right: var(--gutter);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1043,8 +1070,8 @@ body.decks-page {
   align-items: center;
   justify-content: flex-end;
   gap: 10px 24px;
-  margin: 12px calc(-1 * clamp(16px, 3vw, 40px)) 0;
-  padding: 10px clamp(16px, 3vw, 40px) calc(10px + env(safe-area-inset-bottom));
+  margin: 12px calc(-1 * var(--gutter)) 0;
+  padding: 10px var(--gutter) calc(10px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
   background: #0a1118f2;
 }
@@ -1308,53 +1335,12 @@ body.decks-page {
   }
 }
 
-/* ── The button guide: how the screen is shared (Q / E, or L3 / R3 on a pad) ── */
+/* ── How the screen is shared: three little screens to pick from (no key names shown) ── */
 .decks .layout-guide {
   display: flex;
   align-items: center;
   gap: 12px;
   margin-left: auto;
-}
-.decks .guide-key {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 40px;
-  padding: 0 6px;
-  border: none;
-  background: none;
-  color: var(--text-2);
-  font: 700 14px/1 var(--font-ui);
-  cursor: var(--cursor-hand, pointer);
-}
-.decks .guide-key:hover:not(:disabled),
-.decks .guide-key:focus-visible {
-  color: var(--text);
-}
-.decks .guide-key:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-.decks .guide-key kbd {
-  display: inline-grid;
-  place-items: center;
-  min-width: 30px;
-  height: 30px;
-  padding: 0 6px;
-  border: 1px solid var(--line-strong);
-  border-bottom-width: 3px;
-  border-radius: 7px;
-  background: linear-gradient(180deg, #2a3646, #1a2330);
-  color: var(--text);
-  font: 800 13px/1 var(--font-ui);
-  box-sizing: border-box;
-}
-.decks[data-input="pad"] .guide-key kbd {
-  border-radius: 50%;
-  border-bottom-width: 1px;
-  min-width: 32px;
-  height: 32px;
-  font-size: 11px;
 }
 .decks .layout-picks {
   display: flex;
@@ -1601,4 +1587,24 @@ body.decks-page {
 .decks [data-lifted] img,
 .decks [data-lifted] .binder-count {
   opacity: 0;
+}
+
+/* Slim scrollbars in the panels: a thin pale thumb, no track (Adam, 2026-12-01). */
+.decks .tray-scroll,
+.decks .binder-cards {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+.decks .tray-scroll::-webkit-scrollbar,
+.decks .binder-cards::-webkit-scrollbar {
+  width: 6px;
+}
+.decks .tray-scroll::-webkit-scrollbar-thumb,
+.decks .binder-cards::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.18);
+}
+.decks .tray-scroll::-webkit-scrollbar-track,
+.decks .binder-cards::-webkit-scrollbar-track {
+  background: transparent;
 }
