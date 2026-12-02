@@ -1223,7 +1223,9 @@ function placeCard() {
   // Managing decks: as tall as the box beside it, so the two read as one even pair (Adam, 2026-12-01: "the height of
   // the box ... rather than this off to the left and this kind of center but small").
   if (card.classList.contains("bench-manage")) {
-    const tall = Math.max(420, Math.min(innerHeight - 88, r.bottom - r.top));
+    // Campaign's Edit / Continue take a row of their own: the panel grows by it, so the list keeps its room.
+    const extra = request ? 150 : 0;
+    const tall = Math.max(420, Math.min(innerHeight - 88, r.bottom - r.top + extra));
     const want = `${Math.round(tall)}px`;
     if (card.style.height !== want) card.style.height = want;
   } else if (card.style.height) card.style.height = "";

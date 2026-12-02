@@ -272,6 +272,7 @@
 }
 .room-panel .bench-manage .bench-decks {
   gap: 10px;
+  min-height: 136px;
 }
 .room-panel .bench-manage .bench-deck-row {
   min-height: 62px;
