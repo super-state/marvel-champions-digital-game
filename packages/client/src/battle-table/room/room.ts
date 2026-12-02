@@ -210,15 +210,15 @@ export const ROOM = {
    * middle, the scenario cabinet beside it on the left (`places/seats.ts`: Adam, 2026-12-02, "merge both on the back
    * wall"). Its middle along the wall (x), its top, its width and depth.
    */
-  CREDENZA: { x: 7.8, top: 0.6, width: 8.6, depth: 2.4 },
+  CREDENZA: { x: 7.0, top: -0.7, width: 7.0, depth: 1.8 },
   /** The attic's ceiling: the tops of the side walls, where the slopes start, and the ridge over the middle. */
   KNEE: 8.6,
-  RIDGE: 15.4,
+  RIDGE: 16.8,
   /**
-   * The radio (Settings): on a shelf of the bookcase in the back corner of the right-hand wall (`buildBackWall`), facing
-   * into the room (`turn` about the upright: a quarter turn, to face the left wall).
+   * The radio (Settings): on a shelf of the bookcase right of the hero shelf, in the fitted wall (`buildBackWall`),
+   * facing into the room (`turn` about the upright).
    */
-  RADIO: { x: 18.1, y: 1.0, z: -8.0, turn: -Math.PI / 2 },
+  RADIO: { x: 12.4, y: 1.6, z: -9.0, turn: 0 },
 };
 
 let tableWood: THREE.Texture | null = null;
@@ -427,7 +427,7 @@ function weavePrint(): HTMLCanvasElement {
  * the room. The first, over the table, lets the sunlight in.
  */
 const WINDOWS = [
-  { z: 1.2, up: 3.2, across: 6.2, along: 8.6 },
+  { z: 2.2, up: 3.0, across: 8.4, along: 11.0 },
   { z: -7.4, up: 2.6, across: 3.6, along: 3.4 },
 ] as const;
 /** Where the sunlight lands on the table top: a little right of its middle. */
@@ -631,6 +631,11 @@ function buildWalls() {
     const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 8, 6), cordMat);
     cord.position.set(x, y + 4.4, z);
     pendants.add(lamp, bulb, cord);
+    // Each lamp lights the table and the room round it, warm. Out of the lamps' group, so it stays on (and the
+    // room's shaders stay as they are) while the lamps themselves are put away at the bench.
+    const warm = new THREE.PointLight(0xffb872, 110 * r, 22, 2);
+    warm.position.set(x, y - r * 0.6, z);
+    scene.add(warm);
     swapIn("pendant", lamp, { height: r * 1.25 }, (copy) => renderer.compileAsync(copy, camera, scene).then(() => {}));
   }
   scene.add(pendants);
@@ -645,8 +650,6 @@ function buildWalls() {
   }
 }
 
-/** The fitted bookcase's shelves: their heights above the floor, lowest first. */
-const BAY_FLOORS = [0.6, 2.8, 5.0, 7.2, 10.0, 12.2] as const;
 /** The pictures on the walls, painted for the room with Meshy's image model (`public/room-models/`). */
 const pictureLoader = new THREE.TextureLoader();
 
@@ -692,10 +695,26 @@ function hangPicture(
   soft(picture);
 }
 
-/** How tall a fitted bookcase stands: up to the foot of the ceiling's slope. */
-const BAY_HEIGHT = ROOM.KNEE - 0.2 - ROOM.FLOOR;
-/** The bookcase in the back corner of the right-hand wall, beside the trophy cabinet: its middle along the wall (z) and width. */
-const RIGHT_BAY = { z: -8.05, width: 3.5 } as const;
+/**
+ * The fitted wall across the back (`buildBackWall`): the height every section's cupboard comes up to (the scenario
+ * cabinet's and the hero shelf's boxes stand on it too: `places/scenario-shelf.ts`, `ROOM.CREDENZA`), the cornice
+ * under the tall sections' crown, the shelf over the scenario cabinet, how deep it stands, and where each section runs
+ * along the wall. The hero shelf's section is `ROOM.CREDENZA`'s; the scenario cabinet's is `places/seats.ts`'s.
+ */
+const WALL = {
+  base: -0.7,
+  cornice: 9.9,
+  overScenarios: 6.9,
+  depth: 1.8,
+  sections: {
+    left: [-18.95, -14.6],
+    scenarios: [-14.6, -2.4],
+    middle: [-2.4, 3.4],
+    hero: [3.4, 10.6],
+    radio: [10.6, 14.8],
+    right: [14.8, 18.95],
+  },
+} as const;
 
 /**
  * A red leather tub chair at the games table: a round seat, a curved back wrapping round it, buttoned inside, with a
@@ -806,7 +825,7 @@ async function settle(copy: THREE.Object3D) {
  * every soft frame.
  */
 function buildBackWall() {
-  const { BACK: back, FLOOR: floor, CREDENZA: credenza, HALF_WIDTH: half } = ROOM;
+  const { BACK: back, FLOOR: floor, HALF_WIDTH: half } = ROOM;
   const walnut = new THREE.MeshStandardMaterial({ color: 0x4a2e1b, roughness: 0.42 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x241509, roughness: 0.6 });
   const brass = new THREE.MeshStandardMaterial({ color: 0xc9a45c, roughness: 0.3, metalness: 0.85 });
@@ -829,56 +848,96 @@ function buildBackWall() {
     return mesh;
   };
 
-  // The base cabinet under the hero shelf: four reeded doors on short tapered legs, a thick top, brass pulls.
+  // One fitted bookcase wall across the back (Adam, 2026-12-02: "a better layout for shelving to contain all the
+  // things we need"), every section on the same walnut plinth line (`WALL.base`) and under one cornice: from the left,
+  // a low bookcase under the slope, the scenario cabinet with a shelf of books over it, a bookcase in the middle with
+  // the big painting above the cornice, the hero shelf's display case on its cupboard, a bookcase with the radio, and
+  // a low bookcase under the right-hand slope. Stiles (upright boards) run floor to cornice between the sections.
+  const { base, cornice, depth } = WALL;
+  const sections = WALL.sections;
+  const tall = cornice - floor;
+  const low = ROOM.KNEE - 0.3 - floor;
+  // The hero shelf's cupboard: reeded doors under a thick top, down to the floor.
   const cred = new THREE.Group();
-  const { width, depth, top } = credenza;
-  const legs = 0.75;
-  const slab = 0.28;
-  const bodyH = top - floor - legs - slab;
-  const bodyY = floor + legs + bodyH / 2;
-  const z0 = back + 0.22 + depth / 2;
-  box(width - 0.3, bodyH, depth - 0.2, walnut, [0, bodyY, z0 - 0.05], cred);
-  box(width, slab, depth, walnut, [0, top - slab / 2, z0], cred);
-  box(width - 0.5, 0.18, depth - 0.35, dark, [0, floor + legs + 0.09, z0 - 0.05], cred);
+  const slab = 0.24;
+  const bodyH = base - floor - slab - 0.5;
+  const bodyY = floor + 0.5 + bodyH / 2;
+  const z0 = back + depth / 2;
+  const width = sections.hero[1] - sections.hero[0] - 0.24;
+  box(width, 0.5, depth - 0.1, dark, [0, floor + 0.25, z0 - 0.05], cred);
+  box(width, bodyH, depth - 0.1, walnut, [0, bodyY, z0 - 0.05], cred);
+  box(width + 0.1, slab, depth + 0.05, walnut, [0, base - slab / 2, z0], cred);
   const doors = 3;
-  const doorW = (width - 0.8) / doors;
-  const front = z0 - 0.05 + (depth - 0.2) / 2;
+  const doorW = (width - 0.3) / doors;
+  const front = z0 - 0.05 + (depth - 0.1) / 2;
   for (let i = 0; i < doors; i++) {
-    const x = -(width - 0.8) / 2 + doorW * (i + 0.5);
-    box(doorW - 0.12, bodyH - 0.5, 0.06, walnut, [x, bodyY + 0.05, front + 0.03], cred);
-    for (let r = 1; r < 9; r++)
-      box(
-        0.025,
-        bodyH - 0.9,
-        0.02,
-        dark,
-        [x - (doorW - 0.12) / 2 + ((doorW - 0.12) * r) / 9, bodyY + 0.05, front + 0.07],
-        cred,
-      );
-    box(0.08, 0.9, 0.08, brass, [x + (i % 2 ? -1 : 1) * (doorW / 2 - 0.35), bodyY + 0.3, front + 0.12], cred);
+    const x = -(width - 0.3) / 2 + doorW * (i + 0.5);
+    box(doorW - 0.1, bodyH - 0.4, 0.06, walnut, [x, bodyY, front + 0.03], cred);
+    for (let r = 1; r < 8; r++)
+      box(0.025, bodyH - 0.8, 0.02, dark, [x - (doorW - 0.1) / 2 + ((doorW - 0.1) * r) / 8, bodyY, front + 0.07], cred);
+    box(0.07, 0.7, 0.07, brass, [x + (i % 2 ? -1 : 1) * (doorW / 2 - 0.3), bodyY + 0.3, front + 0.12], cred);
   }
-  for (const sx of [-1, 1])
-    for (const sz of [-1, 1]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.08, legs, 12), dark);
-      leg.position.set(sx * (width / 2 - 0.7), floor + legs / 2, z0 + sz * (depth / 2 - 0.4));
-      cred.add(leg);
-    }
-  cred.position.x = credenza.x;
+  cred.position.x = (sections.hero[0] + sections.hero[1]) / 2;
   soft(cred);
 
-  // A bookcase in the back corner of the right-hand wall, past the hero shelf, the radio on one of its shelves. Its
-  // depth leaves it clear of the hero shelf's case at its full size.
-  const unit = bay(RIGHT_BAY.width, BAY_HEIGHT, 1.55, BAY_FLOORS);
-  // Along the right-hand wall its own x runs towards the back: the radio's place along it, in its own frame.
-  const radioAt = ROOM.RADIO.z - RIGHT_BAY.z;
-  fillBay(unit, 202, [[3, radioAt - 1.2, radioAt + 1.2]]);
-  unit.group.rotation.y = -Math.PI / 2;
-  unit.group.position.set(half, floor, RIGHT_BAY.z);
-  soft(unit.group);
+  // The bookcases: the middle one, the one with the radio, and the two low ones under the slopes.
+  const shelvesFrom = base - floor;
+  const bookcase = (
+    from: number,
+    to: number,
+    height: number,
+    floors: readonly number[],
+    seed: number,
+    keep = false,
+  ) => {
+    const unit = bay(to - from, height, depth, floors, shelvesFrom);
+    const radioAt = ROOM.RADIO.x - (from + to) / 2;
+    fillBay(unit, seed, keep ? [[1, radioAt - 1.25, radioAt + 1.25]] : []);
+    unit.group.position.set((from + to) / 2, floor, back);
+    soft(unit.group);
+  };
+  bookcase(sections.left[0], sections.left[1], low, [shelvesFrom, 7.6, 9.8, 12.0], 101);
+  bookcase(sections.middle[0], sections.middle[1], tall, [shelvesFrom, 7.8, 10.1, 12.4, 14.4], 303);
+  bookcase(sections.radio[0], sections.radio[1], tall, [shelvesFrom, 7.8, 10.6, 12.8], 202, true);
+  bookcase(sections.right[0], sections.right[1], low, [shelvesFrom, 7.6, 9.8, 12.0], 404);
+  // A shelf of books over the scenario cabinet, up to the cornice.
+  const overScenarios = new THREE.Group();
+  const runW = sections.scenarios[1] - sections.scenarios[0] - 0.24;
+  box(runW, 0.16, depth - 0.06, walnut, [0, WALL.overScenarios - 0.08, depth / 2], overScenarios);
+  box(runW, cornice - WALL.overScenarios, 0.06, walnut, [0, (cornice + WALL.overScenarios) / 2, 0.03], overScenarios);
+  fillBay(
+    {
+      group: overScenarios,
+      openings: [
+        { x0: -runW / 2, x1: runW / 2, y: WALL.overScenarios, h: cornice - WALL.overScenarios - 0.12, d: depth - 0.1 },
+      ],
+    },
+    505,
+  );
+  overScenarios.position.set((sections.scenarios[0] + sections.scenarios[1]) / 2, 0, back);
+  soft(overScenarios);
+  // The stiles between the sections, and the cornice over the tall ones.
+  const fitted = new THREE.Group();
+  const edges = [sections.scenarios[0], sections.scenarios[1], sections.hero[0], sections.hero[1]];
+  for (const x of edges)
+    box(0.24, tall, depth + 0.04, walnut, [x, floor + tall / 2, back + (depth + 0.04) / 2], fitted);
+  const run = sections.radio[1] - sections.scenarios[0];
+  const middleX = (sections.radio[1] + sections.scenarios[0]) / 2;
+  box(run + 0.4, 0.34, depth + 0.3, walnut, [middleX, cornice + 0.17, back + (depth + 0.3) / 2], fitted);
+  box(run + 0.4, 0.12, depth + 0.42, walnut, [middleX, cornice + 0.4, back + (depth + 0.42) / 2], fitted);
+  // A plinth under the scenario cabinet's cupboard, so its foot lines up with the rest.
+  box(
+    sections.scenarios[1] - sections.scenarios[0] - 0.24,
+    0.5,
+    depth - 0.1,
+    dark,
+    [(sections.scenarios[0] + sections.scenarios[1]) / 2, floor + 0.25, back + depth / 2 - 0.05],
+    fitted,
+  );
+  soft(fitted);
 
-  // A big painting on the wall between the hero shelf and the scenario cabinet, in a gilt frame. Flat to the wall, so
-  // the hero shelf's case, growing at the bench, stands over it rather than through it.
-  hangPicture(0.6, 4.6, back + 0.01, 6.4, 4.6, 0, "harbour", soft);
+  // The big painting, above the cornice over the middle bookcase, in a gilt frame.
+  hangPicture((sections.middle[0] + sections.middle[1]) / 2, cornice + 2.75, back + 0.01, 7.0, 4.2, 0, "harbour", soft);
 
   // Red buttoned leather chairs round the games table: two along its far side, one at each end.
   const red = new THREE.MeshStandardMaterial({ color: 0x7a1c18, roughness: 0.38 });
@@ -890,8 +949,7 @@ function buildBackWall() {
   const iron = new THREE.MeshStandardMaterial({ color: 0x1a1410, roughness: 0.5, metalness: 0.4 });
   const farSide = ROOM.TABLE_Z - ROOM.TABLE_DEPTH / 2;
   for (const [x, z, turn] of [
-    [2.0, farSide - 0.7, 0],
-    [7.6, farSide - 0.7, 0],
+    [1.9, farSide - 0.7, 0],
     [-ROOM.TABLE_WIDTH / 2 - 1.1, ROOM.TABLE_Z, Math.PI / 2],
     [ROOM.TABLE_WIDTH / 2 + 1.1, ROOM.TABLE_Z + 4.6, -Math.PI / 2],
   ] as const) {
@@ -943,7 +1001,7 @@ function buildBackWall() {
   soft(plantStandIn);
   swapIn("floor-plant", plantStandIn, { height: 6.5 }, settle);
   const cornerPlant = new THREE.Group();
-  cornerPlant.position.set(-2.0, floor, back + 1.1);
+  cornerPlant.position.set(-half + 1.8, floor, -7.0);
   soft(cornerPlant);
   swapIn("floor-plant", cornerPlant, { height: 7.2, turn: 1.3 }, settle);
 
@@ -965,21 +1023,19 @@ function buildBackWall() {
   const bigBulb = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), glow);
   bigBulb.position.y = 9.45;
   floorLamp.add(foot, pole, bigShade, bigBulb);
-  floorLamp.position.set(-half + 1.4, floor, -6.6);
+  floorLamp.position.set(-half + 1.3, floor, 1.6);
   soft(floorLamp);
   swapIn("floor-lamp", floorLamp, { height: 10.4 }, settle);
 
   // Soft pools of shade on the floor under everything that stands on it.
   floorShadow(0, ROOM.TABLE_Z, ROOM.TABLE_WIDTH + 7, ROOM.TABLE_DEPTH + 7, 0, 0.9);
-  floorShadow(-8.6, back + 1.2, 13.5, 3.2, 0, 0.55);
-  floorShadow(credenza.x, back + 1.4, credenza.width + 1.5, 3.4, 0, 0.55);
-  floorShadow(half - 0.8, RIGHT_BAY.z, 2.6, RIGHT_BAY.width + 0.8, 0, 0.5);
+  floorShadow(0, back + 1.2, half * 2, 3.4, 0, 0.6);
   floorShadow(half - 1.15, -3.8, 3, 5.8, 0, 0.5);
   floorShadow(-half + 2.6, -1.2, 4.8, 4.4, 0.25, 0.65);
   floorShadow(-half + 1.4, -4.4, 2.2, 2.2);
   floorShadow(-half + 1.5, 3.4, 2.8, 2.8);
-  floorShadow(-2.0, back + 1.1, 2.8, 2.8);
-  floorShadow(-half + 1.4, -6.6, 1.8, 1.8);
+  floorShadow(-half + 1.8, -7.0, 2.8, 2.8);
+  floorShadow(-half + 1.3, 1.6, 1.8, 1.8);
 }
 
 let hangingLamp: THREE.Object3D | null = null;

@@ -36,7 +36,8 @@ import "./scenario-shelf.css";
 const CARDS = "/card-art/bundles/cards/";
 /** The bookcase's back against the back wall; its foot on a low cupboard, clear of the games table's far edge. */
 const BACK = ROOM.BACK + 0.02;
-const FOOT = 0.6;
+/** Where the boxes stand: on the fitted wall's cupboard line (`room.ts`, `WALL.base`). */
+const FOOT = -0.7;
 const layout = layoutScenarios(SHELF_PRODUCTS, { back: BACK, bottom: FOOT });
 /** On the shelf a box stands face-out, its front to the room: not turned. */
 const SHELF_TURN = 0;

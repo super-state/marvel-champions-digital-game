@@ -23,12 +23,11 @@ export interface Seat {
  * The hero shelf, drawn backed onto the left wall, turned to back onto the back wall, right of the middle, on its base
  * cabinet (`ROOM.CREDENZA`). Both shelves stand on the back wall side by side, the scenarios on the left and the heroes
  * on the right, so the picking still reads left to right (Adam, 2026-12-02: "merge both on the back wall"; 2026-11-28:
- * "campaign box on the left, then heroes"). The hero shelf stands far enough right that at its full size, at the bench,
- * it stays clear of the scenario cabinet, and far enough left to stay clear of the bookcase on the right wall.
+ * "campaign box on the left, then heroes"), each a section of the fitted wall (`room.ts`, `WALL`).
  */
-export const HERO_SEAT: Seat = { turn: -Math.PI / 2, x: 7.8, z: 9.1 };
+export const HERO_SEAT: Seat = { turn: -Math.PI / 2, x: 7.0, z: 9.1 };
 /** The scenario cabinet, drawn on the back wall right of the middle, moved along it to the left of the middle. */
-export const VILLAIN_SEAT: Seat = { turn: 0, x: -20.2, z: 0 };
+export const VILLAIN_SEAT: Seat = { turn: 0, x: -20.1, z: 0 };
 
 /** Stands a place's group on its wall. */
 export function seatGroup(group: THREE.Object3D, seat: Seat) {

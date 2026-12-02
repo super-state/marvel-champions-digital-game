@@ -35,7 +35,7 @@ export interface Bay {
  * A bookcase bay built in to the wall: walnut sides, a plinth and a cornice, a dark back, and a shelf at each of
  * `floors` (heights from the floor, lowest first) with a warm strip light under its front edge.
  */
-export function bay(width: number, height: number, depth: number, floors: readonly number[]): Bay {
+export function bay(width: number, height: number, depth: number, floors: readonly number[], cupboard = 0): Bay {
   const group = new THREE.Group();
   const add = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
@@ -48,6 +48,19 @@ export function bay(width: number, height: number, depth: number, floors: readon
   add(width, height, 0.06, back, 0, height / 2, 0.03);
   for (const s of [-1, 1]) add(side, height, depth, walnut, s * (width / 2 - side / 2), height / 2, depth / 2);
   add(width, 0.6, depth - 0.05, walnut, 0, 0.3, depth / 2);
+  // A cupboard under the shelves, up to `cupboard` (none when it is no higher than the plinth): two doors with brass
+  // knobs.
+  if (cupboard > 0.8) {
+    const doorH = cupboard - 0.6 - 0.18;
+    add(width - 2 * side, doorH + 0.1, depth - 0.12, back, 0, 0.6 + (doorH + 0.1) / 2, depth / 2);
+    for (const s of [-1, 1]) {
+      const doorW = (width - 2 * side - 0.12) / 2;
+      add(doorW, doorH, 0.06, walnut, s * (doorW / 2 + 0.03), 0.6 + doorH / 2 + 0.04, depth - 0.03);
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), brass);
+      knob.position.set(s * 0.28, 0.6 + doorH * 0.75, depth + 0.04);
+      group.add(knob);
+    }
+  }
   add(width + 0.3, 0.32, depth + 0.15, walnut, 0, height - 0.16, depth / 2 + 0.07);
   const openings: Opening[] = [];
   const tops = [...floors.slice(1), height - 0.32];
