@@ -160,6 +160,71 @@ function luminance(colour: number) {
 const ART_BELOW_BAR: Readonly<Record<string, number>> = { "01001a": 0.132 };
 const artTop = (hero: ShelfHero) => ART_BELOW_BAR[hero.code] ?? 0.1;
 
+/**
+ * Heroes whose figure is drawn over the card's title bar, so the crop can't simply start below it (Captain Marvel's
+ * hair): the rows of the bar, as shares of the card's height. On those rows each pixel that isn't the figure is painted
+ * over with the background just below the bar in its column, so the bar goes and the figure stays (Adam, 2026-12-02).
+ */
+const BAR_UNDER_FIGURE: Readonly<Record<string, readonly [number, number]>> = { "01010a": [0.09, 0.127] };
+
+/** Light, warm, yellow-leaning: hair and skin drawn over the bar, not the bar's black, white or stripe. */
+const figureLike = (r: number, g: number, b: number) => r > 150 && g > 110 && r - b > 50 && g - b > 25;
+
+const clearedScans = new Map<string, HTMLCanvasElement>();
+/** The hero's card with the title bar painted out from behind the figure (`BAR_UNDER_FIGURE`), or the card as it is. */
+function artOf(hero: ShelfHero, scan: HTMLImageElement): HTMLImageElement | HTMLCanvasElement {
+  const bar = BAR_UNDER_FIGURE[hero.code];
+  if (!bar) return scan;
+  const done = clearedScans.get(hero.code);
+  if (done) return done;
+  const w = scan.naturalWidth || scan.width;
+  const h = scan.naturalHeight || scan.height;
+  const [cv, g] = canvas(w, h);
+  g.drawImage(scan, 0, 0);
+  const y0 = Math.floor(h * bar[0]);
+  const y1 = Math.ceil(h * bar[1]);
+  const band = g.getImageData(0, y0, w, y1 - y0 + 2);
+  const px = band.data;
+  const at = (x: number, y: number) => (y * w + x) * 4;
+  const rows = y1 - y0;
+  // The figure's pixels on the bar's rows, widened by one so its own outline stays with it.
+  const figure = new Uint8Array(w * rows);
+  for (let y = 0; y < rows; y++)
+    for (let x = 0; x < w; x++) {
+      const i = at(x, y);
+      if (!figureLike(px[i]!, px[i + 1]!, px[i + 2]!)) continue;
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const yy = y + dy;
+          const xx = x + dx;
+          if (yy >= 0 && yy < rows && xx >= 0 && xx < w) figure[yy * w + xx] = 1;
+        }
+    }
+  // Only where the figure carries on below the bar: the bar's own yellow (a stripe in it) isn't the figure.
+  const goesOn = (x: number) => {
+    for (let dx = -4; dx <= 4; dx++) {
+      const xx = Math.min(w - 1, Math.max(0, x + dx));
+      const i = at(xx, rows + 1);
+      if (figureLike(px[i]!, px[i + 1]!, px[i + 2]!)) return true;
+    }
+    return false;
+  };
+  for (let x = 0; x < w; x++) {
+    const below = at(x, rows + 1);
+    const keep = goesOn(x);
+    for (let y = 0; y < rows; y++) {
+      if (keep && figure[y * w + x]) continue;
+      const i = at(x, y);
+      px[i] = px[below]!;
+      px[i + 1] = px[below + 1]!;
+      px[i + 2] = px[below + 2]!;
+    }
+  }
+  g.putImageData(band, 0, y0);
+  clearedScans.set(hero.code, cv);
+  return cv;
+}
+
 /** A box lying flat: its spine reads straight across, the hero's colours at its left end. */
 function flatPrint(hero: ShelfHero, lit: boolean): HTMLCanvasElement {
   const [cv, g] = canvas(288, 96);
@@ -229,7 +294,7 @@ function frontPrint(hero: ShelfHero, scan: HTMLImageElement | null, lit: boolean
     const w = scan.naturalWidth || scan.width;
     const h = scan.naturalHeight || scan.height;
     // Clear of the stat badges down its left side and the title above.
-    g.drawImage(scan, w * 0.2, h * artTop(hero), w * 0.78, h * 0.39, 26, 96, 348, 244);
+    g.drawImage(artOf(hero, scan), w * 0.2, h * artTop(hero), w * 0.78, h * 0.39, 26, 96, 348, 244);
   } else {
     g.fillStyle = "#2a221a";
     g.fillRect(26, 96, 348, 244);
