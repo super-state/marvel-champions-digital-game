@@ -795,6 +795,17 @@ function buttonPrint(colour: string): HTMLCanvasElement {
   return cv;
 }
 
+/** A model ready to go in: on the soft layer with the room round it, its shaders built first (`models.ts`). */
+async function settle(copy: THREE.Object3D) {
+  copy.traverse((o) => o.layers.set(BACKDROP));
+  camera.layers.enable(BACKDROP);
+  try {
+    await renderer.compileAsync(copy, camera, scene);
+  } finally {
+    camera.layers.set(0);
+  }
+}
+
 /**
  * The back wall and the furniture round the table, an attic games room (Adam, 2026-12-02, from a picture he liked):
  * the scenario cabinet and the hero shelf side by side on the back wall, the hero shelf's case on a walnut base cabinet,
