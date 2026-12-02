@@ -100,6 +100,8 @@ export interface DeckScreen {
   back(): boolean;
   /** Whether the builder is open. */
   isOpen(): boolean;
+  /** Decodes the pictures a new deck for this hero first shows, ahead of time, so it opens without a hitch. */
+  warm(identityCardId: string): void;
 }
 
 const TEMPLATE = `
@@ -494,6 +496,9 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
 
   /** One picture element per card and place, kept across redraws so adding a copy never makes the binder flicker. */
   const pictures = new Map<string, HTMLImageElement>();
+
+  /** The heroes whose first pictures have been decoded ahead (`warm`). */
+  const warmed = new Set<string>();
 
   function cardPicture(card: AnyCard, className: string): HTMLImageElement {
     const key = `${className}:${card.id}`;
@@ -2174,5 +2179,23 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       return true;
     },
     isOpen: () => builder !== null,
+    warm(identityCardId) {
+      if (warmed.has(identityCardId)) return;
+      warmed.add(identityCardId);
+      const draft = ownCardsDraft(identityCardId);
+      const pictures: HTMLImageElement[] = [];
+      for (const line of draft.cards) {
+        const card = cardById(line.cardId as string);
+        if (card)
+          for (let copy = 0; copy < line.quantity; copy++)
+            pictures.push(cardPicture(card, `deck-card-art copy-${copy}`));
+      }
+      for (const entry of poolPage(draft)) pictures.push(cardPicture(entry.card, "binder-card-art"));
+      // One at a time, so the room keeps its frame rate while they decode.
+      void pictures.reduce<Promise<unknown>>(
+        (before, img) => before.then(() => img.decode().catch(() => {})),
+        Promise.resolve(),
+      );
+    },
   };
 }

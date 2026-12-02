@@ -519,11 +519,15 @@ function paint(focusKey?: string) {
   focusWanted = focusKey ?? (bench ? (request ? "continue" : "deck:new") : request ? "favourite" : "");
   // The card and Back wait until the box has landed, rather than riding along with it off the shelf (Adam, 2026-11-28).
   showCard(box.fly >= 1);
-  if (bench && !builder) {
+  if (bench) {
     const idle = (globalThis as { requestIdleCallback?: (run: () => void, o?: { timeout: number }) => void })
       .requestIdleCallback;
-    if (idle) idle(() => ensureBuilder(), { timeout: 1500 });
-    else setTimeout(ensureBuilder, 400);
+    const ahead = () => {
+      ensureBuilder();
+      builder?.warm(bench.card.identityCardId);
+    };
+    if (idle) idle(ahead, { timeout: 1500 });
+    else setTimeout(ahead, 400);
   }
 }
 
