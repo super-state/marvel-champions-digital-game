@@ -459,7 +459,11 @@ export function startController(hooks: ControllerHooks): PadController {
     const dialog = openDialog();
     if (dialog) {
       // The game-over screen can't be put away; the menu closes as Resume; a dialog may name its own (`data-pad-back`).
-      if (dialog.id === "menu") clickIfReachable(document.getElementById("menu-resume"));
+      // Restart's "are you sure?" goes back to the menu's choices first.
+      if (dialog.id === "menu")
+        clickIfReachable(
+          document.getElementById(dialog.hasAttribute("data-confirming") ? "menu-restart-no" : "menu-resume"),
+        );
       else clickIfReachable(dialog.querySelector<HTMLElement>("[data-pad-back]"));
       return;
     }

@@ -340,6 +340,8 @@ export async function openShelf(over: ShelfHost, start?: PlaceId): Promise<void>
   }
   // The doorway asks for a button press each time the room opens on it; New game, at the boxes, leaves the menu up.
   if (first === "title") resetTitle();
+  // Save & quit from a game (`page/menu.ts`) lands on the menu itself, Continue first: the player has just pressed.
+  if (first === "title" && start === "title") showMenu();
   await go(first, { force: true, now: true });
   // `?open=klaw` opens a box (and `&play` presses Play) once the camera stands at the boxes: Play's swing round to the
   // table starts from there.

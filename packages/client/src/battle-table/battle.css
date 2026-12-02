@@ -1640,6 +1640,38 @@ button:focus-visible {
   display: grid;
   gap: 10px;
 }
+/* "Settings" over the sidebar and sound rows, and Save & quit last, each set off by a rule (page/menu.ts). */
+.menu-section {
+  margin: 18px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line, rgb(255 255 255 / 8%));
+  color: var(--text-3);
+  font: 800 11px/1 var(--font-ui);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-align: left;
+}
+.menu-section + .menu-setting {
+  margin-top: 12px;
+}
+.menu-leave {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line, rgb(255 255 255 / 8%));
+}
+/* Restart asks first: the menu's other choices give way to the question. */
+#menu[data-confirming] > :not(.eyebrow, h2, .menu-confirm) {
+  display: none;
+}
+.menu-confirm p {
+  margin: 0 0 6px;
+  font: 700 16px/1.3 var(--font-ui);
+}
+.menu-confirm .menu-confirm-note {
+  margin-bottom: 16px;
+  color: var(--text-2);
+  font: 500 14px/1.4 var(--font-ui);
+}
 
 /* ── Reading a revealed card ─────────────────────────────────────────────── */
 #read-reveal {

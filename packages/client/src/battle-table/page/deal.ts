@@ -370,6 +370,10 @@ function deal(kept: InProgress | null = null) {
 
 /** Whether the game on the table is kept in this browser as it is played (`record/in-progress.ts`). */
 let keeping = false;
+/** The game on the table is being kept (Save & quit says so; a set-up or a remote game isn't). */
+export function keepingGame(): boolean {
+  return keeping;
+}
 /** Keeps the game on the table as it stands now, or drops it once it has ended. */
 export function keepGame() {
   if (keeping) keep(capture(model, { version: import.meta.env.VITE_TABLE_VERSION ?? "dev", record: gameSaved }));
