@@ -493,13 +493,15 @@ export async function buildBoxes(group: THREE.Group, look: ShelfLook, lit: Reado
 
   function buildOne(hero: ShelfHero, i: number): ShelfBox {
     const isLit = lit.has(hero.code);
+    // Printed in colour: a hero the table deals, or any hero with `?allboxes` (to look the whole set over).
+    const shown = isLit || SHOW_ALL_BOXES;
     let parts: THREE.Mesh[];
     if (face) {
       parts = deckBox(
         size,
-        texture(frontPrint(hero, scans[i] ?? null, isLit, SHELF_PRINT)),
-        texture(sidePrint(hero, isLit, SHELF_PRINT)),
-        isLit,
+        texture(frontPrint(hero, scans[i] ?? null, shown, SHELF_PRINT)),
+        texture(sidePrint(hero, shown, SHELF_PRINT)),
+        shown,
         mainColour(hero),
         i,
       );
@@ -545,11 +547,17 @@ export async function buildBoxes(group: THREE.Group, look: ShelfLook, lit: Reado
       if (sharp) return;
       sharp = true;
       const [body, lid] = parts;
-      reprint(body!, lid!, size, texture(frontPrint(hero, scans[i] ?? null, isLit)), texture(sidePrint(hero, isLit)));
+      reprint(body!, lid!, size, texture(frontPrint(hero, scans[i] ?? null, shown)), texture(sidePrint(hero, shown)));
     };
     return { hero, lit: isLit, size, mesh, star, sharpen };
   }
 }
+
+/**
+ * `?allboxes` in the address prints every hero's box in colour, the locked ones too, to look the whole set over (Adam,
+ * 2026-12-02: "Can I see all of them?"). Only how they look: the locked heroes still can't be picked.
+ */
+const SHOW_ALL_BOXES = typeof location !== "undefined" && new URLSearchParams(location.search).has("allboxes");
 
 /** How long the shelf's build may hold the page before it lets a frame be drawn (milliseconds). */
 const BUILD_SLICE_MS = 8;
