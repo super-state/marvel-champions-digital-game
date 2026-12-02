@@ -1599,25 +1599,10 @@ button:focus-visible {
 #menu::backdrop {
   background: rgb(4 7 12 / 72%);
 }
-#menu .eyebrow {
-  justify-content: center;
-}
 #menu h2 {
-  margin: 6px 0 20px;
+  margin: 0 0 20px;
   font: italic 900 26px/1.1 var(--font-ui);
   letter-spacing: -0.01em;
-}
-#menu h2 i {
-  color: var(--text-3);
-  font-weight: 700;
-}
-/* A Free Play game's difficulty and module, under the matchup ("Expert · Legions of Hydra"). */
-#menu h2 .menu-title-note {
-  display: block;
-  margin-top: 4px;
-  color: var(--text-2);
-  font: 700 13px var(--font-ui);
-  letter-spacing: 0.04em;
 }
 /* Label, then two equal choices; the settings stack with their buttons lined up (Sidebar, Sound). */
 .menu-setting {
@@ -1642,7 +1627,7 @@ button:focus-visible {
 }
 /* Restart's question and Settings are pages of the menu: the menu's own choices give way to the one open
    (page/menu.ts, `data-panel`). */
-#menu[data-panel] > :not(.eyebrow, h2, .menu-panel) {
+#menu[data-panel] > :not(h2, .menu-panel) {
   display: none;
 }
 .menu-section {

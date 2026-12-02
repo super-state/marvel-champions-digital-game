@@ -213,10 +213,7 @@ function paintMatchup() {
   const extra = note ? ` · ${note}` : "";
   document.title = `${hero} vs. ${villain}${extra} · Marvel Champions`;
   element("matchup").textContent = `${hero} vs. ${villain}${extra}`;
-  const title = element("menu-title");
-  title.replaceChildren(`${hero} `, Object.assign(document.createElement("i"), { textContent: "vs." }), ` ${villain}`);
-  if (note)
-    title.append(Object.assign(document.createElement("small"), { className: "menu-title-note", textContent: note }));
+  // The menu says only "Paused", never the matchup: it won't fit co-op or more villains (Adam, 2026-12-02).
 }
 
 /** A game has been dealt in this page, so a `?scene=` set-up has had its turn. */
