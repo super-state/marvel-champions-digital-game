@@ -281,8 +281,42 @@
   padding-top: 12px;
   padding-bottom: 12px;
 }
-.room-panel .bench-manage .bench-new {
+/* New deck: always the list's first row, a dotted outline rather than a main button (Adam, 2026-12-02). */
+.room-panel .bench-new-row {
   flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 62px;
+  padding: 0 14px;
+  border-radius: var(--r-md);
+  border: 2px dashed rgba(255, 255, 255, 0.28);
+  background: transparent;
+  color: var(--text);
+  font: 700 15px var(--font-ui);
+  text-align: left;
+  cursor: var(--cursor-hand, pointer);
+}
+.room-panel .bench-new-row:hover,
+.room-panel .bench-new-row:focus-visible,
+:root[data-input="pad"] .room-panel .bench-new-row:focus {
+  border-color: var(--gold);
+  background: rgba(255, 255, 255, 0.06);
+  outline: none;
+}
+.bench-new-plus {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--gold);
+  font: 800 17px var(--font-ui);
+}
+/* The saved decks sit in the same list as New deck and the starter deck. */
+.bench-decks-mine {
+  display: contents;
 }
 .bench-decks-head {
   margin: 8px 0 0;

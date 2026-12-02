@@ -109,7 +109,9 @@ test.describe("battle table: the room", () => {
     await page.keyboard.press("Enter");
     await expect.poll(() => focused(page)).toBe("Continue");
     await expect(room(page).locator(".bench-deck-picked")).toContainText("Spider-Man Justice");
-    await expect(room(page).getByRole("button", { name: "View this deck" })).toBeVisible();
+    // Continue is the one main button; editing or viewing a deck is in its "⋯" (Adam, 2026-12-02).
+    await expect(room(page).getByRole("button", { name: "View this deck" })).toHaveCount(0);
+    await expect(room(page).getByRole("button", { name: "More for Spider-Man Justice" })).toBeVisible();
     await expect(room(page).getByRole("button", { name: /^Play as/ })).toHaveCount(0);
     await page.keyboard.press("Enter");
     await at(page, "campaign");
