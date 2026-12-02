@@ -64,7 +64,6 @@ let shelfSize = SHELF_SCALE;
 const shelves: THREE.Group[] = [];
 let benchTop: THREE.Group | null = null;
 const caseLights: { light: THREE.PointLight | THREE.SpotLight; intensity: number; distance: number }[] = [];
-let lastSized = 0;
 
 /** Stands the shelf (and the bench under it) at `size` of its full size. */
 function sizeShelf(size: number) {
@@ -82,6 +81,29 @@ function sizeShelf(size: number) {
     light.intensity = intensity * size ** light.decay;
     if (distance) light.distance = distance * size;
   }
+}
+
+/**
+ * Full size while the camera is at the bench or on its way there, room size otherwise: the shelf grows and shrinks in
+ * step with the camera's move (`progress`, 0 as it sets off to 1 on arrival), never on a timer of its own, so it doesn't
+ * pop up huge while the camera is still across the room (Adam, 2026-12-02). A cut (the menu's) is a move done at once:
+ * the shelf is its new size the moment the picture changes, under the cut's softness.
+ */
+let fullGoal = false;
+let sizeFrom = SHELF_SCALE;
+export function fitShelf(full: boolean, progress: number) {
+  if (full !== fullGoal) {
+    fullGoal = full;
+    sizeFrom = shelfSize;
+  }
+  const goal = full ? 1 : SHELF_SCALE;
+  const along = sizeFrom + (goal - sizeFrom) * Math.min(1, Math.max(0, progress));
+  // Only ever towards the goal: a move that sets off with the goal unchanged (the bench from the menu's view of it)
+  // starts again from 0 without shrinking back what already grew.
+  const size = full ? Math.max(shelfSize, along) : Math.min(shelfSize, along);
+  if (size !== shelfSize) sizeShelf(size);
+  // For checks on the dev table: the shelf's size each frame, and the move it follows.
+  if (import.meta.env.DEV) (window as unknown as { __shelfFit?: object }).__shelfFit = { size, full, progress };
 }
 
 /** A group for the shelf's things, drawn at full size and stood at the shelf's size now. */
@@ -113,16 +135,6 @@ export const decks = furniturePlace({
   seat: HERO_SEAT,
   backdrop: true,
   label: "Deck customization",
-  away(away) {
-    // Full size from the moment the camera sets off for the bench, small again as it leaves (over about half a second).
-    const now = performance.now();
-    const dt = Math.min(0.05, (now - (lastSized || now)) / 1000);
-    lastSized = now;
-    const goal = away ? SHELF_SCALE : 1;
-    if (shelfSize === goal) return;
-    const next = shelfSize + (goal - shelfSize) * Math.min(1, dt * 9);
-    sizeShelf(Math.abs(goal - next) < 0.002 ? goal : next);
-  },
   promise: "a deck box for each hero, and the card binder to build decks with.",
   view(out, aspect) {
     // Square on to the shelf, near enough that it fills the screen's width (clear of the title in the top corner). A
