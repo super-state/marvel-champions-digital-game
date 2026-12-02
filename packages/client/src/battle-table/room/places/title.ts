@@ -57,7 +57,7 @@ const CLOSE_ANGLES: Partial<Record<PlaceId, CloseAngle>> = {
   "free-play": { closer: 0.4, swing: -0.4, rise: -0.6, aside: 0.04, lens: 1.05, lift: 0.6 },
   decks: { closer: 0.45, swing: 0.4, rise: -0.8, aside: 0.12, lens: 1.1, lift: 1.2 },
   trophies: { closer: 0.45, swing: 0.35, rise: -0.3, aside: 0.25, lens: 1.1, lift: 0.4 },
-  settings: { closer: 0.3, swing: 0.5, rise: 0, aside: 0.06, lens: 1, lift: 0.3 },
+  settings: { closer: 0.3, swing: -0.1, rise: 0, aside: 0.08, lens: 1, lift: 0.3 },
 };
 // For tuning by eye on the dev table: `__closeAngles.campaign.swing = 0.5` in the console moves it at once.
 if (import.meta.env.DEV) (window as unknown as { __closeAngles: typeof CLOSE_ANGLES }).__closeAngles = CLOSE_ANGLES;

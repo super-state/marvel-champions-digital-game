@@ -52,9 +52,11 @@ const frame = shelfFrame(ROOM.CREDENZA.top);
  * the camera is anywhere else, so from the room a deck box is a deck box beside the radio and the scenario boxes (Adam,
  * 2026-12-02: "one deck is bigger than the radio"), and grows back to its full size as the camera comes to the bench,
  * so the bench looks just as it always has ("perfect when you're looking and picking your hero ... don't change that").
- * It grows and shrinks about the foot of the bookcase in the middle of the wall, standing on the credenza (`room.ts`).
+ * A third of its full size since the room's redesign (it was a quarter): a display cabinet on its base cabinet beside
+ * the scenario cabinet, a box about the size of a scenario pack, still well under the radio. It grows and shrinks about
+ * the foot of the bookcase, standing on its base cabinet (`ROOM.CREDENZA`).
  */
-const SHELF_SCALE = 0.25;
+const SHELF_SCALE = 0.33;
 const PIVOT = new THREE.Vector3(CASE.back, frame.bottom, CASE.z);
 /** The size the shelf stands at now (`SHELF_SCALE` to 1), and what grows and shrinks with it. */
 let shelfSize = SHELF_SCALE;
@@ -68,8 +70,8 @@ function sizeShelf(size: number) {
     g.scale.setScalar(size);
     g.position.copy(PIVOT).multiplyScalar(1 - size);
   }
-  // The shelves and the cornice round the case are put away once it has grown into them.
-  fitBesideShelf(((CASE.width + 1) / 2) * size, frame.bottom + (frame.top + 0.3 - frame.bottom) * size);
+  // The ceiling's beams and windows are put away once it has grown up past them.
+  fitBesideShelf(((CASE.width + 1) / 2) * size);
   // The bookcase's own lights stand nearer as it shrinks: kept as bright on it.
   for (const { light, intensity, distance } of caseLights) {
     light.intensity = intensity * size ** light.decay;

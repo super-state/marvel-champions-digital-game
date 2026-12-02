@@ -7,8 +7,9 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { camera, FOG_FAR, FOG_NEAR } from "./camera.js";
 import { canvas, setAnisotropy, texture } from "./canvas.js";
-import { bay, fillBay, type Opening } from "./decor.js";
+import { bay, fillBay } from "./decor.js";
 import { buildSunlight, stepSunlight } from "./sunlight.js";
+import { swapIn } from "./models.js";
 import "../design.css";
 import "./room.css";
 
@@ -205,16 +206,19 @@ export const ROOM = {
   TABLE_DEPTH: 15,
   TABLE_Z: 2.4,
   /**
-   * The long, low walnut credenza along the back wall behind the table (Adam, 2026-12-02: the hero shelf looked odd as
-   * a small desk shelf; "a classy game room"): the hero shelf's display case stands on it in the middle
-   * (`places/decks.ts`), the radio at its right-hand end (`places/settings.ts`), a table lamp at its left.
+   * The walnut base cabinet the hero shelf's display case stands on (`places/decks.ts`), on the back wall right of the
+   * middle, the scenario cabinet beside it on the left (`places/seats.ts`: Adam, 2026-12-02, "merge both on the back
+   * wall"). Its middle along the wall (x), its top, its width and depth.
    */
-  CREDENZA: { top: 1.1, width: 19.4, depth: 2.4 },
+  CREDENZA: { x: 7.8, top: 0.6, width: 8.6, depth: 2.4 },
   /** The attic's ceiling: the tops of the side walls, where the slopes start, and the ridge over the middle. */
   KNEE: 8.6,
   RIDGE: 15.4,
-  /** The radio (Settings): on a shelf of the bookcase at the right-hand end of the credenza (`buildBackWall`). */
-  RADIO: { x: 12.55, y: 1.0, z: -8.9 },
+  /**
+   * The radio (Settings): on a shelf of the bookcase in the back corner of the right-hand wall (`buildBackWall`), facing
+   * into the room (`turn` about the upright: a quarter turn, to face the left wall).
+   */
+  RADIO: { x: 18.1, y: 1.0, z: -8.0, turn: -Math.PI / 2 },
 };
 
 let tableWood: THREE.Texture | null = null;
@@ -611,18 +615,21 @@ function buildWalls() {
     [0, 12.4, ROOM.TABLE_Z - 2.5, 1.7],
     [8.5, 10.6, ROOM.TABLE_Z + 1, 1.3],
   ] as const) {
+    // The shade (its foot at the group's origin), swapped for the woven model once it has loaded; the bulb and the
+    // cord stay.
     const lamp = new THREE.Group();
     const shade = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.45, r, r * 0.95, 32, 1, true), shadeMat);
+    shade.position.y = r * 0.475;
     const rim = new THREE.Mesh(new THREE.TorusGeometry(r, 0.05, 6, 32), cordMat);
     rim.rotation.x = Math.PI / 2;
-    rim.position.y = -r * 0.475;
+    lamp.add(shade, rim);
+    lamp.position.set(x, y - r * 0.475, z);
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(r * 0.24, 16, 12), bulbMat);
-    bulb.position.y = -r * 0.25;
+    bulb.position.set(x, y - r * 0.25, z);
     const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 8, 6), cordMat);
-    cord.position.y = 4.4;
-    lamp.add(shade, rim, bulb, cord);
-    lamp.position.set(x, y, z);
-    pendants.add(lamp);
+    cord.position.set(x, y + 4.4, z);
+    pendants.add(lamp, bulb, cord);
+    swapIn("pendant", lamp, { height: r * 1.25 }, (copy) => renderer.compileAsync(copy, camera, scene).then(() => {}));
   }
   scene.add(pendants);
   hangingLamp = pendants;
@@ -637,35 +644,69 @@ function buildWalls() {
 }
 
 /**
- * The fittings close round the hero shelf's case (the floating shelves either side of it and the cornice over it), and
- * where each stands in the room. The case grows four times over as the camera comes to the bench (`places/decks.ts`);
- * each is put away once the case has grown into it (`fitBesideShelf`), as the lamps are at the bench (`showLamp`).
- */
-const besideShelf: { thing: THREE.Object3D; box: THREE.Box3 | null }[] = [];
-/**
  * The beams and the loft windows up in the ceiling: the slopes themselves face only down into the room, but these are
- * solid, so the bench's camera, up past the ceiling while the case is at full size, would see them from above. Put away
- * with the things round the case, once it has grown up past them.
+ * solid, so the bench's camera, up past the ceiling while the hero shelf's case grows to its full size there
+ * (`places/decks.ts`), would see them from above. Nothing else stands where the case grows: the scenario cabinet, the
+ * painting (flat to the wall) and the bookcase on the right-hand wall are all clear of it.
  */
 const overhead: THREE.Object3D[] = [];
 
-/** The hero shelf's case now reaches `half` either side of the middle of the back wall, and up to `top`. */
-export function fitBesideShelf(half: number, top: number) {
-  for (const each of overhead) each.visible = half < 2.6;
-  for (const each of besideShelf) {
-    each.box ??= new THREE.Box3().setFromObject(each.thing);
-    const { min, max } = each.box;
-    each.thing.visible = !(min.x < half && max.x > -half && min.y < top);
-  }
+/** The hero shelf's case now reaches `half` either side of its middle: the beams and windows go once it has grown. */
+export function fitBesideShelf(half: number) {
+  for (const each of overhead) each.visible = half < 3.4;
 }
 
-/** The fitted bookcases: their shelves' heights above the floor (lowest first), and how deep they are. */
+/** The fitted bookcase's shelves: their heights above the floor, lowest first. */
 const BAY_FLOORS = [0.6, 2.8, 5.0, 7.2, 10.0, 12.2] as const;
-const BAY_DEPTH = 2.0;
+/** The pictures on the walls, painted for the room with Meshy's image model (`public/room-models/`). */
+const pictureLoader = new THREE.TextureLoader();
+
+/**
+ * A painting in a gilt frame, hung flat on a wall: its middle (x, y, z), its size, turned `turn` about the upright (0
+ * for the back wall, a quarter turn for the left), showing `/room-models/<image>.jpg` once loaded (dark until then).
+ */
+function hangPicture(
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  h: number,
+  turn: number,
+  image: string,
+  soft: (o: THREE.Object3D) => void,
+) {
+  const gilt = new THREE.MeshStandardMaterial({ color: 0xb08a48, roughness: 0.35, metalness: 0.8 });
+  const canvasMat = new THREE.MeshStandardMaterial({ color: 0x2a2420, roughness: 0.75 });
+  const picture = new THREE.Group();
+  const rail = 0.32;
+  for (const [fw, fh, fx, fy] of [
+    [w + 2 * rail, rail, 0, h / 2 + rail / 2],
+    [w + 2 * rail, rail, 0, -h / 2 - rail / 2],
+    [rail, h, -w / 2 - rail / 2, 0],
+    [rail, h, w / 2 + rail / 2, 0],
+  ] as const) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, 0.05), gilt);
+    bar.position.set(fx, fy, 0.025);
+    picture.add(bar);
+  }
+  const art = new THREE.Mesh(new THREE.PlaneGeometry(w, h), canvasMat);
+  art.position.z = 0.02;
+  picture.add(art);
+  pictureLoader.load(`/room-models/${image}.jpg`, (map) => {
+    map.colorSpace = THREE.SRGBColorSpace;
+    canvasMat.map = map;
+    canvasMat.color.set(0xffffff);
+    canvasMat.needsUpdate = true;
+  });
+  picture.position.set(x, y, z);
+  picture.rotation.y = turn;
+  soft(picture);
+}
+
 /** How tall a fitted bookcase stands: up to the foot of the ceiling's slope. */
 const BAY_HEIGHT = ROOM.KNEE - 0.2 - ROOM.FLOOR;
-/** The top of the cornice over the credenza, clear of the hero shelf's case at its room size. */
-const CORNICE = 9.7;
+/** The bookcase in the back corner of the right-hand wall, beside the trophy cabinet: its middle along the wall (z) and width. */
+const RIGHT_BAY = { z: -8.05, width: 3.5 } as const;
 
 /**
  * A red leather tub chair at the games table: a round seat, a curved back wrapping round it, buttoned inside, with a
@@ -694,6 +735,33 @@ function tableChair(leather: THREE.Material, buttoned: THREE.Material, dark: THR
     chair.add(foot);
   }
   return chair;
+}
+
+let shadowMaterial: THREE.MeshBasicMaterial | null = null;
+/**
+ * A soft dark pool on the floor under a piece of furniture, `w` by `d`, turned `turn`: where light can't reach, so the
+ * piece sits on the floor instead of floating over it. Far cheaper than real shadows, which the soft layer can't take.
+ */
+function floorShadow(x: number, z: number, w: number, d: number, turn = 0, strength = 0.6): THREE.Mesh {
+  if (!shadowMaterial) {
+    const [cv, g] = canvas(128, 128);
+    const pool = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+    pool.addColorStop(0, "rgba(0,0,0,1)");
+    pool.addColorStop(0.55, "rgba(0,0,0,0.65)");
+    pool.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = pool;
+    g.fillRect(0, 0, 128, 128);
+    shadowMaterial = new THREE.MeshBasicMaterial({ map: texture(cv), transparent: true, depthWrite: false });
+  }
+  const material = shadowMaterial.clone();
+  material.opacity = strength;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), material);
+  mesh.rotation.set(-Math.PI / 2, 0, turn);
+  mesh.position.set(x, ROOM.FLOOR + 0.03, z);
+  mesh.renderOrder = 1;
+  mesh.layers.set(BACKDROP);
+  scene.add(mesh);
+  return mesh;
 }
 
 /** Diamond buttoning, as on a Chesterfield: lines and buttons over the leather's own colour. */
@@ -728,13 +796,14 @@ function buttonPrint(colour: string): HTMLCanvasElement {
 }
 
 /**
- * The fitted shelving and the furniture round the table, an attic games room (Adam, 2026-12-02: "built into shelving
- * ... fill bits on the shelf with plants, ornaments, or other board game boxes"): along the back wall, a walnut
- * credenza with the hero shelf's case standing on it in the middle, floating shelves either side of the case, a
- * floor-to-ceiling bookcase at each end (the radio on a shelf of the right-hand one) and a cornice over the lot; on the
- * left wall, a bookcase either side of the scenario cabinet; red buttoned leather chairs round the games table, a
- * Chesterfield by the right wall and a floor lamp by the left. All on the soft layer, with the walls. Nothing here casts
- * light of its own: every light more is drawn in every soft frame.
+ * The back wall and the furniture round the table, an attic games room (Adam, 2026-12-02, from a picture he liked):
+ * the scenario cabinet and the hero shelf side by side on the back wall, the hero shelf's case on a walnut base cabinet,
+ * a big painting between them, a tall plant; a bookcase in the back corner of the right-hand wall with the radio on a
+ * shelf; red buttoned tub chairs round the games table; on the left wall a reading corner under the loft windows, a
+ * Chesterfield, a side table, a plant, a floor lamp and a painting. The chairs, the Chesterfield, the plants, the floor
+ * lamp and the pendants are Meshy models swapped in for stand-ins once loaded (`models.ts`). All on the soft layer, with
+ * the walls, each with a soft pool of shade under it. Nothing here casts light of its own: every light more is drawn in
+ * every soft frame.
  */
 function buildBackWall() {
   const { BACK: back, FLOOR: floor, CREDENZA: credenza, HALF_WIDTH: half } = ROOM;
@@ -742,7 +811,6 @@ function buildBackWall() {
   const dark = new THREE.MeshStandardMaterial({ color: 0x241509, roughness: 0.6 });
   const brass = new THREE.MeshStandardMaterial({ color: 0xc9a45c, roughness: 0.3, metalness: 0.85 });
   const glow = new THREE.MeshStandardMaterial({ color: 0xfff0d6, emissive: 0xffd49a, emissiveIntensity: 1.6 });
-  const strip = new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffc27a, emissiveIntensity: 2 });
   const soft = (o: THREE.Object3D) => {
     o.traverse((child) => child.layers.set(BACKDROP));
     scene.add(o);
@@ -761,7 +829,7 @@ function buildBackWall() {
     return mesh;
   };
 
-  // The credenza: four reeded doors on short tapered legs, a thick top, brass pulls.
+  // The base cabinet under the hero shelf: four reeded doors on short tapered legs, a thick top, brass pulls.
   const cred = new THREE.Group();
   const { width, depth, top } = credenza;
   const legs = 0.75;
@@ -772,7 +840,7 @@ function buildBackWall() {
   box(width - 0.3, bodyH, depth - 0.2, walnut, [0, bodyY, z0 - 0.05], cred);
   box(width, slab, depth, walnut, [0, top - slab / 2, z0], cred);
   box(width - 0.5, 0.18, depth - 0.35, dark, [0, floor + legs + 0.09, z0 - 0.05], cred);
-  const doors = 4;
+  const doors = 3;
   const doorW = (width - 0.8) / doors;
   const front = z0 - 0.05 + (depth - 0.2) / 2;
   for (let i = 0; i < doors; i++) {
@@ -791,57 +859,26 @@ function buildBackWall() {
   }
   for (const sx of [-1, 1])
     for (const sz of [-1, 1]) {
-      const at: [number, number] = [sx * (width / 2 - 0.7), z0 + sz * (depth / 2 - 0.4)];
       const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.08, legs, 12), dark);
-      leg.position.set(at[0], floor + legs / 2, at[1]);
+      leg.position.set(sx * (width / 2 - 0.7), floor + legs / 2, z0 + sz * (depth / 2 - 0.4));
       cred.add(leg);
     }
+  cred.position.x = credenza.x;
   soft(cred);
 
-  // A floor-to-ceiling bookcase at each end of the credenza, the radio on a shelf of the right-hand one.
-  const bayWidth = 5.8;
-  const bayX = width / 2 + 0.2 + bayWidth / 2;
-  for (const side of [-1, 1]) {
-    const unit = bay(bayWidth, CORNICE - floor, BAY_DEPTH, [...BAY_FLOORS, 14.2]);
-    const radioAt = ROOM.RADIO.x - bayX;
-    fillBay(unit, side < 0 ? 101 : 202, side > 0 ? [[3, radioAt - 1.3, radioAt + 1.3]] : []);
-    unit.group.position.set(side * bayX, floor, back);
-    soft(unit.group);
-  }
-  // The cornice across the top, joining the two bookcases over the case.
-  const cornice = new THREE.Group();
-  box(width + 0.4, 0.32, BAY_DEPTH + 0.15, walnut, [0, CORNICE - 0.16, back + BAY_DEPTH / 2 + 0.07], cornice);
-  box(width - 0.4, 0.035, 0.06, strip, [0, CORNICE - 0.4, back + BAY_DEPTH - 0.1], cornice);
-  besideShelf.push({ thing: cornice, box: null });
-  soft(cornice);
-  // Floating shelves either side of the case, between it and the bookcases: two each, filled like the bookcases.
-  for (const side of [-1, 1])
-    for (const [i, y] of [2.6, 5.4].entries()) {
-      const run = width / 2 - 3.1;
-      const shelf = new THREE.Group();
-      box(run, 0.16, 1.5, walnut, [0, -0.08, 0.75], shelf);
-      box(run - 0.3, 0.035, 0.06, strip, [0, -0.2, 1.35], shelf);
-      const opening: Opening = { x0: -run / 2, x1: run / 2, y: 0, h: 2.3, d: 1.45 };
-      fillBay({ group: shelf, openings: [opening] }, 300 + i * 7 + (side > 0 ? 50 : 0));
-      shelf.position.set(side * (3.1 + run / 2), y, back);
-      besideShelf.push({ thing: shelf, box: null });
-      soft(shelf);
-    }
+  // A bookcase in the back corner of the right-hand wall, past the hero shelf, the radio on one of its shelves. Its
+  // depth leaves it clear of the hero shelf's case at its full size.
+  const unit = bay(RIGHT_BAY.width, BAY_HEIGHT, 1.55, BAY_FLOORS);
+  // Along the right-hand wall its own x runs towards the back: the radio's place along it, in its own frame.
+  const radioAt = ROOM.RADIO.z - RIGHT_BAY.z;
+  fillBay(unit, 202, [[3, radioAt - 1.2, radioAt + 1.2]]);
+  unit.group.rotation.y = -Math.PI / 2;
+  unit.group.position.set(half, floor, RIGHT_BAY.z);
+  soft(unit.group);
 
-  // The left wall: a bookcase either side of the scenario cabinet, built in the same way.
-  for (const [i, [z0b, z1b]] of (
-    [
-      [back + 0.1, -6.2],
-      [6.2, 12.4],
-    ] as const
-  ).entries()) {
-    const w = z1b - z0b;
-    const unit = bay(w, BAY_HEIGHT, BAY_DEPTH, BAY_FLOORS);
-    fillBay(unit, 400 + i * 77);
-    unit.group.rotation.y = Math.PI / 2;
-    unit.group.position.set(-half, floor, (z0b + z1b) / 2);
-    soft(unit.group);
-  }
+  // A big painting on the wall between the hero shelf and the scenario cabinet, in a gilt frame. Flat to the wall, so
+  // the hero shelf's case, growing at the bench, stands over it rather than through it.
+  hangPicture(0.6, 4.6, back + 0.01, 6.4, 4.6, 0, "harbour", soft);
 
   // Red buttoned leather chairs round the games table: two along its far side, one at each end.
   const red = new THREE.MeshStandardMaterial({ color: 0x7a1c18, roughness: 0.38 });
@@ -853,8 +890,8 @@ function buildBackWall() {
   const iron = new THREE.MeshStandardMaterial({ color: 0x1a1410, roughness: 0.5, metalness: 0.4 });
   const farSide = ROOM.TABLE_Z - ROOM.TABLE_DEPTH / 2;
   for (const [x, z, turn] of [
-    [-5.5, farSide - 0.7, 0],
-    [5.5, farSide - 0.7, 0],
+    [2.0, farSide - 0.7, 0],
+    [7.6, farSide - 0.7, 0],
     [-ROOM.TABLE_WIDTH / 2 - 1.1, ROOM.TABLE_Z, Math.PI / 2],
     [ROOM.TABLE_WIDTH / 2 + 1.1, ROOM.TABLE_Z + 4.6, -Math.PI / 2],
   ] as const) {
@@ -863,9 +900,12 @@ function buildBackWall() {
     chair.scale.set(1.1, 1.25, 1.1);
     chair.rotation.y = turn + (x > 0 ? -0.12 : 0.12);
     soft(chair);
+    swapIn("table-chair", chair, { height: 6.6 }, settle);
+    floorShadow(x, z, 3.4, 3.4, 0, 0.7);
   }
 
-  // A buttoned Chesterfield armchair by the right wall, near the door, turned to the table.
+  // The left wall, a reading corner under the loft windows: a buttoned Chesterfield turned to the table, a side table
+  // with a lamp, a tall plant and a floor lamp, and a painting over the chair.
   const tan = new THREE.MeshStandardMaterial({ color: 0x5a3018, roughness: 0.42 });
   const tanButtoned = new THREE.MeshStandardMaterial({ map: texture(buttonPrint("#5a3018")), roughness: 0.45 });
   const chesterfield = new THREE.Group();
@@ -883,9 +923,29 @@ function buildBackWall() {
     chesterfield.add(arm, roll);
     for (const sz of [-1, 1]) box(0.2, 0.35, 0.2, dark, [sx * 1.4, 0.17, sz * 1.2], chesterfield);
   }
-  chesterfield.position.set(half - 2.4, floor, 10.5);
-  chesterfield.rotation.y = -Math.PI / 2 - 0.35;
+  chesterfield.position.set(-half + 2.6, floor, -1.2);
+  chesterfield.rotation.y = Math.PI / 2 + 0.25;
   soft(chesterfield);
+  swapIn("chesterfield", chesterfield, { height: 4.4 }, settle);
+  hangPicture(-half + 0.01, 4.4, -1.2, 5.6, 3.8, Math.PI / 2, "study", soft);
+  const sideTable = new THREE.Group();
+  const tableTop = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.12, 28), walnut);
+  tableTop.position.y = 3.0;
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 2.9, 12), dark);
+  stem.position.y = 1.5;
+  const tableFoot = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.7, 0.12, 24), dark);
+  tableFoot.position.y = 0.06;
+  sideTable.add(tableTop, stem, tableFoot);
+  sideTable.position.set(-half + 1.4, floor, -4.4);
+  soft(sideTable);
+  const plantStandIn = new THREE.Group();
+  plantStandIn.position.set(-half + 1.5, floor, 3.4);
+  soft(plantStandIn);
+  swapIn("floor-plant", plantStandIn, { height: 6.5 }, settle);
+  const cornerPlant = new THREE.Group();
+  cornerPlant.position.set(-2.0, floor, back + 1.1);
+  soft(cornerPlant);
+  swapIn("floor-plant", cornerPlant, { height: 7.2, turn: 1.3 }, settle);
 
   // A brass floor lamp by the left wall, past the second bookcase.
   const shadeGlow = new THREE.MeshStandardMaterial({
@@ -905,8 +965,21 @@ function buildBackWall() {
   const bigBulb = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), glow);
   bigBulb.position.y = 9.45;
   floorLamp.add(foot, pole, bigShade, bigBulb);
-  floorLamp.position.set(-half + 2.0, floor, 14.2);
+  floorLamp.position.set(-half + 1.4, floor, -6.6);
   soft(floorLamp);
+  swapIn("floor-lamp", floorLamp, { height: 10.4 }, settle);
+
+  // Soft pools of shade on the floor under everything that stands on it.
+  floorShadow(0, ROOM.TABLE_Z, ROOM.TABLE_WIDTH + 7, ROOM.TABLE_DEPTH + 7, 0, 0.9);
+  floorShadow(-8.6, back + 1.2, 13.5, 3.2, 0, 0.55);
+  floorShadow(credenza.x, back + 1.4, credenza.width + 1.5, 3.4, 0, 0.55);
+  floorShadow(half - 0.8, RIGHT_BAY.z, 2.6, RIGHT_BAY.width + 0.8, 0, 0.5);
+  floorShadow(half - 1.15, -3.8, 3, 5.8, 0, 0.5);
+  floorShadow(-half + 2.6, -1.2, 4.8, 4.4, 0.25, 0.65);
+  floorShadow(-half + 1.4, -4.4, 2.2, 2.2);
+  floorShadow(-half + 1.5, 3.4, 2.8, 2.8);
+  floorShadow(-2.0, back + 1.1, 2.8, 2.8);
+  floorShadow(-half + 1.4, -6.6, 1.8, 1.8);
 }
 
 let hangingLamp: THREE.Object3D | null = null;

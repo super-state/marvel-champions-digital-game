@@ -140,7 +140,7 @@ function buildRadio() {
   antenna.rotation.z = 0.45;
   radio.add(antenna);
   radio.position.set(x, ROOM.RADIO.y, z);
-  radio.rotation.y = -0.12;
+  radio.rotation.y = ROOM.RADIO.turn + 0.12;
   // With the back wall, on its soft layer: its depth of field takes it too, and it is sharp when the camera is here.
   radio.traverse((o) => {
     o.castShadow = true;
@@ -157,9 +157,9 @@ export const settingsPlace: Place = {
   ready: () => true,
   view(out) {
     const { x, z, height } = RADIO;
-    // From the table's side, looking a little down into the bookcase.
+    // From in front of the bookcase on the right-hand wall, a little towards the table, looking a little down.
     const top = ROOM.RADIO.y;
-    setPose(out, [x - 4.8, top + 3.2, z + 8.2], [x - 0.6, top + height * 0.5, z], 34, [8, 32], 0);
+    setPose(out, [x - 8.2, top + 3.2, z + 4.6], [x, top + height * 0.5, z - 0.6], 34, [8, 32], 0);
     fitNarrow(out, camera.aspect, 1.1, 0.6);
   },
   build() {
