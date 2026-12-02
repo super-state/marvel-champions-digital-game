@@ -259,11 +259,26 @@
 }
 
 /* Heroes & Decks: the hero's decks to manage, as tall as the box beside it (decks.ts `manageDecks`, `placeCard`). */
+/* Room to breathe (Adam, 2026-12-01): more padding round the panel and between its parts and its rows. */
 .room-panel .bench-card.bench-manage {
-  width: min(640px, calc(100% - 32px));
+  width: min(660px, calc(100% - 32px));
   max-height: none;
   overflow: hidden;
+  gap: 16px;
+  padding: 32px 34px;
+}
+.room-panel .bench-manage .bench-decks-head {
+  margin-top: 12px;
+}
+.room-panel .bench-manage .bench-decks {
   gap: 10px;
+}
+.room-panel .bench-manage .bench-deck-row {
+  min-height: 62px;
+}
+.room-panel .bench-manage .bench-deck {
+  padding-top: 12px;
+  padding-bottom: 12px;
 }
 .room-panel .bench-manage .bench-new {
   flex: none;

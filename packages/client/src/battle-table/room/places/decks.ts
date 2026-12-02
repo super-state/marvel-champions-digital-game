@@ -1163,8 +1163,11 @@ function placeTag() {
 function pairLeft(): number | undefined {
   if (!card?.classList.contains("bench-manage") || innerWidth <= 600) return undefined;
   const panel = card.offsetWidth || Math.min(640, innerWidth - 32);
-  return Math.min(0.42, (32 + panel) / innerWidth);
+  return Math.min(0.42, (pairGap() + panel) / innerWidth);
 }
+
+/** The space between the box up close and its panel: wider for deck management (Adam, 2026-12-01: "more space"). */
+const pairGap = () => (card?.classList.contains("bench-manage") ? 72 : 32);
 
 function placeCard() {
   if (!card || !cardOpen() || innerWidth <= 600) return;
@@ -1180,9 +1183,10 @@ function placeCard() {
   } else if (card.style.height) card.style.height = "";
   const width = card.offsetWidth;
   const height = card.offsetHeight;
-  const right = r.right + 32 + width <= innerWidth - 16;
+  const gap = pairGap();
+  const right = r.right + gap + width <= innerWidth - 16;
   const left = right
-    ? r.right + 32
+    ? r.right + gap
     : Math.min(innerWidth - width - 16, Math.max(16, (r.left + r.right) / 2 - width / 2));
   const top = right ? (r.top + r.bottom) / 2 - height / 2 : r.bottom + 14;
   const cardTop = Math.min(innerHeight - height - 16, Math.max(72, top));
