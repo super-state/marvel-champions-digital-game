@@ -1,7 +1,7 @@
 import { expect, test } from "./battle-test";
 
 /**
- * The menu in a game (`page/menu.ts`, Adam 2026-12-02): Resume, Restart, the settings, then Save & quit, in that order.
+ * The menu in a game (`page/menu.ts`, Adam 2026-12-02): Resume, Restart, Settings (a page of its own), Save & quit.
  * Restart asks first and deals the same matchup again from the start; Save & quit lands on the title's menu with
  * Continue at the top, which picks the game up where it was.
  */
@@ -18,10 +18,19 @@ test("the menu: Restart asks first, Save & quit and Continue pick the game up", 
   const order = await menu
     .locator("button:visible")
     .evaluateAll((buttons) => buttons.map((b) => b.textContent?.trim()));
-  expect(order.slice(0, 2)).toEqual(["Resume", "Restart"]);
-  expect(order.indexOf("Left")).toBeLessThan(order.indexOf("Save & quit"));
-  expect(order.indexOf("On")).toBeLessThan(order.indexOf("Save & quit"));
-  await expect(menu.locator(".menu-section")).toHaveText("Settings");
+  expect(order).toEqual(["Resume", "Restart", "Settings", "Save & quit", "What's new", "Report a bug"]);
+
+  // Settings is a page of its own; Escape (or Back) goes back to the menu's choices, not out of the menu.
+  await page.locator("#menu-settings").click();
+  await expect(page.locator("#menu-settings-panel")).toBeVisible();
+  await expect(page.locator("#menu-resume")).toBeHidden();
+  await expect(page.locator('#menu [data-sound="off"]')).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveJSProperty("open", true);
+  await expect(page.locator("#menu-settings-panel")).toBeHidden();
+  await page.locator("#menu-settings").click();
+  await page.locator("#menu-settings-back").click();
+  await expect(page.locator("#menu-resume")).toBeVisible();
 
   // Restart asks; Cancel goes back to the menu's choices, and the question is gone when the menu opens again.
   await expect(page.locator("#reset")).toBeEnabled({ timeout: 15_000 });
@@ -33,7 +42,9 @@ test("the menu: Restart asks first, Save & quit and Continue pick the game up", 
   await expect(page.locator("#menu-resume")).toBeVisible();
   await page.locator("#reset").click();
   await page.keyboard.press("Escape");
-  await expect(menu).not.toHaveJSProperty("open", true);
+  await expect(page.locator("#menu-confirm")).toBeHidden();
+  await page.locator("#reset").click();
+  await page.locator("#menu-resume").evaluate((b) => (b.closest("dialog") as HTMLDialogElement).close());
   await page.locator("#menu-button").click();
   await expect(page.locator("#menu-confirm")).toBeHidden();
   await page.locator("#menu-resume").click();

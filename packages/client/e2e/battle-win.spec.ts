@@ -4,8 +4,8 @@ import { expect, test, type Page } from "./battle-test";
 /**
  * A driven win for every hero the table deals (`HEROES` in `model.ts`): the dev-only `finish` scene puts Rhino on his
  * last hit point with this stage made his last, the hero in hero form and ready (`debug-scenes.ts`). One attack wins.
- * Then, as Adam's own table keeps them: the victory screen, the game in this browser's record and in the menu's Record
- * list, and the Rhino mat earned at the trophy cabinet.
+ * Then, as Adam's own table keeps them: the victory screen, the game in this browser's record, and the Rhino mat earned
+ * at the trophy cabinet.
  *
  * The campaign moving on to Klaw: Adam's own table has every villain open, so it is checked as a friend sees it
  * (`?friend=1`, `access.ts`), where the villains lock by this record: Klaw locked before the win, open after it, and
@@ -71,7 +71,7 @@ test.describe("battle table: a driven win for every hero", () => {
   });
 
   for (const hero of HEROES) {
-    test(`${hero.name} beats Rhino: the victory, the record, the Record list and the Rhino mat`, async ({ page }) => {
+    test(`${hero.name} beats Rhino: the victory, the record and the Rhino mat`, async ({ page }) => {
       test.setTimeout(120_000);
       // A record with nothing in it, once: the win is the only game.
       await page.addInitScript((key) => {
@@ -153,15 +153,6 @@ test.describe("battle table: a driven win for every hero", () => {
         reason: "villainDefeated",
         deck: [hero.deck],
       });
-
-      // The menu's Record list: one win, as this hero, against Rhino.
-      await page.locator("#try-again").click();
-      await expect(over).not.toHaveAttribute("open", "");
-      await page.locator("#menu-button").click();
-      await page.locator("#menu-record").click();
-      const sheet = page.locator("dialog#player-record");
-      await expect(sheet.getByRole("row", { name: new RegExp(`^Rhino 1 0`) })).toBeVisible();
-      await expect(sheet.getByRole("row", { name: new RegExp(`^${hero.name} 1 0`) })).toBeVisible();
 
       // The campaign moves on, as a friend sees it: Klaw is open, Ultron still waits for Klaw.
       await page.goto("/battle/?friend=1&room=title");

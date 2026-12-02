@@ -1640,35 +1640,30 @@ button:focus-visible {
   display: grid;
   gap: 10px;
 }
-/* "Settings" over the sidebar and sound rows, and Save & quit last, each set off by a rule (page/menu.ts). */
+/* Restart's question and Settings are pages of the menu: the menu's own choices give way to the one open
+   (page/menu.ts, `data-panel`). */
+#menu[data-panel] > :not(.eyebrow, h2, .menu-panel) {
+  display: none;
+}
 .menu-section {
-  margin: 18px 0 0;
-  padding-top: 14px;
-  border-top: 1px solid var(--line, rgb(255 255 255 / 8%));
+  margin: 0;
   color: var(--text-3);
   font: 800 11px/1 var(--font-ui);
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  text-align: left;
 }
 .menu-section + .menu-setting {
-  margin-top: 12px;
+  margin-top: 14px;
 }
-.menu-leave {
-  margin-top: 18px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line, rgb(255 255 255 / 8%));
+.menu-back {
+  margin-top: 20px;
 }
-/* Restart asks first: the menu's other choices give way to the question. */
-#menu[data-confirming] > :not(.eyebrow, h2, .menu-confirm) {
-  display: none;
-}
-.menu-confirm p {
+.menu-ask {
   margin: 0 0 6px;
   font: 700 16px/1.3 var(--font-ui);
 }
-.menu-confirm .menu-confirm-note {
-  margin-bottom: 16px;
+.menu-ask-note {
+  margin: 0 0 16px;
   color: var(--text-2);
   font: 500 14px/1.4 var(--font-ui);
 }

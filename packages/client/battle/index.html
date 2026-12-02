@@ -182,32 +182,36 @@
     <dialog id="menu" aria-labelledby="menu-title">
       <p class="eyebrow">Paused</p>
       <h2 id="menu-title">Spider-Man <i>vs.</i> Rhino</h2>
-      <!-- Game order (Adam, 2026-12-02): Resume, Restart, Settings, then Save & quit last (page/menu.ts). -->
+      <!-- Game order (Adam, 2026-12-02): Resume, Restart, Settings (its own page), Save & quit (page/menu.ts). -->
       <div class="menu-actions">
         <button type="button" id="menu-resume" class="btn btn-primary" autofocus>Resume</button>
         <button type="button" id="reset" class="btn btn-secondary" disabled>Restart</button>
+        <button type="button" id="menu-settings" class="btn btn-secondary">Settings</button>
+        <button type="button" id="menu-quit" class="btn btn-secondary" disabled>Save &amp; quit</button>
       </div>
-      <div class="menu-confirm" id="menu-confirm" role="group" aria-labelledby="menu-confirm-title" hidden>
-        <p id="menu-confirm-title">Restart this game from the beginning?</p>
-        <p class="menu-confirm-note">This game's progress will be lost.</p>
+      <div class="menu-panel" id="menu-confirm" role="group" aria-labelledby="menu-confirm-title" hidden>
+        <p class="menu-ask" id="menu-confirm-title">Restart this game from the beginning?</p>
+        <p class="menu-ask-note">This game's progress will be lost.</p>
         <div class="menu-actions">
           <button type="button" id="menu-restart-yes" class="btn btn-primary">Restart</button>
           <button type="button" id="menu-restart-no" class="btn btn-secondary">Cancel</button>
         </div>
       </div>
-      <p class="menu-section" id="menu-settings-label">Settings</p>
-      <div class="menu-setting" role="group" aria-labelledby="sidebar-side-label">
-        <span id="sidebar-side-label">Sidebar</span>
-        <button type="button" class="btn btn-option" data-side="left" aria-pressed="false">Left</button>
-        <button type="button" class="btn btn-option" data-side="right" aria-pressed="true">Right</button>
-      </div>
-      <div class="menu-setting" role="group" aria-labelledby="sound-label">
-        <span id="sound-label">Sound</span>
-        <button type="button" class="btn btn-option" data-sound="on" aria-pressed="true">On</button>
-        <button type="button" class="btn btn-option" data-sound="off" aria-pressed="false">Off</button>
-      </div>
-      <div class="menu-actions menu-leave">
-        <button type="button" id="menu-quit" class="btn btn-secondary" disabled>Save &amp; quit</button>
+      <div class="menu-panel" id="menu-settings-panel" role="group" aria-labelledby="menu-settings-label" hidden>
+        <p class="menu-section" id="menu-settings-label">Settings</p>
+        <div class="menu-setting" role="group" aria-labelledby="sidebar-side-label">
+          <span id="sidebar-side-label">Sidebar</span>
+          <button type="button" class="btn btn-option" data-side="left" aria-pressed="false">Left</button>
+          <button type="button" class="btn btn-option" data-side="right" aria-pressed="true">Right</button>
+        </div>
+        <div class="menu-setting" role="group" aria-labelledby="sound-label">
+          <span id="sound-label">Sound</span>
+          <button type="button" class="btn btn-option" data-sound="on" aria-pressed="true">On</button>
+          <button type="button" class="btn btn-option" data-sound="off" aria-pressed="false">Off</button>
+        </div>
+        <div class="menu-actions menu-back">
+          <button type="button" id="menu-settings-back" class="btn btn-secondary">Back</button>
+        </div>
       </div>
     </dialog>
     <dialog id="game-over" aria-labelledby="game-over-title" aria-describedby="game-over-detail">
