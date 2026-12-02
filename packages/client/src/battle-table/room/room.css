@@ -362,10 +362,7 @@
   color: var(--text);
   text-align: left;
   cursor: pointer;
-  transition:
-    background 0.15s,
-    border-color 0.15s,
-    transform 0.15s var(--ease-out);
+  /* No transition here: leaving a choice snaps it straight back (Adam, 2026-12-02: the menu should feel snappier). */
 }
 .room-choice-name {
   font: 800 21px / 1.15 var(--font-ui);
@@ -383,6 +380,11 @@
   border-color: #f5c35b80;
   border-left-color: var(--gold);
   transform: translateX(6px);
+  /* Only lighting up eases in; the way back is instant (the base rule has no transition). */
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    transform 0.15s var(--ease-out);
 }
 .room-choice[aria-disabled="true"] .room-choice-name {
   color: var(--text-2);
