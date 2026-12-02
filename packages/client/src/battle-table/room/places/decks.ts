@@ -34,7 +34,7 @@ import { TABLE_ASPECTS } from "../../decks/table-pool.js";
 import type { FinishedGame } from "../../record/game.js";
 import { spatialPick, type FocusDirection } from "../../pad/spatial.js";
 import { camera, setPose } from "../camera.js";
-import { ROOM, pointer, raycaster, renderer, say } from "../room.js";
+import { ROOM, pointer, raycaster, renderer, say, showBesideShelf } from "../room.js";
 import { PULL, closeSpot, pullForward, sway } from "./close-up.js";
 import { followHero } from "./free-play.js";
 import { SHELF_RELEASES } from "./hero-catalogue.js";
@@ -44,25 +44,21 @@ import { furniturePlace } from "./place.js";
 import { HERO_SEAT, seatPoint, seatPose, unseatPoint } from "./seats.js";
 import "./decks.css";
 
-/** The bookcase, built tall enough for every hero, standing on the bench top. */
-const frame = shelfFrame(-1.4);
-
-/** The bench top: its middle, how long it runs along the wall (z) and how deep it is (x). The hero shelf stands on it. */
-export const BENCH = { x: -ROOM.HALF_WIDTH + 1.7, z: CASE.z, top: frame.bottom, length: CASE.width + 0.9, depth: 3.1 };
+/** The bookcase, built tall enough for every hero, standing on the credenza along the back wall (`room.ts`). */
+const frame = shelfFrame(ROOM.CREDENZA.top);
 
 /**
  * The hero shelf's size in the room. Drawn at the size where a box reads at the bench, it stands this much smaller while
  * the camera is anywhere else, so from the room a deck box is a deck box beside the radio and the scenario boxes (Adam,
  * 2026-12-02: "one deck is bigger than the radio"), and grows back to its full size as the camera comes to the bench,
  * so the bench looks just as it always has ("perfect when you're looking and picking your hero ... don't change that").
- * It grows and shrinks about the foot of the bookcase in the middle of the wall; the bench under it, along the wall.
+ * It grows and shrinks about the foot of the bookcase in the middle of the wall, standing on the credenza (`room.ts`).
  */
 const SHELF_SCALE = 0.25;
 const PIVOT = new THREE.Vector3(CASE.back, frame.bottom, CASE.z);
 /** The size the shelf stands at now (`SHELF_SCALE` to 1), and what grows and shrinks with it. */
 let shelfSize = SHELF_SCALE;
 const shelves: THREE.Group[] = [];
-let benchTop: THREE.Group | null = null;
 const caseLights: { light: THREE.PointLight | THREE.SpotLight; intensity: number; distance: number }[] = [];
 
 /** Stands the shelf (and the bench under it) at `size` of its full size. */
@@ -72,10 +68,8 @@ function sizeShelf(size: number) {
     g.scale.setScalar(size);
     g.position.copy(PIVOT).multiplyScalar(1 - size);
   }
-  if (benchTop) {
-    benchTop.scale.set(1, 1, size);
-    benchTop.position.set(0, 0, PIVOT.z * (1 - size));
-  }
+  // The sconces and prints beside the case are put away while it is bigger than its room size: it would grow through them.
+  showBesideShelf(size <= SHELF_SCALE + 0.01);
   // The bookcase's own lights stand nearer as it shrinks: kept as bright on it.
   for (const { light, intensity, distance } of caseLights) {
     light.intensity = intensity * size ** light.decay;
@@ -173,33 +167,6 @@ export const decks = furniturePlace({
     seatPose(out, HERO_SEAT);
   },
   furniture(group) {
-    const wood = new THREE.MeshStandardMaterial({ color: 0x3a2818, roughness: 0.6 });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x24160c, roughness: 0.7 });
-    const baize = new THREE.MeshStandardMaterial({ color: 0x1f3b2a, roughness: 0.95 });
-    const { x, z, top, length, depth } = BENCH;
-    // The bench's top, mat and legs run along the wall with the shelf as it grows and shrinks (`sizeShelf`).
-    const top3 = new THREE.Group();
-    group.add(top3);
-    benchTop = top3;
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(depth, 0.35, length), wood);
-    slab.position.set(x, top - 0.175, z);
-    slab.castShadow = slab.receiveShadow = true;
-    // A green baize mat along the front, like a card player's desk.
-    const mat = new THREE.Mesh(new THREE.BoxGeometry(depth - CASE.depth - 0.25, 0.04, length - 0.8), baize);
-    mat.position.set(x + CASE.depth / 2 + 0.05, top + 0.02, z);
-    mat.receiveShadow = true;
-    top3.add(slab, mat);
-    const legHeight = top - 0.35 - ROOM.FLOOR;
-    for (const dz of [-1, 1])
-      for (const dx of [-1, 1]) {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.45, legHeight, 0.45), dark);
-        leg.position.set(x + dx * (depth / 2 - 0.35), ROOM.FLOOR + legHeight / 2, z + dz * (length / 2 - 0.4));
-        top3.add(leg);
-      }
-    // A low drawer front under the top.
-    const drawer = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.7, length - 1.4), dark);
-    drawer.position.set(x + depth / 2 - 0.05, top - 0.75, z);
-    top3.add(drawer);
     // The hero shelf: the bookcase now, its boxes once the bench is filled (`mountBench`).
     const shelf = shelfGroup(group);
     buildCase(shelf, frame);

@@ -1,5 +1,5 @@
 /**
- * Settings: the radio on top of the cube shelf. The camera goes up close to it and the settings the table's own menu
+ * Settings: the radio on the credenza along the back wall. The camera goes up close to it and the settings the table's own menu
  * has (which side the card panel sits, sound on or off) are laid over the picture, read from and written to the table
  * through `ShelfHost.settings`, so the two always agree.
  */
@@ -18,8 +18,8 @@ export interface RoomSetting {
 }
 
 /** The radio, on the shelf's top near its right end. */
-/** On top of the cube shelf, right of its middle (`ROOM.SHELF_X`). */
-const RADIO = { x: ROOM.SHELF_X + 2.4, z: -8.45, width: 1.9, height: 1.15, depth: 0.75 };
+/** At the right-hand end of the credenza along the back wall (`ROOM.CREDENZA`), clear of the hero shelf's case. */
+const RADIO = { x: 10.7, z: ROOM.BACK + 1.35, width: 1.9, height: 1.15, depth: 0.75 };
 
 const panel = makePanel(
   "settings",
@@ -139,9 +139,9 @@ function buildRadio() {
   antenna.position.set(-0.55, height + 0.7, -0.15);
   antenna.rotation.z = 0.45;
   radio.add(antenna);
-  radio.position.set(x, ROOM.SHELF_TOP, z);
+  radio.position.set(x, ROOM.CREDENZA.top, z);
   radio.rotation.y = -0.12;
-  // With the shelf, on its soft layer: the shelf's depth of field takes it too, and it is sharp when the camera is here.
+  // With the back wall, on its soft layer: its depth of field takes it too, and it is sharp when the camera is here.
   radio.traverse((o) => {
     o.castShadow = true;
     o.layers.set(BACKDROP);
@@ -157,8 +157,9 @@ export const settingsPlace: Place = {
   ready: () => true,
   view(out) {
     const { x, z, height } = RADIO;
-    // From the table's side: the trophy cabinet stands just right of the cube shelf, along the right wall.
-    setPose(out, [x - 4.8, ROOM.SHELF_TOP + 2.6, z + 8.2], [x - 0.6, ROOM.SHELF_TOP + height * 0.5, z], 34, [8, 32], 0);
+    // From the table's side, looking down a little onto the credenza: the reading chair in the corner beyond.
+    const top = ROOM.CREDENZA.top;
+    setPose(out, [x - 4.8, top + 3.2, z + 8.2], [x - 0.6, top + height * 0.5, z], 34, [8, 32], 0);
     fitNarrow(out, camera.aspect, 1.1, 0.6);
   },
   build() {
