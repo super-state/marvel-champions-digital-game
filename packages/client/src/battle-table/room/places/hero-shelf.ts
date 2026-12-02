@@ -157,21 +157,24 @@ function luminance(colour: number) {
  * instead (Adam, 2026-12-01, trying it on Spider-Man first: "remove it somehow, but still have his web coming out").
  * Not for every hero: on some (Iron Man) the figure is drawn over the bar, and starting below it cuts the figure.
  */
-const ART_BELOW_BAR: Readonly<Record<string, number>> = { "01001a": 0.132 };
+const ART_BELOW_BAR: Readonly<Record<string, number>> = {
+  "01001a": 0.132, // Spider-Man
+  "01019a": 0.128, // She-Hulk
+  "01029a": 0.129, // Iron Man
+  "01040a": 0.125, // Black Panther
+};
 const artTop = (hero: ShelfHero) => ART_BELOW_BAR[hero.code] ?? 0.1;
 
 /**
- * Heroes whose card's title bar is painted out of the art window (Adam, 2026-12-02: the first five the table deals,
- * after trying it on Spider-Man and Captain Marvel): the bar's rows as shares of the card's height, whether a figure is
- * drawn over the bar (Captain Marvel's hair) and must be kept, and how much to soften the painted strip. On those rows
+ * Heroes whose figure is drawn over the card's title bar, so the crop can't start below it (`ART_BELOW_BAR`, the rest of
+ * the five the table deals): the bar is painted out instead (Adam, 2026-12-02). The bar's rows as shares of the card's
+ * height, whether a figure is over the bar (Captain Marvel's hair) and must be kept, and how much to soften the painted
+ * strip. On those rows
  * each pixel (each that isn't the figure) is painted with the background just below the bar in its column, then the
  * strip is blurred so it reads as more of the background; a strip with a figure over it more, so the join is soft.
  */
 const BAR_PAINT: Readonly<Record<string, { rows: readonly [number, number]; figure: boolean; blur: number }>> = {
   "01010a": { rows: [0.09, 0.128], figure: true, blur: 3 }, // Captain Marvel: her hair is over the bar
-  "01019a": { rows: [0.09, 0.128], figure: false, blur: 1.5 }, // She-Hulk
-  "01029a": { rows: [0.09, 0.129], figure: false, blur: 1.5 }, // Iron Man
-  "01040a": { rows: [0.09, 0.125], figure: false, blur: 1.5 }, // Black Panther
 };
 
 /** Light, warm, yellow-leaning: hair and skin drawn over the bar, not the bar's black, white or stripe. */
