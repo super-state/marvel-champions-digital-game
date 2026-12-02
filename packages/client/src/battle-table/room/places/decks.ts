@@ -17,7 +17,7 @@
  */
 import * as THREE from "three";
 import { HEROES, type HeroId } from "../../model.js";
-import { STARTER, chosenDeck } from "../../decks/chosen-deck.js";
+import { STARTER, chooseDeck, chosenDeck } from "../../decks/chosen-deck.js";
 import type { CoreAspect } from "@mc/content";
 import { aspectIcon } from "../../decks/aspect-icon.js";
 import {
@@ -41,6 +41,7 @@ import { SHELF_RELEASES } from "./hero-catalogue.js";
 import { CASE, SHELF_LOOK, buildBoxes, buildCase, type ShelfBox } from "./hero-shelf.js";
 import { BOARD, SHELF_SORTS, orderHeroes, shelfFrame, shelfOf, spotOf, type ShelfSort } from "./hero-shelf-layout.js";
 import { furniturePlace } from "./place.js";
+import { sfx } from "../../sound.js";
 import { HERO_SEAT, seatPoint, seatPose, unseatPoint } from "./seats.js";
 import "./decks.css";
 
@@ -254,7 +255,7 @@ function showAsk() {
   if (eyebrow) eyebrow.textContent = request ? `Campaign · ${request.forName}` : "Marvel Champions";
   // No "Pick a hero" over the shelf: players know (Adam, 2026-12-01). Only Campaign's question and an empty search say
   // anything here.
-  if (hint) hint.textContent = shownCount ? (request ? "Pick a hero, then Play as" : "") : "No heroes match";
+  if (hint) hint.textContent = shownCount ? "" : "No heroes match";
 }
 
 const PREFS = "mc-hero-shelf";
@@ -499,21 +500,11 @@ function paint(focusKey?: string) {
   };
 
   const parts: HTMLElement[] = [head];
-  // Heroes & Decks is deck management, not choosing who to play (Adam, 2026-12-01): no Play as, no favourites, no
-  // "Playing" here. Campaign asking for a hero keeps its card as it was.
-  card.classList.toggle("bench-manage", !!bench && !request);
-  if (bench && !request) {
+  // One deck panel for Deck customization and Campaign (Adam, 2026-12-01: "a unified menu"): Campaign picks a deck
+  // from the same list and carries on with Continue, or edits it first; no Play as.
+  card.classList.toggle("bench-manage", !!bench);
+  if (bench) {
     parts.push(...manageDecks(bench));
-  } else if (bench) {
-    // Campaign asking for a hero: Play as carries on to the table.
-    const choose = el("button", "btn btn-primary bench-choose", `Play as ${bench.name}`);
-    choose.type = "button";
-    choose.dataset.bench = "choose";
-    choose.onclick = () => {
-      chooseHero(bench);
-      request?.picked(bench.id);
-    };
-    parts.push(choose, star);
   } else {
     const release = SHELF_RELEASES.find((each) => each.id === hero.release)?.name;
     parts.push(el("p", "bench-line", `Not on the table yet${release ? `: from ${release}` : ""}.`));
@@ -525,7 +516,7 @@ function paint(focusKey?: string) {
   if (picks) picks.inert = true;
   if (backBar) backBar.hidden = false;
   if (hint) hint.hidden = true;
-  focusWanted = focusKey ?? (bench ? (request ? "choose" : "deck:new") : request ? "favourite" : "");
+  focusWanted = focusKey ?? (bench ? (request ? "continue" : "deck:new") : request ? "favourite" : "");
   // The card and Back wait until the box has landed, rather than riding along with it off the shelf (Adam, 2026-11-28).
   showCard(box.fly >= 1);
 }
@@ -565,6 +556,21 @@ let building: BenchHero | null = null;
 /** A hero's decks, the most recently saved first. */
 const decksOf = (hero: BenchHero): SavedDeck[] =>
   store.list().filter((deck) => deck.identityCardId === hero.card.identityCardId);
+
+/** Campaign: the deck picked in the list for each hero (table hero id to deck id or STARTER), before Continue. */
+const pickedDecks = new Map<string, string>();
+function pickedDeck(hero: BenchHero): string {
+  const kept = pickedDecks.get(hero.id) ?? chosenDeck(hero.id);
+  return kept !== STARTER && store.get(kept)?.identityCardId === hero.card.identityCardId ? kept : STARTER;
+}
+/** A row pressed: Campaign picks that deck; Deck customization opens it. */
+function rowAction(hero: BenchHero, key: string): () => void {
+  return () => {
+    if (!request) return openDeck(hero, key);
+    pickedDecks.set(hero.id, key);
+    paint(`deck:${key}`);
+  };
+}
 
 /** How the saved decks are listed: last edited first (the default), by name, or in the player's own order. */
 type DeckOrder = "recent" | "name" | "custom";
@@ -652,7 +658,7 @@ function manageDecks(hero: BenchHero): HTMLElement[] {
     aspect: hero.card.starterAspect,
     line: `${ASPECT_NAMES[hero.card.starterAspect]} · ${cardCount(starter)} cards · as printed`,
     tag: "Can't be edited",
-    open: () => openDeck(hero, STARTER),
+    open: rowAction(hero, STARTER),
   });
 
   const saved = decksOf(hero);
@@ -701,7 +707,33 @@ function manageDecks(hero: BenchHero): HTMLElement[] {
   list.setAttribute("aria-label", "Your decks");
   fillList(list, hero, saved);
   parts.push(list);
+  if (request) parts.push(campaignActions(hero));
   return parts;
+}
+
+/** Campaign's foot of the panel: Edit this deck (the picked one), and Continue to the table with it. */
+function campaignActions(hero: BenchHero): HTMLElement {
+  const picked = pickedDeck(hero);
+  const bar = el("div", "bench-pick-actions");
+  const edit = el(
+    "button",
+    "btn btn-secondary bench-row-btn",
+    picked === STARTER ? "View this deck" : "Edit this deck",
+  );
+  edit.type = "button";
+  edit.dataset.bench = "edit-picked";
+  edit.onclick = () => openDeck(hero, picked);
+  const go = el("button", "btn btn-primary bench-continue", "Continue");
+  go.type = "button";
+  go.dataset.bench = "continue";
+  go.onclick = () => {
+    chooseDeck(hero.id, picked);
+    pickedDecks.delete(hero.id);
+    chooseHero(hero);
+    request?.picked(hero.id);
+  };
+  bar.append(edit, go);
+  return bar;
 }
 
 function fillList(list: HTMLElement, hero: BenchHero, saved: readonly SavedDeck[]) {
@@ -736,7 +768,7 @@ function fillList(list: HTMLElement, hero: BenchHero, saved: readonly SavedDeck[
         line,
         tag: null,
         warn: legal ? null : "Not legal yet",
-        open: () => openDeck(hero, deck.id),
+        open: rowAction(hero, deck.id),
         deck,
         drag: canDrag ? { list, hero } : undefined,
       });
@@ -873,6 +905,13 @@ function deckRow(spec: RowSpec): HTMLElement {
   open.append(aspectMark(spec.aspect), words);
   if (spec.tag) open.append(el("span", "bench-deck-tag", spec.tag));
   open.onclick = spec.open;
+  if (request && opened?.id) {
+    const bench = heroes.find((each) => each.id === opened!.id);
+    if (bench && pickedDeck(bench) === spec.key) {
+      row.classList.add("bench-deck-picked");
+      open.setAttribute("aria-pressed", "true");
+    } else open.setAttribute("aria-pressed", "false");
+  }
   row.append(open);
   if (deck) {
     if (spec.drag) row.prepend(dragGrip(row, deck, spec.drag.list, spec.drag.hero));
@@ -943,11 +982,17 @@ function deckMenu(deck: SavedDeck): HTMLElement {
       items[(i + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
     }
   };
-  // Opens upward when the list would cut it off at the foot.
+  // Laid over everything, under its "⋯" (above it when the window would cut it off), so the list's own scrolling
+  // never clips it.
   requestAnimationFrame(() => {
-    const list = menu.closest(".bench-decks");
-    if (list && menu.getBoundingClientRect().bottom > list.getBoundingClientRect().bottom)
-      menu.classList.add("bench-menu-up");
+    const more = menu.parentElement?.querySelector<HTMLElement>(".bench-more");
+    if (!more) return;
+    const at = more.getBoundingClientRect();
+    const tall = menu.offsetHeight;
+    const below = at.bottom + 6 + tall <= innerHeight - 8;
+    menu.style.top = `${below ? at.bottom + 6 : Math.max(8, at.top - 6 - tall)}px`;
+    menu.style.left = `${Math.max(8, at.right - menu.offsetWidth)}px`;
+    menu.style.visibility = "visible";
   });
   setTimeout(() =>
     document.addEventListener(
@@ -1010,10 +1055,11 @@ function openDeck(hero: BenchHero, deck: string) {
       aspects: TABLE_ASPECTS,
       store,
       backLabel: `‹ ${heading?.textContent ?? "Deck customization"}`,
-      onExit: () => {
+      onExit: (savedId) => {
         const was = building;
         building = null;
         if (!active || !was) return;
+        if (request && savedId) pickedDecks.set(was.id, savedId);
         // Back at the hero's card, its list fresh (a deck saved, duplicated or deleted), the focus on that deck.
         paint();
       },
@@ -1288,6 +1334,15 @@ export function mountBench(source?: { games(): Promise<readonly FinishedGame[] |
       picks.setAttribute("aria-label", "Heroes");
       card = el("section", "bench-card");
       card.setAttribute("aria-label", "Decks");
+      // The deck panel's buttons click like the deck builder's (Adam, 2026-12-01).
+      card.addEventListener(
+        "click",
+        (event) => {
+          const button = (event.target as HTMLElement | null)?.closest?.("button");
+          if (button && !button.disabled) sfx.play("select");
+        },
+        { capture: true },
+      );
       card.hidden = true;
       tag = el("p", "bench-tag");
       tag.hidden = true;

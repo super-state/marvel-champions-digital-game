@@ -32,6 +32,7 @@ import type { PadLayer } from "../pad/buttons.js";
 import { GAMEPAD_BUTTON } from "../pad/buttons.js";
 import { spatialPick, type FocusDirection } from "../pad/spatial.js";
 import { icon } from "../icons.js";
+import { sfx } from "../sound.js";
 import { aspectIcon } from "./aspect-icon.js";
 import rooftop from "../inherited/art/tabletop/rooftop.webp?url";
 import { cardArtUrl, PLAYER_BACK_URL } from "./card-art.js";
@@ -140,7 +141,7 @@ const TEMPLATE = `
       <div class="preview-card"><img id="preview-img" alt="" /></div>
       <h2 class="preview-name" id="preview-name"></h2>
       <p class="preview-count" id="preview-count"></p>
-      <section class="deck-curve" id="deck-curve" aria-label="The deck's costs and resources"></section>
+      <section class="deck-curve" id="deck-curve" aria-label="Deck analysis"></section>
     </aside>
 
     <aside class="tray" id="tray" aria-label="Your deck">
@@ -787,6 +788,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     while (quantityOf(draft, cardId) > n && canRemove(draft, cardId)) draft = removeCopy(draft, cardId);
     while (quantityOf(draft, cardId) < n && copiesLeft(draft, cardId) > 0) draft = addCopy(draft, cardId);
     if (draft === builder.draft) return;
+    sfx.play(quantityOf(draft, cardId) > quantityOf(builder.draft, cardId) ? "place" : "discard");
     change(draft);
     notice("");
     renderBuilder();
@@ -909,14 +911,30 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       ...(["physical", "mental", "energy", "wild"] as const).map((kind) =>
         h(
           "span",
-          { class: "curve-resource", "data-resource": kind, title: `${kind} resources` },
+          { class: "curve-resource", "data-resource": kind },
           icon(kind),
-          h("span", { text: String(chart.resources[kind]) }),
-          h("span", { class: "visually-hidden", text: ` ${kind}` }),
+          h("b", { text: String(chart.resources[kind]) }),
+          h("small", { text: kind[0]!.toUpperCase() + kind.slice(1) }),
         ),
       ),
     );
-    $("deck-curve").replaceChildren(h("h3", { text: "Cost" }), bars, resources);
+    // Deck analysis (Adam, 2026-12-01: "two separate sections really with what they are", a heading above both): what
+    // the cards cost, with a key for the two shades, then the resources the cards give when spent, each named.
+    const section = (title: string, line: string, ...body: (HTMLElement | null)[]) =>
+      h("section", { class: "analysis-part" }, h("h4", {}, title, h("span", { text: line })), ...body);
+    const key = h(
+      "p",
+      { class: "curve-key" },
+      h("i", { class: "curve-yours" }),
+      "Your picks",
+      h("i", { class: "curve-hero" }),
+      `${heroName(builder.draft.identityCardId)}'s own`,
+    );
+    $("deck-curve").replaceChildren(
+      h("h3", { text: "Deck analysis" }),
+      section("Cost", "cards at each cost", bars, key),
+      section("Resources", "what the cards pay when spent", resources),
+    );
   }
 
   /** Where each card of the deck sits now, by its place key, so a redraw can slide them to their new places. */
@@ -995,6 +1013,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     button.dataset.refused = "";
     button.addEventListener("animationend", () => delete button.dataset.refused, { once: true });
     notice(`${heroName(builder!.draft.identityCardId)}'s own cards stay in the deck.`);
+    sfx.play("error");
   }
 
   // ── Dragging cards between the deck and the card pool (Adam, 2026-12-01) ─────────────────────────────────────────
@@ -1033,6 +1052,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   function liftCard(h0: Held, x: number, y: number): void {
     const card = cardById(h0.cardId);
     if (!card) return;
+    sfx.play("draw");
     const rect = (h0.origin.querySelector("img") ?? h0.origin).getBoundingClientRect();
     const width = h0.origin.querySelector("img") ? rect.width : 150;
     const ghost = h("img", { class: "held-card", alt: "", draggable: "false" });
@@ -1094,6 +1114,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     if (!dropped || builder?.draft === before) {
       // Back where it came from; the outline goes as it lands.
       const home = h0.origin.isConnected ? (h0.origin.querySelector("img") ?? h0.origin).getBoundingClientRect() : null;
+      if (!dropped) sfx.play("whoosh");
       landHeld(ghost, home, () => delete h0.origin.dataset.lifted);
       return;
     }
@@ -1325,6 +1346,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       if (!sure || !builder) return;
     }
     if (result.draft !== builder.draft) change(result.draft);
+    sfx.play("confirm");
     // The old aspect's chip would show nothing now.
     if (builder.filter.source === "aspect") builder.filter = { ...builder.filter, source: null };
     const dialog = $<HTMLDialogElement>("aspect-dialog");
@@ -1377,9 +1399,11 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       const card = cardById(cardId);
       if (card && isOwnCard(builder.draft, card)) notice("The hero's own cards are fixed.");
       else notice("No more copies of that card can go in.");
+      sfx.play("error");
       return;
     }
     change(next);
+    sfx.play("place");
     notice("");
     renderBuilder();
     revealInDeck(cardId);
@@ -1392,9 +1416,11 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     if (!canRemove(builder.draft, cardId)) {
       const card = cardById(cardId);
       if (card && isOwnCard(builder.draft, card)) notice("The hero's own cards are fixed.");
+      sfx.play("error");
       return;
     }
     change(removeCopy(builder.draft, cardId));
+    sfx.play("discard");
     notice("");
     renderBuilder();
     if ($("zoom").hasAttribute("open")) renderZoom(cardId);
@@ -1404,6 +1430,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   function locked(): boolean {
     if (!builder?.readOnly) return false;
     notice("The starter deck can't be edited. Duplicate it to make your own.");
+    sfx.play("error");
     return true;
   }
 
@@ -1420,6 +1447,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     const last = builder.undo.pop();
     if (!last) return;
     builder.draft = last;
+    sfx.play("draw");
     notice("Undone.");
     renderBuilder();
   }
@@ -1484,6 +1512,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     $<HTMLInputElement>("deck-name").value = name;
     const legal = legalityOf(builder.draft).legal;
     notice(`${renamed ? "Renamed and saved" : "Saved"} as “${name}”${legal ? "." : " (not legal yet)."}`);
+    sfx.play("confirm");
   }
 
   function duplicate(): void {
@@ -1931,6 +1960,18 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   }
   if (!inRoom) document.addEventListener("keydown", (event) => void handleKey(event));
 
+  // A soft click for every other button here (filters, sorts, views, dialogs); the cards, the copies picker, Save,
+  // Undo and an aspect play their own (Adam, 2026-12-01: "add some sound ... clicking on stuff").
+  host.addEventListener(
+    "click",
+    (event) => {
+      const button = (event.target as HTMLElement | null)?.closest?.("button");
+      if (!button || button.disabled || button.getAttribute("aria-disabled") === "true") return;
+      if (button.closest("[data-deck-card], .row-qty, .aspect-tile, #deck-save, #deck-undo")) return;
+      sfx.play("select");
+    },
+    { capture: true },
+  );
   $("builder-back").addEventListener("click", () => void back());
   $("deck-save").addEventListener("click", () => void save());
   $("deck-undo").addEventListener("click", undo);

@@ -27,7 +27,7 @@ test("the table page opens in the room, Campaign goes to the shelf, and Rhino's 
 
   // The Core Set's box on the scenario shelf, up close, then a scenario in it: its villain box opens on the table. (Picked
   // from the keyboard here: the boxes' buttons are for keyboards and screen readers, and lie under the room the mouse
-  // clicks.) Then the hero shelf asks for a hero; Play as goes on to the table. Escape goes back a step at a time:
+  // clicks.) Then the hero shelf asks for a hero; Continue goes on to the table. Escape goes back a step at a time:
   // from the table to the heroes, from the heroes to the Core Set up close.
   await pickCoreScenario(page, "Rhino");
   await expect(page.locator("#shelf-play")).toHaveText("Play vs Rhino", { timeout: 30_000 });

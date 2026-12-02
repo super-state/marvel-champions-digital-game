@@ -498,10 +498,11 @@
   letter-spacing: 0.05em;
 }
 .bench-menu {
-  position: absolute;
-  z-index: 4;
-  top: calc(100% - 6px);
-  right: 6px;
+  position: fixed;
+  z-index: 40;
+  top: 0;
+  left: 0;
+  visibility: hidden;
   display: flex;
   flex-direction: column;
   min-width: 150px;
@@ -510,10 +511,6 @@
   border: 1px solid var(--line-strong);
   background: rgba(22, 26, 36, 0.98);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
-}
-.bench-menu.bench-menu-up {
-  top: auto;
-  bottom: calc(100% - 6px);
 }
 .room-panel .bench-menu-item {
   padding: 9px 12px;
@@ -536,4 +533,21 @@
 /* Nothing to say: no empty pill over the shelf. */
 .bench-hint:empty {
   display: none;
+}
+/* Campaign: the deck picked in the list, and Edit / Continue at the panel's foot (Adam, 2026-12-01). */
+.bench-deck-row.bench-deck-picked {
+  border-color: var(--gold);
+  background: rgba(242, 194, 48, 0.12);
+  box-shadow: inset 3px 0 0 var(--gold);
+}
+.bench-pick-actions {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.room-panel .bench-pick-actions .bench-continue {
+  min-width: 180px;
 }

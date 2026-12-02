@@ -479,6 +479,10 @@ test("in the card pool left click puts a copy in, right click takes one out, and
   await expect(total(page)).toHaveText("16 cards");
   await first.click({ button: "right", force: true }); // a full tile is aria-disabled for adding
   await expect(total(page)).toHaveText("15 cards");
+  // Each is heard: a card put in, a card taken out (Adam, 2026-12-01: "add some sound").
+  const heard = () =>
+    page.evaluate(() => (window as { __battleSounds?: { name: string }[] }).__battleSounds?.map((s) => s.name) ?? []);
+  await expect.poll(heard).toEqual(expect.arrayContaining(["place", "discard"]));
   // A right click on a card that isn't in the deck does nothing.
   await first.click({ button: "right", force: true }); // a full tile is aria-disabled for adding
   await expect(total(page)).toHaveText("15 cards");

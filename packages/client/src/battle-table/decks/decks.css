@@ -353,11 +353,50 @@ body.decks-page {
   background: #0d151dee;
 }
 .decks .deck-curve h3 {
-  margin: 0 0 10px;
-  color: var(--text-2);
-  font: 900 12px/1 var(--font-ui);
+  margin: 0 0 12px;
+  color: var(--text);
+  font: 900 13px/1 var(--font-ui);
   letter-spacing: 0.1em;
   text-transform: uppercase;
+}
+/* Deck analysis: two labelled parts, Cost and Resources, each with a line saying what it shows. */
+.decks .analysis-part + .analysis-part {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.decks .analysis-part h4 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 10px;
+  color: var(--gold);
+  font: 900 11px/1 var(--font-ui);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.decks .analysis-part h4 span {
+  color: var(--text-3);
+  font: 600 11px/1 var(--font-ui);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.decks .curve-key {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 0;
+  color: var(--text-3);
+  font: 600 11px/1 var(--font-ui);
+}
+.decks .curve-key i {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+.decks .curve-key i + i,
+.decks .curve-key i:not(:first-child) {
+  margin-left: 8px;
 }
 .decks .curve-bars {
   display: grid;
@@ -399,17 +438,26 @@ body.decks-page {
   font: 800 12px/1 var(--font-ui);
 }
 .decks .curve-resources {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
 }
 .decks .curve-resource {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 6px;
-  font: 900 15px/1 var(--font-ui);
+  gap: 4px;
+  padding: 8px 2px 7px;
+  border-radius: var(--r-md);
+  background: rgba(255, 255, 255, 0.05);
+}
+.decks .curve-resource b {
+  font: 900 16px/1 var(--font-ui);
+}
+.decks .curve-resource small {
+  color: var(--text-3);
+  font: 700 10px/1 var(--font-ui);
+  letter-spacing: 0.04em;
 }
 .decks .curve-resource svg {
   width: 20px;
