@@ -2011,7 +2011,11 @@ export class BattleModel {
         const forced =
           (ability?.trigger.kind === "response" || ability?.trigger.kind === "interrupt") && ability.trigger.forced;
         const type = cardOf(this.#game, e.instanceId)?.type ?? "";
-        if (forced && ENCOUNTER_TYPES.has(type) && !drones.has(e.instanceId)) {
+        // An ability that changes the activation in progress (Hysteria's extra boost card, an attack's +ATK) does its
+        // work later in that activation, outside its own frame: it is never idle (Hysteria was stamped "Nothing to do"
+        // on Goblin Nation's busiest table, `?scene=goblincrowd`, 2026-11-30, then dealt its boost card).
+        const changesActivation = JSON.stringify(ability?.effects ?? null).includes('"kind":"modifyAttack"');
+        if (forced && !changesActivation && ENCOUNTER_TYPES.has(type) && !drones.has(e.instanceId)) {
           const rest = events.slice(events.indexOf(e) + 1);
           const QUIET = new Set(["triggerEvent", "abilityUseRecorded", "windowOpened", "targetChosen", "optionChosen"]);
           const open = rest.findIndex((next) => !QUIET.has(next.type));

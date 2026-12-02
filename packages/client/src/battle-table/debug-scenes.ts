@@ -820,6 +820,57 @@ const SCENES: Record<string, Scene> = {
     encounterTop: ["01186", "02045", "02007"],
   },
   /**
+   * Regenerative Healing (Goblin Gimmicks) against the Green Goblin (stage I) on 5 damage: end the turn, he schemes
+   * (a quiet boost card), then it is revealed and heals him 2 (double his stage number): 11 health becomes 13.
+   */
+  regenerative: {
+    scenario: "mutagen-formula",
+    hero: { form: "alterEgo" },
+    villain: { damage: 5 },
+    clearMinions: true,
+    encounterTop: ["01186", "02036", "02024"],
+  },
+  /**
+   * Regenerative Healing with the Green Goblin undamaged: nothing to heal, so it gains surge and a Goblin Thrall is
+   * revealed after it. The surge must be seen to come from Regenerative Healing.
+   */
+  regenerativesurge: {
+    scenario: "mutagen-formula",
+    hero: { form: "alterEgo" },
+    clearMinions: true,
+    encounterTop: ["01186", "02036", "02024"],
+  },
+  /**
+   * Goblin Nation's busiest table (failure pattern 10): Mutagen Formula with Goblin Nation (+1 ATK to every Goblin),
+   * Goblin Reinforcements, Overrun and A Mess of Things out, six minions engaged (Goblin Knight, two Goblin Soldiers,
+   * a Goblin Thrall, Monster, Scorpion), Goblin Glider and Hysteria on the Green Goblin, Spider-Man with Black Cat and
+   * two upgrades. Every Goblin's ATK on the table must show Goblin Nation's +1.
+   */
+  goblincrowd: {
+    scenario: "mutagen-formula",
+    modules: ["goblin_gimmicks", "a_mess_of_things"],
+    hero: { form: "hero", damage: 2 },
+    villain: { damage: 4 },
+    clearMinions: true,
+    mainThreat: 3,
+    minions: [
+      { code: "02022" },
+      { code: "02023", damage: 1 },
+      { code: "02023" },
+      { code: "02024" },
+      { code: "02025", damage: 2 },
+      { code: "02038" },
+    ],
+    schemes: [
+      { code: "02027", threat: 2 },
+      { code: "02026", threat: 3 },
+      { code: "02028", threat: 4 },
+      { code: "02037", threat: 5 },
+    ],
+    villainAttachments: [{ code: "02019" }, { code: "02020" }],
+    play: [{ code: "01002" }, { code: "01008", counters: { web: 2 } }, { code: "01065" }],
+  },
+  /**
    * Risky Business with Collapsing Bridge in play (player report #320): its plate wears the crisis icon, the main
    * scheme's threat the same icon as its lock, and pointing at the main scheme stamps "Crisis" on the bridge.
    */

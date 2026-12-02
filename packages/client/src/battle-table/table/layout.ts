@@ -158,8 +158,22 @@ export function layout(this: BattleTable): void {
   if (!this._fittingPiles) this._pileSpread = null;
   const pileSpread = this._pileSpread ?? Math.min(w * 0.385, h * 0.75);
   const pileX = w * 0.5 + pileSpread;
-  const pileY = h * 0.505;
-  const base = this._point(pileX, pileY, 0.025);
+  // The hero's row and the player's piles step down into the room above the hand when a third row of schemes would
+  // come down onto the player's deck (worked out with the schemes, below; Adam, 2026-12-01: "you could have just moved
+  // the whole hero row down a bit ... there's definitely a gap between the card hand and the hero row").
+  const heroDrop = this._heroDrop;
+  const pileY = h * 0.505 + heroDrop;
+  // Stepped down, the piles stay on the same line along the table as when they stand in their usual place, so the
+  // player's deck keeps in line with the schemes' left edges and the discard pile with the encounter piles above it
+  // (Adam, 2026-12-01: "the edges ... should be the same ... like how we have it when we start out"). On screen the
+  // table widens towards the camera, so the same screen x lower down would bring them in from that line.
+  const pileXAt = (y: number) => {
+    if (!heroDrop) return pileX;
+    const usual = this._point(pileX, h * 0.505, 0.025);
+    return this._project(usual.x, 0.025, this._point(pileX, y, 0.025).z).x;
+  };
+  const pileXd = pileXAt(pileY);
+  const base = this._point(pileXd, pileY, 0.025);
   // The encounter deck and its discard pile are full size, like the player's. Until anything has been discarded the
   // deck stands level with the villain's row, in line with the minions; once there is a discard pile the deck steps
   // down the right towards the player's discard pile and the discard pile stands above it (Adam, 2026-11-24: "I'd
@@ -174,7 +188,7 @@ export function layout(this: BattleTable): void {
   // every card, so its top card reaches up the screen towards the encounter deck above it. Room is kept for it eight
   // cards at a time, so the table moves at most once every eight discards rather than a little with each one.
   const playerPileWidth = Math.min(w * 0.125, h * 0.125);
-  const playerPileScale = this._point(pileX + playerPileWidth, pileY, 0.025).x - base.x;
+  const playerPileScale = this._point(pileXd + playerPileWidth, pileY, 0.025).x - base.x;
   const discardRoomFor = Math.ceil(state.discard.length / 8) * 8;
   const discardTop = screenAt(
     base.x,
@@ -291,9 +305,15 @@ export function layout(this: BattleTable): void {
   // than one row at his middle and the rest up the mat (Adam, 2026-11-23).
   const schemeRows = Math.ceil(schemes.length / schemeColumns);
   const schemeDrop = ((schemeRows - 1) * schemeStep) / 2;
+  // In a block of three or more rows, the top row fills from the left: a fifth scheme stands top left, a sixth beside
+  // it on the right (Adam, 2026-12-01: "you could have kept the layout ... with the 2 columns, and you could have put
+  // the 5th one up at the top left ... the 6th one should go where that one is").
+  const topRowFromLeft = (i: number) => schemeRows >= 3 && Math.floor(i / schemeColumns) === schemeRows - 1;
+  const schemeRowsY: number[] = [];
   schemes.forEach((card, i) => {
     const position = schemeOrigin.clone();
-    position.x -= (i % schemeColumns) * schemeColumn;
+    const column = topRowFromLeft(i) ? schemeColumns - 1 - (i % schemeColumns) : i % schemeColumns;
+    position.x -= column * schemeColumn;
     position.z += schemeDrop - Math.floor(i / schemeColumns) * schemeStep;
     const projected = this._scratch.copy(position).project(this._camera);
     const x = (projected.x + 1) * w * 0.5;
@@ -302,7 +322,28 @@ export function layout(this: BattleTable): void {
     const right = (position.project(this._camera).x + 1) * w * 0.5;
     // An upright card among the schemes (the environment) stands a little smaller, so it is no taller than a row.
     poseEnemy(card, x, y, (right - x) * (card.landscape ? 1 : UPRIGHT_AMONG_SCHEMES));
+    if (i % schemeColumns === 0) schemeRowsY.push(y);
   });
+  // A third row of schemes reaches down towards the hero's row: the lowest row's threat label (half a row's step
+  // below its middle) must clear the top of the player's deck, so the hero's row and the piles step down by as much.
+  // Two rows never move it. Laid out again once with the new drop when it changes.
+  let wantedDrop = 0;
+  if (schemeRows >= 3) {
+    const [lowest, next] = [schemeRowsY[0]!, schemeRowsY[1]!];
+    const schemesBottom = lowest + (lowest - next) * 0.5;
+    const deckTop = h * 0.505 - playerPileWidth * 0.555 - playerPileWidth * 0.1;
+    wantedDrop = Math.max(0, Math.ceil(schemesBottom + h * 0.035 - deckTop));
+  }
+  if (Math.abs(wantedDrop - this._heroDrop) > 1 && !this._droppingHero) {
+    this._heroDrop = wantedDrop;
+    this._droppingHero = true;
+    try {
+      this._layout();
+    } finally {
+      this._droppingHero = false;
+    }
+    return;
+  }
   // Encounter cards dealt and still waiting to be revealed lie facedown at the right end of the minions' row (below).
   // A minion that comes out while some still wait (Sandman off the first of several) would land on top of them, so it
   // stands aside in the open space below them until they have all been revealed, then slides into the row (Adam,
@@ -391,13 +432,15 @@ export function layout(this: BattleTable): void {
       fullRoom(row.slice(0, -1)) <= rightOf(of) - left && roomPastSchemes(lastOne, of);
     // A row too long for the room first stands the piles out in the corner (above), full size; failing that they
     // shrink in place if that makes room for the row, or stay as they are while one minion stands past the schemes.
-    // Only minions that need two rows anyway have the piles both shrink and stand out, for the most room.
+    // Minions that need two rows anyway leave the piles as they are, full size and in line with the player's discard
+    // pile, as at the start of a game: shrunk and stood out in the corner they no longer lined up down the right
+    // (Adam, 2026-12-01: "the encounter deck should be in line with its discard, and the player discard should also
+    // be in that line, like how we have it when we start out").
     if (!oneRow(piles)) {
       const out = pilesOf(true, true);
       const small = pilesOf(false);
       if (oneRow(out)) piles = out;
       else if (oneRow(small)) piles = small;
-      else if (!leftFits(piles)) piles = pilesOf(false, true);
       encounterGoal = encounterPile(piles.deckY);
     }
     const right = rightOf(piles);
@@ -459,14 +502,35 @@ export function layout(this: BattleTable): void {
       const height = schemeScale * HEIGHT * Math.min(1, minions.shared / schemeScale);
       minions = block(Math.min(minionStep, height + label));
     }
-    for (const row of minions.rows) {
-      const size = Math.min(1, minions.shared / (enemyCardWidth * row.perPixel));
-      for (const one of row.sized) {
-        one.width = Math.min(one.width, minions.shared / row.perPixel);
-        one.across = one.width * one.footprint;
+    if (twoRows) {
+      // The two rows stand in columns along the table, each the same distance from the villain's edge, so the
+      // minions line up from row to row as the schemes do (Adam, 2026-12-01: "they aren't in line with each other").
+      // Laid out in screen pixels the nearer row, wider on screen, drifted out of line with the one behind it.
+      const nearest = minions.rows[0]!;
+      const gapW = rowGap * Math.min(1, minions.shared / (enemyCardWidth * nearest.perPixel)) * nearest.perPixel;
+      const edgeW = this._point(left, enemyRow, 0.05).x;
+      for (const row of minions.rows) {
+        const z = this._point(left, row.rowY, 0.05).z;
+        let cursor = edgeW + gapW;
+        for (const { card, tabs, footprint, width } of row.sized) {
+          const widthW = Math.min(width * row.perPixel, minions.shared);
+          const centerW = cursor + (widthW * footprint) / 2;
+          cursor += widthW * footprint + gapW;
+          const x = this._project(centerW + (widthW * TAB * tabs) / 2, 0.05, z).x;
+          const px = widthW / row.perPixel;
+          const { left: cardLeft, right: cardRight } = bounds(card, x, row.rowY, px, tabs);
+          poseEnemy(card, x - ((cardLeft + cardRight) / 2 - x), row.rowY, px);
+        }
       }
-      layRow(row, rowGap * size);
-    }
+    } else
+      for (const row of minions.rows) {
+        const size = Math.min(1, minions.shared / (enemyCardWidth * row.perPixel));
+        for (const one of row.sized) {
+          one.width = Math.min(one.width, minions.shared / row.perPixel);
+          one.across = one.width * one.footprint;
+        }
+        layRow(row, rowGap * size);
+      }
   }
   // Encounter cards dealt facedown before the villain phase lie right of the middle, on the open mat. Where cards in
   // play already stand there (a row of minions), they lie in the first clear spot further down instead, never on
@@ -501,8 +565,8 @@ export function layout(this: BattleTable): void {
     standing.push({
       left: w / 2 - half,
       right: w / 2 + half,
-      top: h * 0.532 - playWidth * HEIGHT * 0.5,
-      bottom: h * 0.532 + playWidth * HEIGHT * 0.62,
+      top: h * 0.532 + heroDrop - playWidth * HEIGHT * 0.5,
+      bottom: h * 0.532 + heroDrop + playWidth * HEIGHT * 0.62,
     });
   }
   // The piles at the mat's sides, each with its count below it: the player's deck and discard pile, and the
@@ -510,15 +574,15 @@ export function layout(this: BattleTable): void {
   // right edge of the player's deck (found playing Ultron, 2026-11-24).
   const pileHalf = playerPileWidth * 0.555;
   const pileLabel = h * 0.045;
-  const playerDeckRight = w * 0.5 - pileSpread + playerPileWidth / 2;
+  const playerDeckRight = w - pileXd + playerPileWidth / 2;
   standing.push(
     {
-      left: w * 0.5 - pileSpread - playerPileWidth / 2,
+      left: w - pileXd - playerPileWidth / 2,
       right: playerDeckRight,
       top: pileY - pileHalf - playerPileWidth * 0.1,
       bottom: pileY + pileHalf + pileLabel,
     },
-    { left: pileX - playerPileWidth / 2, right: w, top: discardTop, bottom: pileY + pileHalf + pileLabel },
+    { left: pileXd - playerPileWidth / 2, right: w, top: discardTop, bottom: pileY + pileHalf + pileLabel },
     ...[piles.deckY, ...(discarded ? [piles.discardY] : [])].map((y) => ({
       left: pileX - piles.width / 2,
       right: w,
@@ -744,7 +808,7 @@ export function layout(this: BattleTable): void {
     return center;
   });
   const first = centers[0]!;
-  const rowY = h * 0.532;
+  const rowY = h * 0.532 + heroDrop;
   const posePermanent = (card: TableCard, x: number, elevation: number) => {
     onBoard.add(card.id);
     if (card.id === state.staged?.id) {
@@ -962,9 +1026,9 @@ export function layout(this: BattleTable): void {
     } else this._pose(state.staged.id, x, y, playWidth * 1.12, 1.18, flat + 0.12);
   }
   const pileWidth = Math.min(w * 0.125, h * 0.125);
-  const discardGoal = { position: base.clone(), scale: this._point(pileX + pileWidth, pileY, 0.025).x - base.x };
-  const deckX = w * 0.5 - pileSpread,
-    deckY = h * 0.505;
+  const discardGoal = { position: base.clone(), scale: this._point(pileXd + pileWidth, pileY, 0.025).x - base.x };
+  const deckX = w - pileXd,
+    deckY = pileY;
   const deckCenter = this._point(deckX, deckY, 0.025);
   const deckGoal = {
     position: deckCenter,

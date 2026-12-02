@@ -115,7 +115,8 @@ fits none, it is a new pattern, so write it in. A fix that only fixes its one ca
 - **Seen:** Ultron's Drones crowded the villain's row; minions, schemes, health badges and waiting cards overlapped
   (PRs 100, 109, 113, 118, 219). Several attachments on one card (PRs 36, 37). Iron Man's "+1 ATK" and "+1 HP" lay
   over his printed DEF (playtest 2026-11-29): tokens are now placed off each kind of card's printed boxes
-  (`tokens3d.ts` `PRINTED`, checked by `token-places.test.ts`).
+  (`tokens3d.ts` `PRINTED`, checked by `token-places.test.ts`). Goblin Nation's busiest table (main scheme and four side schemes, 2026-11-30): a
+  third row of schemes lay on the player's deck; the hero's row now steps down below it (`e2e/battle-goblin-table.spec.ts`).
 - **Root cause:** the layout was sized for the last villain's busiest table.
 - **Ask:** what is the most this pack can put out at once: minions, side schemes, attachments on one card, cards
   under a card, counters of different kinds on one card?
