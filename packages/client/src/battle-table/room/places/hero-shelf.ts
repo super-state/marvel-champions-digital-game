@@ -161,59 +161,69 @@ const ART_BELOW_BAR: Readonly<Record<string, number>> = { "01001a": 0.132 };
 const artTop = (hero: ShelfHero) => ART_BELOW_BAR[hero.code] ?? 0.1;
 
 /**
- * Heroes whose figure is drawn over the card's title bar, so the crop can't simply start below it (Captain Marvel's
- * hair): the rows of the bar, as shares of the card's height. On those rows each pixel that isn't the figure is painted
- * over with the background just below the bar in its column, so the bar goes and the figure stays (Adam, 2026-12-02).
+ * Heroes whose card's title bar is painted out of the art window (Adam, 2026-12-02: the first five the table deals,
+ * after trying it on Spider-Man and Captain Marvel): the bar's rows as shares of the card's height, whether a figure is
+ * drawn over the bar (Captain Marvel's hair) and must be kept, and how much to soften the painted strip. On those rows
+ * each pixel (each that isn't the figure) is painted with the background just below the bar in its column, then the
+ * strip is blurred so it reads as more of the background; a strip with a figure over it more, so the join is soft.
  */
-const BAR_UNDER_FIGURE: Readonly<Record<string, readonly [number, number]>> = { "01010a": [0.09, 0.127] };
+const BAR_PAINT: Readonly<Record<string, { rows: readonly [number, number]; figure: boolean; blur: number }>> = {
+  "01010a": { rows: [0.09, 0.128], figure: true, blur: 3 }, // Captain Marvel: her hair is over the bar
+  "01019a": { rows: [0.09, 0.128], figure: false, blur: 1.5 }, // She-Hulk
+  "01029a": { rows: [0.09, 0.129], figure: false, blur: 1.5 }, // Iron Man
+  "01040a": { rows: [0.09, 0.125], figure: false, blur: 1.5 }, // Black Panther
+};
 
 /** Light, warm, yellow-leaning: hair and skin drawn over the bar, not the bar's black, white or stripe. */
 const figureLike = (r: number, g: number, b: number) => r > 150 && g > 110 && r - b > 50 && g - b > 25;
 
 const clearedScans = new Map<string, HTMLCanvasElement>();
-/** The hero's card with the title bar painted out from behind the figure (`BAR_UNDER_FIGURE`), or the card as it is. */
+/** The hero's card with the title bar painted out (`BAR_PAINT`), or the card as it is. */
 function artOf(hero: ShelfHero, scan: HTMLImageElement): HTMLImageElement | HTMLCanvasElement {
-  const bar = BAR_UNDER_FIGURE[hero.code];
-  if (!bar) return scan;
+  const paint = BAR_PAINT[hero.code];
+  if (!paint) return scan;
   const done = clearedScans.get(hero.code);
   if (done) return done;
   const w = scan.naturalWidth || scan.width;
   const h = scan.naturalHeight || scan.height;
   const [cv, g] = canvas(w, h);
   g.drawImage(scan, 0, 0);
-  const y0 = Math.floor(h * bar[0]);
-  const y1 = Math.ceil(h * bar[1]);
-  const band = g.getImageData(0, y0, w, y1 - y0 + 2);
-  const px = band.data;
-  const at = (x: number, y: number) => (y * w + x) * 4;
+  const y0 = Math.floor(h * paint.rows[0]);
+  const y1 = Math.ceil(h * paint.rows[1]);
   const rows = y1 - y0;
-  // The figure's pixels on the bar's rows, widened by one so its own outline stays with it.
+  const band = g.getImageData(0, y0, w, rows + 2);
+  const px = band.data;
+  const original = px.slice();
+  const at = (x: number, y: number) => (y * w + x) * 4;
+  // The figure's pixels on the bar's rows, widened by one so its own outline stays with it, and only where the figure
+  // carries on below the bar (the bar's own yellow stripe isn't the figure).
   const figure = new Uint8Array(w * rows);
-  for (let y = 0; y < rows; y++)
+  if (paint.figure) {
+    const goesOn = (x: number) => {
+      for (let dx = -4; dx <= 4; dx++) {
+        const i = at(Math.min(w - 1, Math.max(0, x + dx)), rows + 1);
+        if (figureLike(px[i]!, px[i + 1]!, px[i + 2]!)) return true;
+      }
+      return false;
+    };
     for (let x = 0; x < w; x++) {
-      const i = at(x, y);
-      if (!figureLike(px[i]!, px[i + 1]!, px[i + 2]!)) continue;
-      for (let dy = -1; dy <= 1; dy++)
-        for (let dx = -1; dx <= 1; dx++) {
-          const yy = y + dy;
-          const xx = x + dx;
-          if (yy >= 0 && yy < rows && xx >= 0 && xx < w) figure[yy * w + xx] = 1;
-        }
+      if (!goesOn(x)) continue;
+      for (let y = 0; y < rows; y++) {
+        const i = at(x, y);
+        if (!figureLike(px[i]!, px[i + 1]!, px[i + 2]!)) continue;
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dx = -1; dx <= 1; dx++) {
+            const yy = y + dy;
+            const xx = x + dx;
+            if (yy >= 0 && yy < rows && xx >= 0 && xx < w) figure[yy * w + xx] = 1;
+          }
+      }
     }
-  // Only where the figure carries on below the bar: the bar's own yellow (a stripe in it) isn't the figure.
-  const goesOn = (x: number) => {
-    for (let dx = -4; dx <= 4; dx++) {
-      const xx = Math.min(w - 1, Math.max(0, x + dx));
-      const i = at(xx, rows + 1);
-      if (figureLike(px[i]!, px[i + 1]!, px[i + 2]!)) return true;
-    }
-    return false;
-  };
+  }
   for (let x = 0; x < w; x++) {
     const below = at(x, rows + 1);
-    const keep = goesOn(x);
     for (let y = 0; y < rows; y++) {
-      if (keep && figure[y * w + x]) continue;
+      if (figure[y * w + x]) continue;
       const i = at(x, y);
       px[i] = px[below]!;
       px[i + 1] = px[below + 1]!;
@@ -221,6 +231,19 @@ function artOf(hero: ShelfHero, scan: HTMLImageElement): HTMLImageElement | HTML
     }
   }
   g.putImageData(band, 0, y0);
+  // Soften the painted strip (and a few rows into the art, so there's no edge), then put the figure back sharp.
+  const [soft, sg] = canvas(w, rows + 12);
+  sg.filter = `blur(${paint.blur}px)`;
+  sg.drawImage(cv, 0, y0 - 2, w, rows + 12, 0, 0, w, rows + 12);
+  g.drawImage(soft, 0, 2, w, rows + 4, 0, y0, w, rows + 4);
+  if (paint.figure) {
+    const after = g.getImageData(0, y0, w, rows);
+    for (let k = 0; k < figure.length; k++) {
+      if (!figure[k]) continue;
+      for (let c = 0; c < 3; c++) after.data[k * 4 + c] = original[k * 4 + c]!;
+    }
+    g.putImageData(after, 0, y0);
+  }
   clearedScans.set(hero.code, cv);
   return cv;
 }
