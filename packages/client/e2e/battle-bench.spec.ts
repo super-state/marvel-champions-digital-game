@@ -36,7 +36,7 @@ async function padTo(page: Page, direction: number, name: RegExp, max = 8): Prom
   expect(await focused(page)).toMatch(name);
 }
 
-test.describe("battle table: Deck customization at the bench", () => {
+test.describe("battle table: Deck Building at the bench", () => {
   test("by keyboard: bring Captain Marvel up close, open her decks, and go back", async ({ page }) => {
     test.setTimeout(180_000);
     await page.goto("/battle/?unlock");
@@ -44,7 +44,7 @@ test.describe("battle table: Deck customization at the bench", () => {
     await page.keyboard.press("x");
     await expect(page.getByRole("navigation", { name: "Main menu" })).toBeVisible();
     await page.waitForTimeout(400);
-    await keyTo(page, "ArrowDown", /^Deck customization/);
+    await keyTo(page, "ArrowDown", /^Deck Building/);
     expect(await focused(page)).not.toMatch(/Coming soon/);
     await page.keyboard.press("Enter");
     await at(page, "decks");
@@ -219,7 +219,7 @@ test.describe("battle table: Deck customization at the bench", () => {
     await nudge(page, PAD.a);
     await expect(page.getByRole("navigation", { name: "Main menu" })).toBeVisible();
     await page.waitForTimeout(400);
-    await padTo(page, PAD.down, /^Deck customization/);
+    await padTo(page, PAD.down, /^Deck Building/);
     await nudge(page, PAD.a);
     await at(page, "decks");
     await expect.poll(() => focused(page)).toBe("Spider-Man");

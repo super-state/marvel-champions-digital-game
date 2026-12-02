@@ -82,7 +82,7 @@ test.describe("battle table: the room", () => {
     // Held back for release (Adam, 2026-11-28): Free Play, Heroes & Decks and Trophies & Stats stay on the menu as
     // "Coming soon", and choosing one goes nowhere. Campaign and Settings are the only ways in.
     await expect(menu.locator('[aria-disabled="true"]')).toHaveCount(3);
-    for (const name of [/^Free Play/, /^Deck customization/, /^Trophies & Stats/])
+    for (const name of [/^Free Play/, /^Deck Building/, /^Trophies & Stats/])
       await expect(menu.getByRole("button", { name })).toContainText("Coming soon");
     await page.keyboard.press("ArrowUp");
     await expect.poll(() => focused(page)).toMatch(/^Trophies & Stats/);
@@ -92,7 +92,7 @@ test.describe("battle table: the room", () => {
     await expect(menu).toBeVisible();
 
     // Campaign: the scenario shelf. The Core Set up close, Rhino; the hero shelf asks for a hero, the same deck panel as
-    // Deck customization opens with her starter deck picked, and Continue goes on to the table. Escape goes back one step at a time: to the heroes, to the Core Set up close, to the shelf, to the
+    // Deck Building opens with her starter deck picked, and Continue goes on to the table. Escape goes back one step at a time: to the heroes, to the Core Set up close, to the shelf, to the
     // doorway.
     for (let i = 0; i < 5 && !(await focused(page)).startsWith("Campaign"); i++) await page.keyboard.press("ArrowUp");
     await expect.poll(() => focused(page)).toMatch(/^Campaign/);

@@ -70,7 +70,7 @@ export const decks = furniturePlace({
   // Drawn backed onto the left wall, stood on the back wall behind the games table (`seats.ts`).
   seat: HERO_SEAT,
   backdrop: true,
-  label: "Deck customization",
+  label: "Deck Building",
   promise: "a deck box for each hero, and the card binder to build decks with.",
   view(out, aspect) {
     // Square on to the shelf, near enough that it fills the screen's width (clear of the title in the top corner). A
@@ -251,7 +251,7 @@ export function askForHero(ask: HeroRequest | null) {
 let heading: HTMLElement | null = null;
 let eyebrow: HTMLElement | null = null;
 function showAsk() {
-  if (heading) heading.textContent = request ? "Pick your hero" : "Deck customization";
+  if (heading) heading.textContent = request ? "Pick your hero" : "Deck Building";
   if (eyebrow) eyebrow.textContent = request ? `Campaign · ${request.forName}` : "Marvel Champions";
   // No "Pick a hero" over the shelf: players know (Adam, 2026-12-01). Only Campaign's question and an empty search say
   // anything here.
@@ -500,7 +500,7 @@ function paint(focusKey?: string) {
   };
 
   const parts: HTMLElement[] = [head];
-  // One deck panel for Deck customization and Campaign (Adam, 2026-12-01: "a unified menu"): Campaign picks a deck
+  // One deck panel for Deck Building and Campaign (Adam, 2026-12-01: "a unified menu"): Campaign picks a deck
   // from the same list and carries on with Continue, or edits it first; no Play as.
   card.classList.toggle("bench-manage", !!bench);
   if (bench) {
@@ -563,7 +563,7 @@ function pickedDeck(hero: BenchHero): string {
   const kept = pickedDecks.get(hero.id) ?? chosenDeck(hero.id);
   return kept !== STARTER && store.get(kept)?.identityCardId === hero.card.identityCardId ? kept : STARTER;
 }
-/** A row pressed: Campaign picks that deck; Deck customization opens it. */
+/** A row pressed: Campaign picks that deck; Deck Building opens it. */
 function rowAction(hero: BenchHero, key: string): () => void {
   return () => {
     if (!request) return openDeck(hero, key);
@@ -1054,7 +1054,7 @@ function openDeck(hero: BenchHero, deck: string) {
       heroes: heroes.map((each) => each.card.identityCardId),
       aspects: TABLE_ASPECTS,
       store,
-      backLabel: `‹ ${heading?.textContent ?? "Deck customization"}`,
+      backLabel: `‹ ${heading?.textContent ?? "Deck Building"}`,
       onExit: (savedId) => {
         const was = building;
         building = null;
