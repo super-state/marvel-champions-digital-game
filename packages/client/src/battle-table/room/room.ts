@@ -463,11 +463,15 @@ function buildWalls() {
   const planks = tableWood!.clone();
   planks.repeat.set(5, 3);
   planks.needsUpdate = true;
-  const plankWall = new THREE.MeshStandardMaterial({ map: planks, color: 0x9a8070, roughness: 0.85 });
+  // Planks a shade or two paler than the table's, so the walls give back the light the room has.
+  const plankWall = new THREE.MeshStandardMaterial({ map: planks, roughness: 0.8 });
+  plankWall.color.setRGB(1.55, 1.38, 1.22);
   const backPlanks = tableWood!.clone();
   backPlanks.repeat.set(3, 3);
   backPlanks.needsUpdate = true;
-  backWall!.material = new THREE.MeshStandardMaterial({ map: backPlanks, color: 0x9a8070, roughness: 0.85 });
+  const backPlank = new THREE.MeshStandardMaterial({ map: backPlanks, roughness: 0.8 });
+  backPlank.color.copy(plankWall.color);
+  backWall!.material = backPlank;
   const skirting = new THREE.MeshStandardMaterial({ color: 0x1c130d, roughness: 0.7 });
   for (const side of [-1, 1]) {
     // One-sided, facing in: a camera standing back past the doorway sees through them.
@@ -497,7 +501,8 @@ function buildWalls() {
   roofBoards.repeat.set(2 / span, 6 / length);
   roofBoards.rotation = Math.PI / 2;
   roofBoards.needsUpdate = true;
-  const roof = new THREE.MeshStandardMaterial({ map: roofBoards, color: 0x8a6c58, roughness: 0.85 });
+  const roof = new THREE.MeshStandardMaterial({ map: roofBoards, roughness: 0.8 });
+  roof.color.setRGB(1.45, 1.3, 1.15);
   const frames: THREE.Group[] = [];
   for (const side of [-1, 1]) {
     const frame = new THREE.Group();
@@ -529,12 +534,10 @@ function buildWalls() {
     const purlin = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, length), skirting);
     purlin.position.set(side * (half - 0.25), knee - 0.25, middleZ);
     soft(purlin);
-    overhead.push(purlin);
   }
   const ridgeBeam = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.6, length), skirting);
   ridgeBeam.position.set(0, ridge - 0.3, middleZ);
   soft(ridgeBeam);
-  overhead.push(ridgeBeam);
 
   // The loft windows, in the left-hand slope: each a deep reveal of pale plaster running up through the roof to a
   // pane of sky, with a sash. Daylight comes in through the big one, over the table, and falls on the table top.
@@ -575,7 +578,6 @@ function buildWalls() {
     }
     left.add(win);
     win.traverse((o) => o.layers.set(BACKDROP));
-    overhead.push(win);
     if (i) continue;
     // The light through the big one: from its opening, the way the sun comes in, down onto the table.
     left.updateMatrixWorld(true);
@@ -641,19 +643,6 @@ function buildWalls() {
     glow.target.position.set(side * (half - 1), -2, -1);
     scene.add(glow, glow.target);
   }
-}
-
-/**
- * The beams and the loft windows up in the ceiling: the slopes themselves face only down into the room, but these are
- * solid, so the bench's camera, up past the ceiling while the hero shelf's case grows to its full size there
- * (`places/decks.ts`), would see them from above. Nothing else stands where the case grows: the scenario cabinet, the
- * painting (flat to the wall) and the bookcase on the right-hand wall are all clear of it.
- */
-const overhead: THREE.Object3D[] = [];
-
-/** The hero shelf's case now reaches `half` either side of its middle: the beams and windows go once it has grown. */
-export function fitBesideShelf(half: number) {
-  for (const each of overhead) each.visible = half < 3.4;
 }
 
 /** The fitted bookcase's shelves: their heights above the floor, lowest first. */

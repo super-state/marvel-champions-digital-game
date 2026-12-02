@@ -322,7 +322,7 @@ press.onclick = showMenu;
 function doorway(out: Pose, aspect: number): Pose {
   const narrow = aspect < 1;
   if (narrow) setPose(out, [0, 8.6, 27], [0, -1.2, -2], 64, [34, 80], 0);
-  else setPose(out, [12.5, 7.6, 23], [-3.5, 0.6, -3.5], 54, [30, 80], 0);
+  else setPose(out, [12.5, 5.2, 22], [-3.5, 2.6, -3.5], 56, [44, 110], 0);
   return fitNarrow(out, aspect, 1.6, 0.32);
 }
 

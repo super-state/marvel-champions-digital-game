@@ -34,12 +34,21 @@ import { TABLE_ASPECTS } from "../../decks/table-pool.js";
 import type { FinishedGame } from "../../record/game.js";
 import { spatialPick, type FocusDirection } from "../../pad/spatial.js";
 import { camera, setPose } from "../camera.js";
-import { ROOM, pointer, raycaster, renderer, say, fitBesideShelf } from "../room.js";
+import { ROOM, pointer, raycaster, renderer, say } from "../room.js";
 import { PULL, closeSpot, pullForward, sway } from "./close-up.js";
 import { followHero } from "./free-play.js";
 import { SHELF_RELEASES } from "./hero-catalogue.js";
 import { CASE, SHELF_LOOK, buildBoxes, buildCase, type ShelfBox } from "./hero-shelf.js";
-import { BOARD, SHELF_SORTS, orderHeroes, shelfFrame, shelfOf, spotOf, type ShelfSort } from "./hero-shelf-layout.js";
+import {
+  BOARD,
+  SHELF_SORTS,
+  orderHeroes,
+  shelfFrame,
+  shelfOf,
+  spotOf,
+  type BoxSize,
+  type ShelfSort,
+} from "./hero-shelf-layout.js";
 import { furniturePlace } from "./place.js";
 import { HERO_SEAT, seatPoint, seatPose, unseatPoint } from "./seats.js";
 import "./decks.css";
@@ -48,66 +57,45 @@ import "./decks.css";
 const frame = shelfFrame(ROOM.CREDENZA.top);
 
 /**
- * The hero shelf's size in the room. Drawn at the size where a box reads at the bench, it stands this much smaller while
- * the camera is anywhere else, so from the room a deck box is a deck box beside the radio and the scenario boxes (Adam,
- * 2026-12-02: "one deck is bigger than the radio"), and grows back to its full size as the camera comes to the bench,
- * so the bench looks just as it always has ("perfect when you're looking and picking your hero ... don't change that").
- * A third of its full size since the room's redesign (it was a quarter): a display cabinet on its base cabinet beside
- * the scenario cabinet, a box about the size of a scenario pack, still well under the radio. It grows and shrinks about
- * the foot of the bookcase, standing on its base cabinet (`ROOM.CREDENZA`).
+ * The hero shelf's size in the room. It is drawn at the size where a box reads at the bench, and stands this much
+ * smaller in the room, always: a display case built in to the back wall beside the scenario cabinet, a deck box about
+ * the size of a scenario pack (Adam, 2026-12-02: "one deck is bigger than the radio"). The bench camera comes in by as
+ * much as the shelf is smaller (`view`), so the bench looks just as it always has ("perfect when you're looking and
+ * picking your hero ... don't change that"); until the room's redesign the shelf grew to full size as the camera came
+ * instead, which kept anything from standing beside it.
  */
 const SHELF_SCALE = 0.33;
+/** The foot of the bookcase, in its own frame: the shelf is made smaller about it. */
 const PIVOT = new THREE.Vector3(CASE.back, frame.bottom, CASE.z);
-/** The size the shelf stands at now (`SHELF_SCALE` to 1), and what grows and shrinks with it. */
-let shelfSize = SHELF_SCALE;
-const shelves: THREE.Group[] = [];
-const caseLights: { light: THREE.PointLight | THREE.SpotLight; intensity: number; distance: number }[] = [];
 
-/** Stands the shelf (and the bench under it) at `size` of its full size. */
-function sizeShelf(size: number) {
-  shelfSize = size;
-  for (const g of shelves) {
-    g.scale.setScalar(size);
-    g.position.copy(PIVOT).multiplyScalar(1 - size);
-  }
-  // The ceiling's beams and windows are put away once it has grown up past them.
-  fitBesideShelf(((CASE.width + 1) / 2) * size);
-  // The bookcase's own lights stand nearer as it shrinks: kept as bright on it.
-  for (const { light, intensity, distance } of caseLights) {
-    light.intensity = intensity * size ** light.decay;
-    if (distance) light.distance = distance * size;
-  }
+/** A point in the shelf's own full-size frame, into the room's (in place). */
+function shelfToRoom(v: THREE.Vector3): THREE.Vector3 {
+  return seatPoint(v.sub(PIVOT).multiplyScalar(SHELF_SCALE).add(PIVOT), HERO_SEAT);
 }
 
-/**
- * Full size while the camera is at the bench or on its way there, room size otherwise: the shelf grows and shrinks in
- * step with the camera's move (`progress`, 0 as it sets off to 1 on arrival), never on a timer of its own, so it doesn't
- * pop up huge while the camera is still across the room (Adam, 2026-12-02). A cut (the menu's) is a move done at once:
- * the shelf is its new size the moment the picture changes, under the cut's softness.
- */
-let fullGoal = false;
-let sizeFrom = SHELF_SCALE;
-export function fitShelf(full: boolean, progress: number) {
-  if (full !== fullGoal) {
-    fullGoal = full;
-    sizeFrom = shelfSize;
-  }
-  const goal = full ? 1 : SHELF_SCALE;
-  const along = sizeFrom + (goal - sizeFrom) * Math.min(1, Math.max(0, progress));
-  // Only ever towards the goal: a move that sets off with the goal unchanged (the bench from the menu's view of it)
-  // starts again from 0 without shrinking back what already grew.
-  const size = full ? Math.max(shelfSize, along) : Math.min(shelfSize, along);
-  if (size !== shelfSize) sizeShelf(size);
-  // For checks on the dev table: the shelf's size each frame, and the move it follows.
-  if (import.meta.env.DEV) (window as unknown as { __shelfFit?: object }).__shelfFit = { size, full, progress };
+/** A point in the room, into the shelf's own full-size frame (in place). */
+function roomToShelf(v: THREE.Vector3): THREE.Vector3 {
+  return unseatPoint(v, HERO_SEAT).sub(PIVOT).divideScalar(SHELF_SCALE).add(PIVOT);
 }
 
-/** A group for the shelf's things, drawn at full size and stood at the shelf's size now. */
+/** A box's measure at the shelf's size in the room. */
+const roomSize = (size: BoxSize): BoxSize => ({
+  across: size.across * SHELF_SCALE,
+  tall: size.tall * SHELF_SCALE,
+  deep: size.deep * SHELF_SCALE,
+});
+
+/** Stands a group of the shelf's things, drawn at full size, at the shelf's size in the room. */
+function shrink(g: THREE.Group) {
+  g.scale.setScalar(SHELF_SCALE);
+  g.position.copy(PIVOT).multiplyScalar(1 - SHELF_SCALE);
+}
+
+/** A group for the shelf's things, drawn at full size and stood at the shelf's size in the room. */
 function shelfGroup(parent: THREE.Group): THREE.Group {
   const g = new THREE.Group();
   parent.add(g);
-  shelves.push(g);
-  sizeShelf(shelfSize);
+  shrink(g);
   return g;
 }
 
@@ -141,8 +129,12 @@ export const decks = furniturePlace({
     // In the shelf's own coordinates (`seats.ts`): x runs out from the wall, so the room's z, less HERO_SEAT.z. The
     // camera never stands back past the far side of the games table: on a screen too narrow to fit the shelf from in
     // front of it, it looks wider instead.
+    // Worked out at the shelf's full size, then the whole pose made smaller about the shelf's foot with it: the room's
+    // limits (the table's near and far edges, its top) are taken into that frame first.
+    const outFromWall = (roomZ: number) => PIVOT.x + (roomZ - HERO_SEAT.z - PIVOT.x) / SHELF_SCALE;
+    const upFromFoot = (roomY: number) => PIVOT.y + (roomY - PIVOT.y) / SHELF_SCALE;
     const at = CASE.back + CASE.depth;
-    const nearestLamp = ROOM.TABLE_Z + ROOM.TABLE_DEPTH / 2 - HERO_SEAT.z;
+    const nearestLamp = outFromWall(ROOM.TABLE_Z + ROOM.TABLE_DEPTH / 2);
     const across = 0.9;
     const upDown: [number, number] = [-0.92, 0.8];
     const half = (CASE.width + 0.8) / (2 * across);
@@ -161,22 +153,27 @@ export const decks = furniturePlace({
     const y = aimTop - scroll;
     // High enough to see the shelf over the games table's near edge (its back edge, the room's z = TABLE_Z -
     // TABLE_DEPTH / 2, its top at 0).
-    const tableEdge = ROOM.TABLE_Z - ROOM.TABLE_DEPTH / 2 - HERO_SEAT.z;
+    const tableEdge = outFromWall(ROOM.TABLE_Z - ROOM.TABLE_DEPTH / 2);
     const lowest = Math.max(bottom + 0.2, y - distance * tanV);
-    const overTable = (0.4 - lowest) / (at - tableEdge);
+    const overTable = (upFromFoot(0.4) - lowest) / (at - tableEdge);
     const height = Math.max(y + 0.8, lowest + overTable * -distance);
     setPose(out, [at + distance, height, CASE.z], [at, y, CASE.z], fov, [distance + 4, distance + 40], 0);
+    out.pos.sub(PIVOT).multiplyScalar(SHELF_SCALE).add(PIVOT);
+    out.at.sub(PIVOT).multiplyScalar(SHELF_SCALE).add(PIVOT);
+    out.fogNear *= SHELF_SCALE;
+    out.fogFar *= SHELF_SCALE;
     seatPose(out, HERO_SEAT);
   },
   furniture(group) {
     // The hero shelf: the bookcase now, its boxes once the bench is filled (`mountBench`).
     const shelf = shelfGroup(group);
     buildCase(shelf, frame);
+    // The bookcase's own lights stand nearer at its size in the room: kept as bright on it.
     shelf.traverse((each) => {
-      if (each instanceof THREE.PointLight || each instanceof THREE.SpotLight)
-        caseLights.push({ light: each, intensity: each.intensity, distance: each.distance });
+      if (!(each instanceof THREE.PointLight || each instanceof THREE.SpotLight)) return;
+      each.intensity *= SHELF_SCALE ** each.decay;
+      if (each.distance) each.distance *= SHELF_SCALE;
     });
-    sizeShelf(shelfSize);
   },
 });
 
@@ -1143,7 +1140,7 @@ function screenRect(box: Box) {
   for (const x of [-deep / 2, deep / 2])
     for (const y of [-tall / 2, tall / 2])
       for (const z of [-across / 2, across / 2]) {
-        seatPoint(corner.set(x, y, z).add(box.mesh.position), HERO_SEAT).project(camera);
+        shelfToRoom(corner.set(x, y, z).add(box.mesh.position)).project(camera);
         const px = ((corner.x + 1) / 2) * innerWidth;
         const py = ((1 - corner.y) / 2) * innerHeight;
         left = Math.min(left, px);
@@ -1417,12 +1414,13 @@ export function mountBench(source?: { games(): Promise<readonly FinishedGame[] |
         box.mesh.visible = box.size01 > 0.02;
         box.mesh.scale.setScalar(Math.max(0.001, box.size01));
         if (up) {
-          unseatPoint(closeSpot(box.size, closeAt, pairLeft()), HERO_SEAT);
+          // Up close at its size in the room, then back into the shelf's full-size frame.
+          roomToShelf(closeSpot(roomSize(box.size), closeAt, pairLeft()));
           // Off the shelf the way a scenario box comes (`pullForward`): from wherever it is, towards you, then across
           // to its place, square to you; no swoop over the top, no spin.
           if (box.fly === 0) box.from.copy(box.mesh.position);
           box.fly = Math.min(1, box.fly + dt / PULL);
-          unseatPoint(eye.copy(camera.position), HERO_SEAT);
+          roomToShelf(eye.copy(camera.position));
           pullForward(box.mesh.position, box.from, closeAt, eye, box.fly);
           box.mesh.rotation.set(0, 0, 0);
           box.mesh.scale.setScalar(1);
