@@ -89,6 +89,11 @@ export interface DeckScreenOptions {
   readonly backLabel?: string;
   /** In the room: the builder has been left (Back, or the deck deleted), with the deck it last saved, if any. */
   readonly onExit?: (savedId: string | null) => void;
+  /**
+   * In the room: true while a deck is being picked for a game (Campaign's deck choice). Save then reads "Save and
+   * continue" and hands back to the deck choice with the deck saved (Adam, 2026-12-02); Deck Building keeps Save.
+   */
+  readonly picking?: () => boolean;
 }
 
 export interface DeckScreen {
@@ -1474,7 +1479,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       : duplicateButton.disabled
         ? "Save the deck first"
         : "Save a copy under a new name";
-    $("deck-save").textContent = readOnly ? "Exit" : "Save";
+    $("deck-save").textContent = readOnly ? "Exit" : options.picking?.() ? "Save and continue" : "Save";
     $("deck-delete").hidden = readOnly;
     $("deck-undo").hidden = readOnly;
     $<HTMLInputElement>("deck-name").readOnly = readOnly;
@@ -1518,6 +1523,8 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     const legal = legalityOf(builder.draft).legal;
     notice(`${renamed ? "Renamed and saved" : "Saved"} as “${name}”${legal ? "." : " (not legal yet)."}`);
     sfx.play("confirm");
+    // Picking a deck for a game: saved, back to the deck choice with this deck picked.
+    if (inRoom && options.picking?.()) goToHeroes();
   }
 
   function duplicate(): void {

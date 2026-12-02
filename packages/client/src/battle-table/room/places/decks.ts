@@ -1111,6 +1111,7 @@ function ensureBuilder() {
       aspects: TABLE_ASPECTS,
       store,
       backLabel: `‹ ${heading?.textContent ?? "Deck Building"}`,
+      picking: () => request !== null,
       onExit: (savedId) => {
         const was = building;
         building = null;
