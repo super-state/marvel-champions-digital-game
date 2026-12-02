@@ -157,7 +157,9 @@ function standingBox(which: number, w: number, h: number, t: number): THREE.Mesh
   return box;
 }
 
-const leafMats = [0x3f6b34, 0x4f7f3c, 0x2f5a2c].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 }));
+const leafMats = [0x3f6b34, 0x4f7f3c, 0x2f5a2c].map(
+  (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 }),
+);
 const potMats = [
   new THREE.MeshStandardMaterial({ color: 0xb4643c, roughness: 0.8 }),
   new THREE.MeshStandardMaterial({ color: 0xe6e0d4, roughness: 0.5 }),
@@ -271,7 +273,8 @@ type Piece = "books" | "flat-games" | "standing-game" | "plant" | "globe" | "vas
 export function fillBay(target: Bay, seed: number, keep: readonly [number, number, number][] = []) {
   let s = seed;
   const rand = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  const books: { x: number; y: number; z: number; w: number; h: number; d: number; lean: number; colour: number }[] = [];
+  const books: { x: number; y: number; z: number; w: number; h: number; d: number; lean: number; colour: number }[] =
+    [];
   const group = target.group;
   const pick = (): Piece => {
     const r = rand();
@@ -305,7 +308,16 @@ export function fillBay(target: Bay, seed: number, keep: readonly [number, numbe
           const h = Math.min(o.h - 0.15, o.h * (0.58 + rand() * 0.3));
           const d = Math.min(o.d - 0.15, 0.9 + rand() * 0.35);
           const lean = i === n - 1 && rand() < 0.4 ? 0.18 : 0;
-          books.push({ x: x + w / 2 + (lean ? h * 0.08 : 0), y: o.y, z: d / 2 + 0.12, w, h, d, lean, colour: BINDINGS[Math.floor(rand() * BINDINGS.length)]! });
+          books.push({
+            x: x + w / 2 + (lean ? h * 0.08 : 0),
+            y: o.y,
+            z: d / 2 + 0.12,
+            w,
+            h,
+            d,
+            lean,
+            colour: BINDINGS[Math.floor(rand() * BINDINGS.length)]!,
+          });
           x += w + 0.012 + (lean ? h * 0.18 : 0);
         }
         x += 0.1;
@@ -342,7 +354,13 @@ export function fillBay(target: Bay, seed: number, keep: readonly [number, numbe
       const w = piece === "candles" ? 0.7 : h * 0.6;
       if (room < w + 0.1) continue;
       const thing =
-        piece === "plant" ? plant(h, Math.floor(rand() * 1000)) : piece === "globe" ? globe(h) : piece === "vase" ? vase(h, Math.floor(rand() * 9)) : candlesticks(h * 0.8);
+        piece === "plant"
+          ? plant(h, Math.floor(rand() * 1000))
+          : piece === "globe"
+            ? globe(h)
+            : piece === "vase"
+              ? vase(h, Math.floor(rand() * 9))
+              : candlesticks(h * 0.8);
       thing.position.set(x + w / 2, o.y, zMid);
       group.add(thing);
       x += w + 0.18;
