@@ -77,6 +77,30 @@ body.decks-page {
   padding: 24px var(--gutter) 0;
 }
 /* Laid over the room at the bench: the whole screen, over the room's picture, which shows dimly behind. */
+/* Over the room the builder fades and settles in, and fades out as it hands back (deck-screen.ts `revealWhenDrawn`). */
+.decks[data-mode="room"]:not([hidden]) {
+  transition:
+    opacity 0.26s ease,
+    transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.decks[data-mode="room"][data-entering] {
+  opacity: 0;
+  transform: scale(0.985);
+  transition: none;
+}
+.decks[data-mode="room"][data-leaving] {
+  opacity: 0;
+  transform: scale(0.99);
+  pointer-events: none;
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .decks[data-mode="room"]:not([hidden]) {
+    transition: none;
+  }
+}
 .decks[data-mode="room"] {
   position: fixed;
   inset: 0;

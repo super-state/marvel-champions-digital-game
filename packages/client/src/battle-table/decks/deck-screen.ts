@@ -1567,15 +1567,39 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     goToHeroes();
   }
 
+  /**
+   * The builder over the room shows once the pictures in sight have decoded (at most a third of a second), then fades
+   * and settles in; a press meanwhile still lands, as the builder is already there underneath.
+   */
+  async function revealWhenDrawn(): Promise<void> {
+    await new Promise((done) => requestAnimationFrame(() => done(null)));
+    const view = host.getBoundingClientRect();
+    const inSight = [...host.querySelectorAll<HTMLImageElement>("#view-builder img")]
+      .filter((img) => {
+        const r = img.getBoundingClientRect();
+        return r.width > 0 && r.bottom > 0 && r.top < view.bottom;
+      })
+      .slice(0, 40);
+    await Promise.race([
+      Promise.allSettled(inSight.map((img) => (img.complete ? Promise.resolve() : img.decode()))),
+      new Promise((done) => setTimeout(done, 320)),
+    ]);
+    delete host.dataset.entering;
+  }
+
   function goToHeroes(): void {
     if (inRoom) {
-      // In the room the heroes are the bench's own deck boxes: hand back to it.
+      // In the room the heroes are the bench's own deck boxes: hand back to it, the builder fading out over them.
       const savedId = builder?.savedId ?? null;
       builder = null;
       hidePanel();
       closeZoom();
-      host.hidden = true;
+      host.dataset.leaving = "";
       options.onExit?.(savedId && store.get(savedId) ? savedId : null);
+      setTimeout(() => {
+        delete host.dataset.leaving;
+        if (!builder) host.hidden = true;
+      }, 220);
       return;
     }
     const hero = builder?.draft.identityCardId ?? chosenHero;
@@ -2116,6 +2140,9 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   return {
     open(identityCardId, deck) {
       const hero = heroOf(identityCardId);
+      // Over the room it fades in once its first cards have their pictures, rather than cutting in half drawn
+      // (Adam, 2026-12-01: "a bit of a stutter ... a smoother transition ... more premium").
+      if (inRoom) host.dataset.entering = "";
       host.hidden = false;
       if (deck === "starter")
         openBuilder(starterDraft(identityCardId), null, `${hero.name} ${ASPECT_NAMES[hero.starterAspect]}`, true);
@@ -2132,6 +2159,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
         const saved = store.get(deck);
         if (saved) openSaved(saved);
       }
+      if (inRoom) void revealWhenDrawn();
     },
     key: handleKey,
     back() {

@@ -519,6 +519,12 @@ function paint(focusKey?: string) {
   focusWanted = focusKey ?? (bench ? (request ? "continue" : "deck:new") : request ? "favourite" : "");
   // The card and Back wait until the box has landed, rather than riding along with it off the shelf (Adam, 2026-11-28).
   showCard(box.fly >= 1);
+  if (bench && !builder) {
+    const idle = (globalThis as { requestIdleCallback?: (run: () => void, o?: { timeout: number }) => void })
+      .requestIdleCallback;
+    if (idle) idle(() => ensureBuilder(), { timeout: 1500 });
+    else setTimeout(ensureBuilder, 400);
+  }
 }
 
 /** The bench button to focus once the card shows. */
@@ -1046,6 +1052,16 @@ function finishRename(name: string | null) {
 
 /** Opens a deck (or a new one) in the builder, over the room; Back there comes back to the hero's card. */
 function openDeck(hero: BenchHero, deck: string) {
+  ensureBuilder();
+  building = hero;
+  builder!.open(hero.card.identityCardId, deck);
+}
+
+/**
+ * The builder, made the first time it is wanted, or ahead of time once a deck panel is up and the page is idle, so
+ * the first New deck doesn't wait for it to be built (Adam, 2026-12-01: "a bit of a stutter between it loading").
+ */
+function ensureBuilder() {
   if (!builder) {
     const host = el("div");
     document.body.append(host);
@@ -1065,8 +1081,6 @@ function openDeck(hero: BenchHero, deck: string) {
       },
     });
   }
-  building = hero;
-  builder.open(hero.card.identityCardId, deck);
 }
 
 /** Puts the card away and the box back on its shelf; the focus goes back to the box. */
