@@ -34,7 +34,7 @@ import { TABLE_ASPECTS } from "../../decks/table-pool.js";
 import type { FinishedGame } from "../../record/game.js";
 import { spatialPick, type FocusDirection } from "../../pad/spatial.js";
 import { camera, setPose } from "../camera.js";
-import { ROOM, pointer, raycaster, renderer, say, showBesideShelf } from "../room.js";
+import { ROOM, pointer, raycaster, renderer, say, fitBesideShelf } from "../room.js";
 import { PULL, closeSpot, pullForward, sway } from "./close-up.js";
 import { followHero } from "./free-play.js";
 import { SHELF_RELEASES } from "./hero-catalogue.js";
@@ -68,8 +68,8 @@ function sizeShelf(size: number) {
     g.scale.setScalar(size);
     g.position.copy(PIVOT).multiplyScalar(1 - size);
   }
-  // The sconces and prints beside the case are put away while it is bigger than its room size: it would grow through them.
-  showBesideShelf(size <= SHELF_SCALE + 0.01);
+  // The shelves and the cornice round the case are put away once it has grown into them.
+  fitBesideShelf(((CASE.width + 1) / 2) * size, frame.bottom + (frame.top + 0.3 - frame.bottom) * size);
   // The bookcase's own lights stand nearer as it shrinks: kept as bright on it.
   for (const { light, intensity, distance } of caseLights) {
     light.intensity = intensity * size ** light.decay;

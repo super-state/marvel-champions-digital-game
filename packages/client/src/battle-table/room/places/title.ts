@@ -313,10 +313,16 @@ export function menuKey(event: KeyboardEvent): boolean {
 }
 press.onclick = showMenu;
 
-/** The camera in the doorway: the whole room in view, standing further back (and wider) on a narrow screen. */
+/**
+ * The camera in the doorway: the whole room in view, standing further back (and wider) on a narrow screen. In from the
+ * right-hand corner and looking across the room (Adam, 2026-12-02, from a picture he liked: "I like the angle"), so the
+ * table and the shelves fill the right and the floor in the bottom left leaves room for the menu. A phone held upright
+ * still looks straight down the room: from the corner, the table would fill it.
+ */
 function doorway(out: Pose, aspect: number): Pose {
   const narrow = aspect < 1;
-  setPose(out, [0, 8.6, 27], [0, -1.2, -2], narrow ? 64 : 50, [34, 80], 0);
+  if (narrow) setPose(out, [0, 8.6, 27], [0, -1.2, -2], 64, [34, 80], 0);
+  else setPose(out, [12.5, 7.6, 23], [-3.5, 0.6, -3.5], 54, [30, 80], 0);
   return fitNarrow(out, aspect, 1.6, 0.32);
 }
 

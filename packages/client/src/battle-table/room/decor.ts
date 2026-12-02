@@ -1,0 +1,369 @@
+/**
+ * The room's fitted shelving and what stands on it (Adam, 2026-12-02: "built into shelving ... fill bits on the shelf
+ * with plants, ornaments, or other board game boxes as long as the look and feel is consistent"): a bookcase bay built
+ * in to a wall, and the books, board game boxes of our own, plants and ornaments that fill its shelves. One look for all
+ * of it: the room's dark walnut, warm strip lights under each shelf, muted cloth-bound books, matte game boxes.
+ *
+ * Built in a bay's own frame: x along the wall (0 its middle), y up from the floor, z out from the wall (0 at the wall).
+ * The books in a bay are two instanced meshes, so a full bookcase costs a handful of draws, not hundreds.
+ */
+import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { canvas, texture } from "./canvas.js";
+
+/** The fittings' materials, shared by every bay. */
+const walnut = new THREE.MeshStandardMaterial({ color: 0x3e2716, roughness: 0.5 });
+const back = new THREE.MeshStandardMaterial({ color: 0x2a1b11, roughness: 0.85 });
+const strip = new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffc27a, emissiveIntensity: 2 });
+const brass = new THREE.MeshStandardMaterial({ color: 0xc9a45c, roughness: 0.3, metalness: 0.85 });
+
+/** One shelf's opening, in the bay's frame: from `x0` to `x1`, its floor at `y`, `h` tall, `d` deep. */
+export interface Opening {
+  readonly x0: number;
+  readonly x1: number;
+  readonly y: number;
+  readonly h: number;
+  readonly d: number;
+}
+
+export interface Bay {
+  readonly group: THREE.Group;
+  readonly openings: Opening[];
+}
+
+/**
+ * A bookcase bay built in to the wall: walnut sides, a plinth and a cornice, a dark back, and a shelf at each of
+ * `floors` (heights from the floor, lowest first) with a warm strip light under its front edge.
+ */
+export function bay(width: number, height: number, depth: number, floors: readonly number[]): Bay {
+  const group = new THREE.Group();
+  const add = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    mesh.position.set(x, y, z);
+    group.add(mesh);
+    return mesh;
+  };
+  const side = 0.22;
+  const board = 0.14;
+  add(width, height, 0.06, back, 0, height / 2, 0.03);
+  for (const s of [-1, 1]) add(side, height, depth, walnut, s * (width / 2 - side / 2), height / 2, depth / 2);
+  add(width, 0.6, depth - 0.05, walnut, 0, 0.3, depth / 2);
+  add(width + 0.3, 0.32, depth + 0.15, walnut, 0, height - 0.16, depth / 2 + 0.07);
+  const openings: Opening[] = [];
+  const tops = [...floors.slice(1), height - 0.32];
+  floors.forEach((y, i) => {
+    add(width - 2 * side, board, depth - 0.06, walnut, 0, y - board / 2, depth / 2);
+    const ceiling = tops[i]! - (i < floors.length - 1 ? board : 0);
+    const light = add(width - 2 * side - 0.3, 0.035, 0.06, strip, 0, ceiling - 0.03, depth - 0.25);
+    light.castShadow = false;
+    openings.push({ x0: -width / 2 + side, x1: width / 2 - side, y, h: ceiling - y, d: depth - 0.1 });
+  });
+  return { group, openings };
+}
+
+// ── What stands on the shelves ─────────────────────────────────────────────────────────────────────────────────────
+
+/** Cloth bindings, muted: oxblood, bottle green, navy, tan, cream, plum, slate. */
+const BINDINGS = [0x6e2a22, 0x2f4a36, 0x263a5c, 0x8a6a42, 0xcdbf9e, 0x4d2f45, 0x4a5257, 0x7a3f1d, 0x2c2c2c];
+
+let spineMaterial: THREE.MeshStandardMaterial | null = null;
+/** A spine: cloth with gilt bands near the head and foot and a title block, tinted per book by its instance colour. */
+function spine(): THREE.MeshStandardMaterial {
+  if (spineMaterial) return spineMaterial;
+  const [cv, g] = canvas(32, 128);
+  g.fillStyle = "#ffffff";
+  g.fillRect(0, 0, 32, 128);
+  g.fillStyle = "#f3dc9a";
+  for (const y of [10, 16, 108, 114]) g.fillRect(0, y, 32, 3);
+  g.fillStyle = "rgba(0,0,0,0.25)";
+  g.fillRect(6, 34, 20, 30);
+  g.fillStyle = "#f3dc9a";
+  g.fillRect(9, 40, 14, 2);
+  g.fillRect(9, 46, 14, 2);
+  g.fillRect(9, 52, 10, 2);
+  spineMaterial = new THREE.MeshStandardMaterial({ map: texture(cv), roughness: 0.75 });
+  return spineMaterial;
+}
+const cloth = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 });
+const pages = new THREE.MeshStandardMaterial({ color: 0xe8dcc2, roughness: 0.9 });
+
+/** Our own board games' lids: a picture of colour fields and shapes, and a name. Names are made up. */
+const GAMES = [
+  { name: "HARBOUR LIGHTS", colours: ["#1f3a5f", "#e0b44c", "#e9dcc0"] },
+  { name: "STAR ROUTE", colours: ["#2d1f4a", "#d9643a", "#f0e0c0"] },
+  { name: "THE OLD MILL", colours: ["#3b5a2c", "#c9a25a", "#efe6cf"] },
+  { name: "CASTLE KEEP", colours: ["#6e2a22", "#e3c070", "#f2e6d0"] },
+  { name: "TIDE & TIMBER", colours: ["#245a5a", "#f0c35a", "#eae2cf"] },
+  { name: "NIGHT MARKET", colours: ["#1b1b2e", "#e8505b", "#f5d98a"] },
+] as const;
+
+const lidCache = new Map<number, THREE.Material[]>();
+/** A game box's six faces: the lid picture on top and on the front when it stands, the name along its sides. */
+function gameMaterials(which: number): THREE.Material[] {
+  const hit = lidCache.get(which);
+  if (hit) return hit;
+  const game = GAMES[which % GAMES.length]!;
+  const [deep, bright, paper] = game.colours;
+  const [lid, g] = canvas(256, 256);
+  g.fillStyle = deep;
+  g.fillRect(0, 0, 256, 256);
+  let seed = 17 + which * 31;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  g.fillStyle = bright;
+  g.beginPath();
+  g.arc(60 + rand() * 140, 90 + rand() * 40, 40 + rand() * 30, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = paper;
+  g.globalAlpha = 0.85;
+  for (let i = 0; i < 4; i++) g.fillRect(rand() * 200, 120 + rand() * 60, 30 + rand() * 60, 10 + rand() * 40);
+  g.globalAlpha = 1;
+  g.fillStyle = "rgba(0,0,0,0.35)";
+  g.fillRect(0, 196, 256, 60);
+  g.fillStyle = paper;
+  g.font = "800 26px 'Public Sans', sans-serif";
+  g.textAlign = "center";
+  g.fillText(game.name, 128, 236);
+  g.strokeStyle = bright;
+  g.lineWidth = 6;
+  g.strokeRect(8, 8, 240, 240);
+  const [edge, e] = canvas(256, 48);
+  e.fillStyle = deep;
+  e.fillRect(0, 0, 256, 48);
+  e.fillStyle = bright;
+  e.fillRect(0, 0, 256, 5);
+  e.fillStyle = paper;
+  e.font = "800 22px 'Public Sans', sans-serif";
+  e.textAlign = "center";
+  e.fillText(game.name, 128, 33);
+  const top = new THREE.MeshStandardMaterial({ map: texture(lid), roughness: 0.6 });
+  const side = new THREE.MeshStandardMaterial({ map: texture(edge), roughness: 0.6 });
+  const plain = new THREE.MeshStandardMaterial({ color: deep, roughness: 0.6 });
+  const mats = [side, side, top, plain, side, side];
+  lidCache.set(which, mats);
+  return mats;
+}
+
+/** A board game box lying flat (`w` across, `t` thick, `d` deep), its name along the front edge. */
+function flatBox(which: number, w: number, t: number, d: number): THREE.Mesh {
+  return new THREE.Mesh(new THREE.BoxGeometry(w, t, d), gameMaterials(which));
+}
+
+/** A board game box standing on its edge, lid out, as people show off a favourite. */
+function standingBox(which: number, w: number, h: number, t: number): THREE.Mesh {
+  const mats = gameMaterials(which);
+  // Turned so the lid faces out: its top face becomes the front.
+  const box = new THREE.Mesh(new THREE.BoxGeometry(w, t, h), mats);
+  box.rotation.x = Math.PI / 2;
+  return box;
+}
+
+const leafMats = [0x3f6b34, 0x4f7f3c, 0x2f5a2c].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 }));
+const potMats = [
+  new THREE.MeshStandardMaterial({ color: 0xb4643c, roughness: 0.8 }),
+  new THREE.MeshStandardMaterial({ color: 0xe6e0d4, roughness: 0.5 }),
+  new THREE.MeshStandardMaterial({ color: 0x2b3a3a, roughness: 0.5 }),
+];
+
+/** A potted plant `h` tall: a pot and a spray of leaves, merged into one mesh each. */
+function plant(h: number, seed: number): THREE.Group {
+  let s = seed;
+  const rand = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const g = new THREE.Group();
+  const potH = h * 0.32;
+  const r = h * 0.2;
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.78, potH, 18), potMats[seed % potMats.length]!);
+  pot.position.y = potH / 2;
+  g.add(pot);
+  const leaves: THREE.BufferGeometry[] = [];
+  const count = 9 + Math.floor(rand() * 5);
+  for (let i = 0; i < count; i++) {
+    const leaf = new THREE.SphereGeometry(1, 8, 6);
+    const len = h * (0.32 + rand() * 0.28);
+    leaf.scale(len * 0.22, len * 0.5, len * 0.06);
+    leaf.translate(0, len * 0.5, 0);
+    const turn = (i / count) * Math.PI * 2 + rand() * 0.4;
+    const tilt = 0.25 + rand() * 0.75;
+    leaf.applyMatrix4(new THREE.Matrix4().makeRotationX(tilt));
+    leaf.applyMatrix4(new THREE.Matrix4().makeRotationY(turn));
+    leaf.translate(0, potH * 0.9, 0);
+    leaves.push(leaf);
+  }
+  const spray = new THREE.Mesh(mergeGeometries(leaves), leafMats[seed % leafMats.length]!);
+  g.add(spray);
+  return g;
+}
+
+/** A desk globe on a brass stand. */
+function globe(h: number): THREE.Group {
+  const g = new THREE.Group();
+  const r = h * 0.34;
+  const [cv, c] = canvas(128, 64);
+  c.fillStyle = "#c9b98a";
+  c.fillRect(0, 0, 128, 64);
+  c.fillStyle = "#6f7f4f";
+  let seed = 41;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 14; i++) {
+    c.beginPath();
+    c.ellipse(rand() * 128, 10 + rand() * 44, 6 + rand() * 12, 4 + rand() * 8, rand() * 3, 0, Math.PI * 2);
+    c.fill();
+  }
+  const ball = new THREE.Mesh(
+    new THREE.SphereGeometry(r, 24, 16),
+    new THREE.MeshStandardMaterial({ map: texture(cv), roughness: 0.5 }),
+  );
+  ball.position.y = h - r;
+  ball.rotation.z = 0.4;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(r * 1.08, 0.025, 6, 32, Math.PI * 1.2), brass);
+  ring.position.y = h - r;
+  ring.rotation.set(0, Math.PI / 2, 0.4 - 0.6);
+  const foot = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.5, r * 0.6, h * 0.08, 18), brass);
+  foot.position.y = h * 0.04;
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, h - 2 * r, 8), brass);
+  stem.position.y = (h - 2 * r) / 2;
+  g.add(ball, ring, foot, stem);
+  return g;
+}
+
+/** A tall ceramic vase. */
+function vase(h: number, seed: number): THREE.Mesh {
+  const r = h * 0.22;
+  const points = [
+    [0, 0],
+    [r * 0.7, 0],
+    [r, h * 0.3],
+    [r * 0.95, h * 0.55],
+    [r * 0.45, h * 0.85],
+    [r * 0.5, h],
+  ].map(([x, y]) => new THREE.Vector2(x, y));
+  const colours = [0x1f3a5f, 0xd8cdb4, 0x7a2e22];
+  return new THREE.Mesh(
+    new THREE.LatheGeometry(points, 24),
+    new THREE.MeshStandardMaterial({ color: colours[seed % colours.length]!, roughness: 0.25, metalness: 0.05 }),
+  );
+}
+
+/** A pair of brass candlesticks. */
+function candlesticks(h: number): THREE.Group {
+  const g = new THREE.Group();
+  const wax = new THREE.MeshStandardMaterial({ color: 0xf1e8d6, roughness: 0.7 });
+  [-0.22, 0.22].forEach((x, i) => {
+    const tall = h * (i ? 0.82 : 1);
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 0.06, 14), brass);
+    foot.position.set(x, 0.03, 0);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, tall * 0.55, 10), brass);
+    stem.position.set(x, tall * 0.3, 0);
+    const candle = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, tall * 0.4, 10), wax);
+    candle.position.set(x, tall * 0.78, 0);
+    g.add(foot, stem, candle);
+  });
+  return g;
+}
+
+/** What may fill a stretch of shelf: books, or one of the others. */
+type Piece = "books" | "flat-games" | "standing-game" | "plant" | "globe" | "vase" | "candles";
+
+/**
+ * Fills a bay's openings, left to right, shelf by shelf: mostly runs of books, with game boxes, plants and ornaments
+ * among them. Every bay looks different (`seed`) but the same each time the room is built. `keep` leaves a stretch of
+ * an opening empty for something placed by hand (the radio), as [opening index, x0, x1].
+ */
+export function fillBay(target: Bay, seed: number, keep: readonly [number, number, number][] = []) {
+  let s = seed;
+  const rand = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const books: { x: number; y: number; z: number; w: number; h: number; d: number; lean: number; colour: number }[] = [];
+  const group = target.group;
+  const pick = (): Piece => {
+    const r = rand();
+    if (r < 0.52) return "books";
+    if (r < 0.66) return "flat-games";
+    if (r < 0.74) return "standing-game";
+    if (r < 0.84) return "plant";
+    if (r < 0.89) return "globe";
+    if (r < 0.95) return "vase";
+    return "candles";
+  };
+  target.openings.forEach((o, index) => {
+    let x = o.x0 + 0.08;
+    let last: Piece | null = null;
+    while (x < o.x1 - 0.3) {
+      const kept = keep.find(([i, a, b]) => i === index && x >= a - 0.01 && x < b);
+      if (kept) {
+        x = kept[2];
+        continue;
+      }
+      const stop = Math.min(o.x1 - 0.06, ...keep.filter(([i, a]) => i === index && a > x).map(([, a]) => a));
+      let piece = pick();
+      if (piece !== "books" && piece === last) piece = "books";
+      last = piece;
+      const room = stop - x;
+      const zMid = o.d * 0.5 + 0.05;
+      if (piece === "books") {
+        const n = 4 + Math.floor(rand() * 9);
+        for (let i = 0; i < n && x < stop - 0.14; i++) {
+          const w = Math.min(0.12 + rand() * 0.16, stop - x);
+          const h = Math.min(o.h - 0.15, o.h * (0.58 + rand() * 0.3));
+          const d = Math.min(o.d - 0.15, 0.9 + rand() * 0.35);
+          const lean = i === n - 1 && rand() < 0.4 ? 0.18 : 0;
+          books.push({ x: x + w / 2 + (lean ? h * 0.08 : 0), y: o.y, z: d / 2 + 0.12, w, h, d, lean, colour: BINDINGS[Math.floor(rand() * BINDINGS.length)]! });
+          x += w + 0.012 + (lean ? h * 0.18 : 0);
+        }
+        x += 0.1;
+        continue;
+      }
+      if (piece === "flat-games") {
+        const w = Math.min(room, 1.6 + rand() * 0.6);
+        if (w < 1.3) continue;
+        let y = o.y;
+        const n = 1 + Math.floor(rand() * 3);
+        for (let i = 0; i < n; i++) {
+          const t = 0.28 + rand() * 0.22;
+          if (y + t > o.y + o.h - 0.1) break;
+          const box = flatBox(Math.floor(rand() * GAMES.length), w - rand() * 0.2, t, Math.min(o.d - 0.12, w * 0.9));
+          box.position.set(x + w / 2, y + t / 2, zMid);
+          box.rotation.y = (rand() - 0.5) * 0.06;
+          group.add(box);
+          y += t;
+        }
+        x += w + 0.12;
+        continue;
+      }
+      if (piece === "standing-game") {
+        const h = Math.min(o.h - 0.12, 1.5);
+        const w = h;
+        if (room < w + 0.1) continue;
+        const box = standingBox(Math.floor(rand() * GAMES.length), w, h, 0.32);
+        box.position.set(x + w / 2, o.y + h / 2, o.d - 0.5);
+        group.add(box);
+        x += w + 0.14;
+        continue;
+      }
+      const h = Math.min(o.h - 0.1, 1.1 + rand() * 0.5);
+      const w = piece === "candles" ? 0.7 : h * 0.6;
+      if (room < w + 0.1) continue;
+      const thing =
+        piece === "plant" ? plant(h, Math.floor(rand() * 1000)) : piece === "globe" ? globe(h) : piece === "vase" ? vase(h, Math.floor(rand() * 9)) : candlesticks(h * 0.8);
+      thing.position.set(x + w / 2, o.y, zMid);
+      group.add(thing);
+      x += w + 0.18;
+    }
+  });
+  if (!books.length) return;
+  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  geometry.translate(0, 0.5, 0);
+  const body = new THREE.InstancedMesh(geometry, [cloth, cloth, cloth, cloth, spine(), cloth], books.length);
+  const top = new THREE.InstancedMesh(geometry, pages, books.length);
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const colour = new THREE.Color();
+  books.forEach((b, i) => {
+    q.setFromAxisAngle(new THREE.Vector3(0, 0, 1), b.lean);
+    m.compose(new THREE.Vector3(b.x, b.y, b.z), q, new THREE.Vector3(b.w, b.h, b.d));
+    body.setMatrixAt(i, m);
+    body.setColorAt(i, colour.setHex(b.colour));
+    // The page block: a touch narrower and shallower, its top just above the boards.
+    m.compose(new THREE.Vector3(b.x, b.y + 0.02, b.z - 0.01), q, new THREE.Vector3(b.w * 0.8, b.h - 0.015, b.d * 0.96));
+    top.setMatrixAt(i, m);
+  });
+  group.add(body, top);
+}
