@@ -76,29 +76,56 @@ export function bay(width: number, height: number, depth: number, floors: readon
 
 // ── What stands on the shelves ─────────────────────────────────────────────────────────────────────────────────────
 
-/** Cloth bindings, muted: oxblood, bottle green, navy, tan, cream, plum, slate. */
-const BINDINGS = [0x6e2a22, 0x2f4a36, 0x263a5c, 0x8a6a42, 0xcdbf9e, 0x4d2f45, 0x4a5257, 0x7a3f1d, 0x2c2c2c];
-
-let spineMaterial: THREE.MeshStandardMaterial | null = null;
-/** A spine: cloth with gilt bands near the head and foot and a title block, tinted per book by its instance colour. */
-function spine(): THREE.MeshStandardMaterial {
-  if (spineMaterial) return spineMaterial;
-  const [cv, g] = canvas(32, 128);
-  g.fillStyle = "#ffffff";
-  g.fillRect(0, 0, 32, 128);
-  g.fillStyle = "#f3dc9a";
-  for (const y of [10, 16, 108, 114]) g.fillRect(0, y, 32, 3);
-  g.fillStyle = "rgba(0,0,0,0.25)";
-  g.fillRect(6, 34, 20, 30);
-  g.fillStyle = "#f3dc9a";
-  g.fillRect(9, 40, 14, 2);
-  g.fillRect(9, 46, 14, 2);
-  g.fillRect(9, 52, 10, 2);
-  spineMaterial = new THREE.MeshStandardMaterial({ map: texture(cv), roughness: 0.75 });
-  return spineMaterial;
+/**
+ * The rows of books: photographs of real-looking spines (painted for the room with Meshy's image model,
+ * `public/room-models/spines<n>.jpg`), each row one block with the picture on its front and a dark body behind. All the rows of one picture in a bay are one mesh.
+ */
+const SPINES = 3;
+const spinePictures: THREE.MeshStandardMaterial[] = [];
+const spineLoader = new THREE.TextureLoader();
+function spinePicture(look: number): THREE.MeshStandardMaterial {
+  let m = spinePictures[look];
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({ color: 0x3a2618, roughness: 0.75 });
+    spinePictures[look] = m;
+    const material = m;
+    spineLoader.load(`/room-models/spines${look + 1}.jpg`, (map) => {
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.wrapS = THREE.RepeatWrapping;
+      map.anisotropy = 4;
+      material.map = map;
+      material.color.set(0xffffff);
+      material.needsUpdate = true;
+    });
+  }
+  return m;
 }
-const cloth = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 });
-const pages = new THREE.MeshStandardMaterial({ color: 0xe8dcc2, roughness: 0.9 });
+const rowBody = new THREE.MeshStandardMaterial({ color: 0x1c130d, roughness: 0.9 });
+
+/** The rows' blocks, merged: one mesh per picture for their fronts, and one for their bodies. */
+function bookRuns(
+  runs: readonly { x: number; y: number; w: number; h: number; d: number; look: number; from: number }[],
+) {
+  const fronts: THREE.BufferGeometry[][] = Array.from({ length: SPINES }, () => []);
+  const bodies: THREE.BufferGeometry[] = [];
+  for (const r of runs) {
+    // The picture is 16 by 9: a row as tall as the opening shows as much of it across as keeps the books' shape.
+    const across = r.w / (r.h * (16 / 9));
+    const front = new THREE.PlaneGeometry(r.w, r.h);
+    const uv = front.getAttribute("uv") as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) uv.setX(i, r.from + uv.getX(i) * across);
+    front.translate(r.x + r.w / 2, r.y + r.h / 2, r.d + 0.1);
+    fronts[r.look]!.push(front);
+    const body = new THREE.BoxGeometry(r.w, r.h * 0.82, r.d);
+    body.translate(r.x + r.w / 2, r.y + (r.h * 0.82) / 2, r.d / 2 + 0.1);
+    bodies.push(body);
+  }
+  const meshes: THREE.Mesh[] = [new THREE.Mesh(mergeGeometries(bodies), rowBody)];
+  fronts.forEach((list, look) => {
+    if (list.length) meshes.push(new THREE.Mesh(mergeGeometries(list), spinePicture(look)));
+  });
+  return meshes;
+}
 
 /** Our own board games' lids: a picture of colour fields and shapes, and a name. Names are made up. */
 const GAMES = [
@@ -286,8 +313,7 @@ type Piece = "books" | "flat-games" | "standing-game" | "plant" | "globe" | "vas
 export function fillBay(target: Bay, seed: number, keep: readonly [number, number, number][] = []) {
   let s = seed;
   const rand = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  const books: { x: number; y: number; z: number; w: number; h: number; d: number; lean: number; colour: number }[] =
-    [];
+  const runs: { x: number; y: number; w: number; h: number; d: number; look: number; from: number }[] = [];
   const group = target.group;
   const pick = (): Piece => {
     const r = rand();
@@ -315,25 +341,21 @@ export function fillBay(target: Bay, seed: number, keep: readonly [number, numbe
       const room = stop - x;
       const zMid = o.d * 0.5 + 0.05;
       if (piece === "books") {
-        const n = 4 + Math.floor(rand() * 9);
-        for (let i = 0; i < n && x < stop - 0.14; i++) {
-          const w = Math.min(0.12 + rand() * 0.16, stop - x);
-          const h = Math.min(o.h - 0.15, o.h * (0.58 + rand() * 0.3));
-          const d = Math.min(o.d - 0.15, 0.9 + rand() * 0.35);
-          const lean = i === n - 1 && rand() < 0.4 ? 0.18 : 0;
-          books.push({
-            x: x + w / 2 + (lean ? h * 0.08 : 0),
-            y: o.y,
-            z: d / 2 + 0.12,
-            w,
-            h,
-            d,
-            lean,
-            colour: BINDINGS[Math.floor(rand() * BINDINGS.length)]!,
-          });
-          x += w + 0.012 + (lean ? h * 0.18 : 0);
+        const w = Math.min(room, 1.4 + rand() * 2.6);
+        if (w < 0.5) {
+          x = stop;
+          continue;
         }
-        x += 0.1;
+        runs.push({
+          x,
+          y: o.y,
+          w,
+          h: o.h - 0.1,
+          d: Math.min(o.d - 0.12, 1.15),
+          look: Math.floor(rand() * SPINES),
+          from: rand(),
+        });
+        x += w + 0.1;
         continue;
       }
       if (piece === "flat-games") {
@@ -379,22 +401,5 @@ export function fillBay(target: Bay, seed: number, keep: readonly [number, numbe
       x += w + 0.18;
     }
   });
-  if (!books.length) return;
-  const geometry = new THREE.BoxGeometry(1, 1, 1);
-  geometry.translate(0, 0.5, 0);
-  const body = new THREE.InstancedMesh(geometry, [cloth, cloth, cloth, cloth, spine(), cloth], books.length);
-  const top = new THREE.InstancedMesh(geometry, pages, books.length);
-  const m = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  const colour = new THREE.Color();
-  books.forEach((b, i) => {
-    q.setFromAxisAngle(new THREE.Vector3(0, 0, 1), b.lean);
-    m.compose(new THREE.Vector3(b.x, b.y, b.z), q, new THREE.Vector3(b.w, b.h, b.d));
-    body.setMatrixAt(i, m);
-    body.setColorAt(i, colour.setHex(b.colour));
-    // The page block: a touch narrower and shallower, its top just above the boards.
-    m.compose(new THREE.Vector3(b.x, b.y + 0.02, b.z - 0.01), q, new THREE.Vector3(b.w * 0.8, b.h - 0.015, b.d * 0.96));
-    top.setMatrixAt(i, m);
-  });
-  group.add(body, top);
+  if (runs.length) group.add(...bookRuns(runs));
 }

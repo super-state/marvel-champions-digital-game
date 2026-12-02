@@ -16,7 +16,7 @@ import "./room.css";
 export const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.2;
+renderer.toneMappingExposure = 1.3;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 setAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
@@ -598,6 +598,11 @@ function buildWalls() {
     sun.target.position.copy(middle).addScaledVector(towards, reach);
     sun.angle = Math.atan((Math.hypot(w.across, w.along) * 0.55) / (40 + reach));
     scene.add(sun, sun.target);
+    // And the daylight that fills the room from the window: wide and soft, so the walls and the shelves catch it too.
+    const daylight = new THREE.SpotLight(0xe9eeff, 2600, 0, 1.15, 1, 2);
+    daylight.position.copy(middle).addScaledVector(towards, -8);
+    daylight.target.position.set(4, -2, -4);
+    scene.add(daylight, daylight.target);
   }
 
   // Woven pendant lamps: one over the middle of the table, one over each end.
@@ -1026,6 +1031,10 @@ function buildBackWall() {
   floorLamp.position.set(-half + 1.3, floor, 1.6);
   soft(floorLamp);
   swapIn("floor-lamp", floorLamp, { height: 10.4 }, settle);
+  // It lights the reading corner, warm.
+  const reading = new THREE.PointLight(0xffb470, 150, 16, 2);
+  reading.position.set(-half + 1.6, floor + 9.2, 1.6);
+  scene.add(reading);
 
   // Soft pools of shade on the floor under everything that stands on it.
   floorShadow(0, ROOM.TABLE_Z, ROOM.TABLE_WIDTH + 7, ROOM.TABLE_DEPTH + 7, 0, 0.9);
