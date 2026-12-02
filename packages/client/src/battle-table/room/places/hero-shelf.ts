@@ -680,6 +680,81 @@ export async function buildHeroDeckBox(code: string): Promise<HeroDeckBox | null
     -1,
   );
   const group = new THREE.Group();
-  group.add(body!, lid!);
+  group.add(body!, lid!, boxInside(body!, size, mainColour(hero)));
   return { group, lid: lid!, size, card: scan ? texture(scan) : null, lidAt: lid!.position.clone() };
+}
+
+/** How thick the table box's walls are, and how far below its rim the deck inside stands. */
+const WALL = 0.05;
+const DECK_DOWN = 0.12;
+/** The hero's card at the box's size (`campaign.ts` deals it at 1.02 by 1.43, the box at 0.56). */
+const DECK_CARD = { across: 1.02 / 0.56, tall: 1.43 / 0.56 };
+
+/**
+ * The open box's inside, for the box at the table: with the lid off, its top is open, a deck of cards stands in it (the
+ * card edges on top, a card's back at the front), and the hero's card rises out of the deck (Adam, 2026-12-02: "the lid
+ * should come off and then we should see the card deck inside"). The box's own top is taken away for it.
+ */
+function boxInside(body: THREE.Mesh, size: BoxSize, colour: number): THREE.Group {
+  const faces = body.material as THREE.Material[];
+  faces[2] = new THREE.MeshBasicMaterial({ visible: false });
+  const inside = new THREE.Group();
+  const top = size.tall / 2;
+  const deep = size.deep - 2 * WALL;
+  const across = size.across - 2 * WALL;
+  // The walls inside and the floor, darker than the outside (seen only from within: the liner's back faces).
+  const liner = new THREE.Mesh(
+    new THREE.BoxGeometry(deep, size.tall - WALL, across),
+    new THREE.MeshStandardMaterial({
+      color: new THREE.Color(colour).multiplyScalar(0.35),
+      roughness: 0.9,
+      side: THREE.BackSide,
+    }),
+  );
+  liner.position.y = WALL / 2;
+  liner.receiveShadow = true;
+  // The rim: the top of the walls, round the opening.
+  const outline = new THREE.Shape();
+  outline.moveTo(-size.deep / 2, -size.across / 2);
+  outline.lineTo(size.deep / 2, -size.across / 2);
+  outline.lineTo(size.deep / 2, size.across / 2);
+  outline.lineTo(-size.deep / 2, size.across / 2);
+  outline.closePath();
+  const hole = new THREE.Path();
+  hole.moveTo(-deep / 2, -across / 2);
+  hole.lineTo(-deep / 2, across / 2);
+  hole.lineTo(deep / 2, across / 2);
+  hole.lineTo(deep / 2, -across / 2);
+  hole.closePath();
+  outline.holes.push(hole);
+  const rim = new THREE.Mesh(
+    new THREE.ShapeGeometry(outline),
+    new THREE.MeshStandardMaterial({ color: colour, roughness: 0.6 }),
+  );
+  rim.rotation.x = -Math.PI / 2;
+  rim.position.y = top - 0.001;
+  // The deck: cards standing in the box, their edges on top, the front one's back towards the box's front.
+  const [c, g] = canvas(256, 64);
+  g.fillStyle = "#efe6d2";
+  g.fillRect(0, 0, 256, 64);
+  for (let x = 0; x < 256; x += 3) {
+    g.fillStyle = x % 6 ? "rgba(120,100,70,0.35)" : "rgba(255,255,255,0.5)";
+    g.fillRect(x, 0, 1, 64);
+  }
+  const edges = new THREE.MeshStandardMaterial({ map: texture(c), roughness: 0.8 });
+  const back = new THREE.MeshStandardMaterial({ color: 0x1b1612, roughness: 0.6 });
+  const thick = Math.min(deep - 0.08, 0.7);
+  const deckTall = Math.min(DECK_CARD.tall, size.tall - WALL - DECK_DOWN);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(thick, deckTall, Math.min(DECK_CARD.across, across - 0.06)), [
+    back,
+    edges,
+    edges,
+    edges,
+    edges,
+    edges,
+  ]);
+  deck.position.set(deep / 2 - thick / 2 - 0.03, top - DECK_DOWN - deckTall / 2, 0);
+  deck.castShadow = deck.receiveShadow = true;
+  inside.add(liner, rim, deck);
+  return inside;
 }
