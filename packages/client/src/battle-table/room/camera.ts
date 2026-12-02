@@ -132,6 +132,16 @@ export const closeTo = (pose: Pose): boolean => current.pos.distanceTo(pose.pos)
 /** Whether the camera is on its way somewhere. */
 export const moving = () => k < 1;
 
+/**
+ * How far along its move the camera is, 0 to 1, eased just as its pose is: what changes with a move (the hero shelf's
+ * size) keeps step with it. A fade ("reduce motion") is all or nothing, at its darkest.
+ */
+export function travelled(): number {
+  if (k >= 1) return 1;
+  if (fading) return k < 0.5 ? 0 : 1;
+  return quick ? easeOutCubic(k) : ease(k);
+}
+
 /** How dark the fade is now (0 clear, 1 black): only with "reduce motion". */
 export const fadeAmount = () => (fading && k < 1 ? 1 - Math.abs(2 * k - 1) : 0);
 

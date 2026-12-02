@@ -4,10 +4,12 @@
  * game the room is growing towards. Where each box stands, and in what order, is `hero-shelf-layout.ts`.
  */
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { CARD_ART_ROUTE } from "../../decks/card-art.js";
 import { canvas, greyOut, loadImage, nextFrame, texture } from "../canvas.js";
 import { ROOM } from "../room.js";
 import { SHELF_HEROES, type ShelfHero } from "./hero-catalogue.js";
+import { heroColours } from "./hero-colours.js";
 import { BOARD, CASE_SPAN, boxSize, type BoxSize, type ShelfFrame, type ShelfLook } from "./hero-shelf-layout.js";
 
 export { SHELF_LOOK } from "./hero-shelf-layout.js";
@@ -64,24 +66,200 @@ export function buildCase(group: THREE.Group, layout: ShelfFrame) {
 
 // ── The boxes ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export const ASPECT_COLOURS: Record<string, number> = {
-  justice: 0xf2c230,
-  leadership: 0x3d8fe0,
-  aggression: 0xd8342b,
-  protection: 0x3fae4a,
-  pool: 0xe0569e,
+const hex = (colour: number) => `#${colour.toString(16).padStart(6, "0")}`;
+
+/** The hero's main colour (`hero-colours.ts`): the frame, the sides, the lid's top. */
+const mainColour = (hero: ShelfHero) => heroColours(hero.code)[0];
+/** The hero's second colour: the band along the foot, the rule under "Hero deck", the stripes on the sides. */
+const accentColour = (hero: ShelfHero) => heroColours(hero.code)[1];
+
+/**
+ * The box's surface, over a print: a fine grain, as on a premium deck box's skin, and a soft fall of light from above
+ * (lighter at the top, a touch darker at the foot). Shading only: the colours stay the hero's two (Adam, 2026-12-01:
+ * the flat colours looked "like a Amiga computer", not a box).
+ */
+function finish(g: CanvasRenderingContext2D, width: number, height: number) {
+  g.save();
+  g.globalCompositeOperation = "overlay";
+  g.globalAlpha = 0.5;
+  g.fillStyle = g.createPattern(grainTile(), "repeat")!;
+  g.fillRect(0, 0, width, height);
+  g.restore();
+  const light = g.createLinearGradient(0, 0, 0, height);
+  light.addColorStop(0, "rgba(255, 255, 255, 0.10)");
+  light.addColorStop(0.35, "rgba(255, 255, 255, 0)");
+  light.addColorStop(1, "rgba(0, 0, 0, 0.22)");
+  g.fillStyle = light;
+  g.fillRect(0, 0, width, height);
+}
+
+/**
+ * The lid's seam on a print of the box (front or side): a soft shadow just under where the lid's edge sits (`LID`, the
+ * same share of the height on every face), as a real lid's rim throws on the box below it.
+ */
+function seam(g: CanvasRenderingContext2D, width: number, height: number) {
+  const at = height * (LID / FACE_TALL);
+  // The lid's own rim, the last strip of the print it carries: a catch of light along its folded edge.
+  const rim = height * 0.008;
+  g.fillStyle = "rgba(255, 255, 255, 0.16)";
+  g.fillRect(0, at - rim, width, rim);
+  // The shadow the lid throws on the box below it (Adam, 2026-12-01: "more kind of obvious that it's the lid").
+  const fall = g.createLinearGradient(0, at, 0, at + height * 0.035);
+  fall.addColorStop(0, "rgba(0, 0, 0, 0.65)");
+  fall.addColorStop(1, "rgba(0, 0, 0, 0)");
+  g.fillStyle = fall;
+  g.fillRect(0, at, width, height * 0.035);
+}
+
+let grain: HTMLCanvasElement | null = null;
+/** A tile of fine grey grain, made once. */
+function grainTile(): HTMLCanvasElement {
+  if (grain) return grain;
+  const [cv, g] = canvas(128, 128);
+  const pixels = g.createImageData(128, 128);
+  // A fixed sequence, so every box (and every run) gets the same grain.
+  let seed = 1234567;
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    const v = 128 + ((seed >> 8) % 61) - 30;
+    pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = v;
+    pixels.data[i + 3] = 255;
+  }
+  g.putImageData(pixels, 0, 0);
+  return (grain = cv);
+}
+
+let bump: THREE.Texture | null = null;
+/**
+ * The box's leatherette skin as a bump map: the grain softened into a fine pebble, as on a premium deck box (Adam,
+ * 2026-12-01: "not felt ... not spongy ... not plastic ... soft but sturdy"). Shared by every box.
+ */
+function skin(): THREE.Texture {
+  if (bump) return bump;
+  const [cv, g] = canvas(256, 256);
+  g.filter = "blur(1.2px)";
+  g.imageSmoothingEnabled = true;
+  for (const x of [0, 128]) for (const y of [0, 128]) g.drawImage(grainTile(), x, y);
+  bump = new THREE.CanvasTexture(cv);
+  bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
+  bump.repeat.set(5, 7);
+  return bump;
+}
+
+/** How light a colour looks, 0 (black) to 1 (white). */
+function luminance(colour: number) {
+  return (0.2126 * ((colour >> 16) & 255) + 0.7152 * ((colour >> 8) & 255) + 0.0722 * (colour & 255)) / 255;
+}
+
+/**
+ * Where the art window's crop starts down a hero's card, as a share of its height: just under the title, which leaves
+ * the foot of the card's dark title bar along the window's top. For a hero listed here, the crop starts below that bar
+ * instead (Adam, 2026-12-01, trying it on Spider-Man first: "remove it somehow, but still have his web coming out").
+ * Not for every hero: on some (Iron Man) the figure is drawn over the bar, and starting below it cuts the figure.
+ */
+const ART_BELOW_BAR: Readonly<Record<string, number>> = {
+  "01001a": 0.132, // Spider-Man
+  "01019a": 0.128, // She-Hulk
+  "01029a": 0.129, // Iron Man
+  "01040a": 0.125, // Black Panther
+};
+const artTop = (hero: ShelfHero) => ART_BELOW_BAR[hero.code] ?? 0.1;
+
+/**
+ * Heroes whose figure is drawn over the card's title bar, so the crop can't start below it (`ART_BELOW_BAR`, the rest of
+ * the five the table deals): the bar is painted out instead (Adam, 2026-12-02). The bar's rows as shares of the card's
+ * height, whether a figure is over the bar (Captain Marvel's hair) and must be kept, and how much to soften the painted
+ * strip. On those rows
+ * each pixel (each that isn't the figure) is painted with the background just below the bar in its column, then the
+ * strip is blurred so it reads as more of the background; a strip with a figure over it more, so the join is soft.
+ */
+const BAR_PAINT: Readonly<Record<string, { rows: readonly [number, number]; figure: boolean; blur: number }>> = {
+  "01010a": { rows: [0.09, 0.128], figure: true, blur: 3 }, // Captain Marvel: her hair is over the bar
 };
 
-const hex = (colour: number) => `#${colour.toString(16).padStart(6, "0")}`;
-const aspectColour = (hero: ShelfHero) => ASPECT_COLOURS[hero.aspect ?? ""] ?? 0x8d877d;
+/** Light, warm, yellow-leaning: hair and skin drawn over the bar, not the bar's black, white or stripe. */
+const figureLike = (r: number, g: number, b: number) => r > 150 && g > 110 && r - b > 50 && g - b > 25;
 
-/** A box lying flat: its spine reads straight across, the aspect's colour at its left end. */
+const clearedScans = new Map<string, HTMLCanvasElement>();
+/** The hero's card with the title bar painted out (`BAR_PAINT`), or the card as it is. */
+function artOf(hero: ShelfHero, scan: HTMLImageElement): HTMLImageElement | HTMLCanvasElement {
+  const paint = BAR_PAINT[hero.code];
+  if (!paint) return scan;
+  const done = clearedScans.get(hero.code);
+  if (done) return done;
+  const w = scan.naturalWidth || scan.width;
+  const h = scan.naturalHeight || scan.height;
+  const [cv, g] = canvas(w, h);
+  g.drawImage(scan, 0, 0);
+  const y0 = Math.floor(h * paint.rows[0]);
+  const y1 = Math.ceil(h * paint.rows[1]);
+  const rows = y1 - y0;
+  const band = g.getImageData(0, y0, w, rows + 2);
+  const px = band.data;
+  const original = px.slice();
+  const at = (x: number, y: number) => (y * w + x) * 4;
+  // The figure's pixels on the bar's rows, widened by one so its own outline stays with it, and only where the figure
+  // carries on below the bar (the bar's own yellow stripe isn't the figure).
+  const figure = new Uint8Array(w * rows);
+  if (paint.figure) {
+    const goesOn = (x: number) => {
+      for (let dx = -4; dx <= 4; dx++) {
+        const i = at(Math.min(w - 1, Math.max(0, x + dx)), rows + 1);
+        if (figureLike(px[i]!, px[i + 1]!, px[i + 2]!)) return true;
+      }
+      return false;
+    };
+    for (let x = 0; x < w; x++) {
+      if (!goesOn(x)) continue;
+      for (let y = 0; y < rows; y++) {
+        const i = at(x, y);
+        if (!figureLike(px[i]!, px[i + 1]!, px[i + 2]!)) continue;
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dx = -1; dx <= 1; dx++) {
+            const yy = y + dy;
+            const xx = x + dx;
+            if (yy >= 0 && yy < rows && xx >= 0 && xx < w) figure[yy * w + xx] = 1;
+          }
+      }
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    const below = at(x, rows + 1);
+    for (let y = 0; y < rows; y++) {
+      if (figure[y * w + x]) continue;
+      const i = at(x, y);
+      px[i] = px[below]!;
+      px[i + 1] = px[below + 1]!;
+      px[i + 2] = px[below + 2]!;
+    }
+  }
+  g.putImageData(band, 0, y0);
+  // Soften the painted strip (and a few rows into the art, so there's no edge), then put the figure back sharp.
+  const [soft, sg] = canvas(w, rows + 12);
+  sg.filter = `blur(${paint.blur}px)`;
+  sg.drawImage(cv, 0, y0 - 2, w, rows + 12, 0, 0, w, rows + 12);
+  g.drawImage(soft, 0, 2, w, rows + 4, 0, y0, w, rows + 4);
+  if (paint.figure) {
+    const after = g.getImageData(0, y0, w, rows);
+    for (let k = 0; k < figure.length; k++) {
+      if (!figure[k]) continue;
+      for (let c = 0; c < 3; c++) after.data[k * 4 + c] = original[k * 4 + c]!;
+    }
+    g.putImageData(after, 0, y0);
+  }
+  clearedScans.set(hero.code, cv);
+  return cv;
+}
+
+/** A box lying flat: its spine reads straight across, the hero's colours at its left end. */
 function flatPrint(hero: ShelfHero, lit: boolean): HTMLCanvasElement {
   const [cv, g] = canvas(288, 96);
   g.fillStyle = "#15110d";
   g.fillRect(0, 0, 288, 96);
-  g.fillStyle = hex(aspectColour(hero));
+  g.fillStyle = hex(mainColour(hero));
   g.fillRect(0, 0, 18, 96);
+  g.fillStyle = hex(accentColour(hero));
+  g.fillRect(18, 0, 6, 96);
   g.textAlign = "center";
   g.textBaseline = "middle";
   g.fillStyle = "#f3eee3";
@@ -106,49 +284,48 @@ function fit(g: CanvasRenderingContext2D, text: string, weight: number, size: nu
   while (size > 12 && g.measureText(text).width > width) g.font = `${weight} ${--size}px 'Public Sans', sans-serif`;
 }
 
-const ASPECT_LABEL: Record<string, string> = {
-  justice: "Justice",
-  leadership: "Leadership",
-  aggression: "Aggression",
-  protection: "Protection",
-  pool: "'Pool",
-};
-
 /**
- * A deck box's front, printed as a box is: a frame in the aspect's colour, "Hero deck" across the lid, the hero's art in
- * a window (cut from their card), their name on a banner, and the deck along the foot.
+ * A deck box's front, printed as a fan's folded card deck box is (Adam, 2026-12-01, with photos of them): the hero's
+ * main colour edge to edge under comic halftone dots, "Hero deck" across the lid, the hero's art (cut from their card)
+ * in a window under the lid edged in their second colour (`hero-colours.ts`), and their name and
+ * alter ego below it. Everything that reaches the front's edges is the main colour, as on the sides, so the card reads
+ * as one sheet folded round the box. No aspect on the box: a hero's decks can be any aspect.
  */
 function frontPrint(hero: ShelfHero, scan: HTMLImageElement | null, lit: boolean, scale = 1): HTMLCanvasElement {
   const [cv, g] = canvas(Math.round(400 * scale), Math.round(560 * scale));
   g.scale(scale, scale);
-  const colour = hex(aspectColour(hero));
-  g.fillStyle = colour;
-  g.fillRect(0, 0, 400, 560);
-  const inner = g.createLinearGradient(0, 0, 0, 560);
+  ground(g, hero, 400, 560);
+  // The first boxes' black label, set on the hero's coloured, printed card (Adam, 2026-12-01: "taking the backgrounds
+  // of the now and then reapplying the style of the black labeling"): a dark panel inside a frame of the box's colour,
+  // ending where the first boxes' foot band began, the box's colour below it.
+  const inner = g.createLinearGradient(0, 0, 0, 488);
   inner.addColorStop(0, "#1d1712");
   inner.addColorStop(1, "#0c0906");
   g.fillStyle = inner;
-  g.fillRect(12, 12, 376, 536);
-  // The lid's band.
+  g.fillRect(12, 12, 376, 476);
+  // "Hero deck" in white (Adam, 2026-12-01: a colour on the black didn't always read), the rule under it in the hero's
+  // second colour (their main colour where the second is black).
+  const accentRaw = accentColour(hero);
   g.textAlign = "center";
   g.textBaseline = "middle";
-  g.fillStyle = colour;
+  g.fillStyle = "#e9e2d4";
   g.font = "800 22px 'Public Sans', sans-serif";
   g.fillText("H E R O   D E C K", 200, 48);
+  g.fillStyle = hex(luminance(accentRaw) < 0.12 ? mainColour(hero) : accentRaw);
   g.fillRect(40, 74, 320, 3);
-  // The art window: the top of the hero's card, under its title.
-  g.fillStyle = colour;
+  // The art window: the top of the hero's card, in a frame of the box's colour, as the first boxes had it.
+  g.fillStyle = hex(mainColour(hero));
   g.fillRect(22, 92, 356, 252);
   if (scan) {
     const w = scan.naturalWidth || scan.width;
     const h = scan.naturalHeight || scan.height;
     // Clear of the stat badges down its left side and the title above.
-    g.drawImage(scan, w * 0.2, h * 0.1, w * 0.78, h * 0.39, 26, 96, 348, 244);
+    g.drawImage(artOf(hero, scan), w * 0.2, h * artTop(hero), w * 0.78, h * 0.39, 26, 96, 348, 244);
   } else {
     g.fillStyle = "#2a221a";
     g.fillRect(26, 96, 348, 244);
   }
-  // The name banner.
+  // The name and the alter ego, in the first boxes' lettering and colours.
   g.fillStyle = "#f3eee3";
   const name = hero.name.toUpperCase();
   fit(g, name, 900, 46, 350);
@@ -158,51 +335,80 @@ function frontPrint(hero: ShelfHero, scan: HTMLImageElement | null, lit: boolean
     fit(g, hero.alterEgo, 700, 24, 340);
     g.fillText(hero.alterEgo, 200, 436);
   }
-  // The deck, along the foot.
-  g.fillStyle = colour;
-  g.fillRect(12, 488, 376, 60);
-  g.fillStyle = "#120d08";
-  const aspect = ASPECT_LABEL[hero.aspect ?? ""];
-  fit(g, `STARTER DECK${aspect ? ` · ${aspect.toUpperCase()}` : ""}`, 800, 22, 340);
-  g.fillText(`STARTER DECK${aspect ? ` · ${aspect.toUpperCase()}` : ""}`, 200, 519);
-  edge(g, 400, 560, EDGE * 200, EDGE * 200);
+  folds(g, 400, 560);
+  seam(g, 400, 560);
+  finish(g, 400, 560);
   if (!lit) greyOut(cv);
   return cv;
 }
 
-/**
- * The dark edge round every printed face of a box, the same width on the front and the sides (Adam, 2026-12-01: the
- * side's strips at top and foot read as the front stuck on; "have it go all the way around the front and the side").
- * In the box's own units; the prints turn it into pixels by their own scale (front 200 a unit, side 133 across by 149 up).
- */
-const EDGE = 0.03;
-function edge(g: CanvasRenderingContext2D, w: number, h: number, across: number, up: number) {
-  g.fillStyle = "#120d08";
-  g.fillRect(0, 0, w, up);
-  g.fillRect(0, h - up, w, up);
-  g.fillRect(0, 0, across, h);
-  g.fillRect(w - across, 0, across, h);
-}
-
-/** A deck box's side: the aspect's colour, the hero's name running up it. */
+/** A deck box's side: the front's ground carried round the fold, and "Marvel Champions" pressed into it. */
 function sidePrint(hero: ShelfHero, lit: boolean, scale = 1): HTMLCanvasElement {
-  const [cv, g] = canvas(Math.round(140 * scale), Math.round(416 * scale));
+  const H = 416;
+  const [cv, g] = canvas(Math.round(140 * scale), Math.round(H * scale));
   g.scale(scale, scale);
-  g.fillStyle = hex(aspectColour(hero));
-  g.fillRect(0, 0, 140, 416);
-  edge(g, 140, 416, (EDGE * 140) / 1.05, (EDGE * 416) / 2.8);
+  ground(g, hero, 140, H);
+  // "Marvel Champions" pressed small into the card, in the box's own colour (Adam, 2026-12-01: the hero's name in white
+  // was busy; "almost like a embossed press"): a darker fill with a shadow on its upper edge and a catch of light on
+  // its lower, set in the middle of the box under the lid.
+  const base = mainColour(hero);
+  const shade = (k: number) => `rgb(${[16, 8, 0].map((shift) => Math.round(((base >> shift) & 255) * k)).join(", ")})`;
+  const light = luminance(base) > 0.6;
   g.save();
-  g.translate(70, 208);
+  g.translate(70, (H * (LID / FACE_TALL) + H) / 2);
   g.rotate(-Math.PI / 2);
   g.textAlign = "center";
   g.textBaseline = "middle";
-  g.fillStyle = "#120d08";
-  const name = hero.name.toUpperCase();
-  fit(g, name, 900, 44, 370);
-  g.fillText(name, 0, 2);
+  g.font = "600 17px 'Public Sans', sans-serif";
+  g.letterSpacing = "5px";
+  const words = "MARVEL CHAMPIONS";
+  g.fillStyle = light ? "rgba(0, 0, 0, 0.22)" : "rgba(0, 0, 0, 0.4)";
+  g.fillText(words, 0, -1.2);
+  g.fillStyle = light ? "rgba(255, 255, 255, 0.7)" : "rgba(255, 255, 255, 0.22)";
+  g.fillText(words, 0, 1.2);
+  g.fillStyle = shade(light ? 0.86 : 0.8);
+  g.fillText(words, 0, 0);
   g.restore();
+  folds(g, 140, H);
+  seam(g, 140, H);
+  finish(g, 140, H);
   if (!lit) greyOut(cv);
   return cv;
+}
+
+/** The printed card's ground: the hero's main colour, under the comic halftone dots of a printed card. */
+function ground(g: CanvasRenderingContext2D, hero: ShelfHero, width: number, height: number) {
+  g.fillStyle = hex(mainColour(hero));
+  g.fillRect(0, 0, width, height);
+  g.fillStyle = g.createPattern(halftoneTile(), "repeat")!;
+  g.fillRect(0, 0, width, height);
+}
+
+let halftone: HTMLCanvasElement | null = null;
+/** A tile of comic halftone dots, made once. */
+function halftoneTile(): HTMLCanvasElement {
+  if (halftone) return halftone;
+  const [cv, g] = canvas(14, 14);
+  g.fillStyle = "rgba(0, 0, 0, 0.16)";
+  for (const [x, y] of [
+    [3.5, 3.5],
+    [10.5, 10.5],
+  ] as const) {
+    g.beginPath();
+    g.arc(x, y, 2.3, 0, Math.PI * 2);
+    g.fill();
+  }
+  return (halftone = cv);
+}
+
+/** Where the card folds round the box's edges: the crease's whitened ridge, and the slight shadow beside it. */
+function folds(g: CanvasRenderingContext2D, width: number, height: number) {
+  g.fillStyle = "rgba(255, 255, 255, 0.22)";
+  g.fillRect(0, 0, 2, height);
+  g.fillRect(width - 2, 0, 2, height);
+  g.fillStyle = "rgba(0, 0, 0, 0.18)";
+  g.fillRect(2, 0, 3, height);
+  g.fillRect(width - 5, 0, 3, height);
 }
 
 /** The hero's card, as `cardArtUrl` finds an identity's scan (the catalogue holds the code, not the card). */
@@ -255,6 +461,16 @@ export interface ShelfBox {
  * runs just above the art window (`frontPrint`: the window starts 92 of the print's 560 down), never through it.
  */
 const LID = 0.44;
+/** A face-out box's height, for where the lid's seam falls on its prints. */
+const FACE_TALL = boxSize("faces").tall;
+/**
+ * How far the lid stands proud of the box all round and above it: a clear rim, so it reads as a lid that lifts off
+ * (Adam, 2026-12-01: it "looks like it just comes out from the actual box itself").
+ */
+const LIP = 0.03;
+
+/** How round a face-out box's edges are: card folded round them, so a tight round that still catches the light. */
+const EDGE = 0.035;
 
 /** The top of a print, for the lid that sits over it. */
 function lidCrop(map: THREE.Texture, size: BoxSize): THREE.Texture {
@@ -287,15 +503,29 @@ function reprint(body: THREE.Mesh, lid: THREE.Mesh, size: BoxSize, front: THREE.
 /** A face-out deck box: the box, and its lid over the top, both printed. Every part answers the pointer as box `i`. */
 function deckBox(size: BoxSize, front: THREE.Texture, side: THREE.Texture, lit: boolean, colour: number, i: number) {
   const shade = lit ? 0xffffff : 0x7a7a7a;
+  // A little glow keeps the lit boxes bright on the dark shelf; more flattened them, so the box's light and shade (its
+  // rounded edges, its sheen) come from the room's lights.
   const glow = (map: THREE.Texture) =>
-    lit ? { emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.22 } : ({} as Record<string, never>);
+    lit ? { emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.14 } : ({} as Record<string, never>);
+  // Soft-touch leatherette, as on a premium deck box: matte, a fine pebble grain, and the soft sheen such a skin has
+  // where the light skims it (Adam, 2026-12-01: "soft but sturdy").
+  const coat = (rough: number) => ({
+    roughness: lit ? rough : 0.9,
+    sheen: lit ? 0.6 : 0,
+    sheenRoughness: 0.55,
+    sheenColor: 0xffffff,
+    bumpMap: skin(),
+    bumpScale: 0.9,
+  });
   const print = (map: THREE.Texture) =>
-    new THREE.MeshStandardMaterial({ map, roughness: lit ? 0.45 : 0.8, color: shade, ...glow(map) });
-  const stock = new THREE.MeshStandardMaterial({ color: lit ? 0x15110d : 0x1a1816, roughness: 0.7 });
-  const top = new THREE.MeshStandardMaterial({ color: lit ? colour : 0x3b3936, roughness: 0.5 });
+    new THREE.MeshPhysicalMaterial({ map, color: shade, ...coat(0.68), ...glow(map) });
+  // The box's own plastic, where nothing is printed (its back, its foot, the lid's rim underneath): the hero's main
+  // colour, never a black line round the box (Adam, 2026-12-01: "like cartoon boxes").
+  const stock = new THREE.MeshPhysicalMaterial({ color: lit ? colour : 0x3b3936, ...coat(0.6) });
+  const top = new THREE.MeshPhysicalMaterial({ color: lit ? colour : 0x3b3936, ...coat(0.5) });
   const sides = print(side);
   // The box: +x (the front), -x, +y, -y, +z, -z.
-  const body = new THREE.Mesh(new THREE.BoxGeometry(size.deep, size.tall, size.across), [
+  const body = new THREE.Mesh(new RoundedBoxGeometry(size.deep, size.tall, size.across, 4, EDGE), [
     print(front),
     stock,
     stock,
@@ -306,7 +536,7 @@ function deckBox(size: BoxSize, front: THREE.Texture, side: THREE.Texture, lit: 
   // The lid shows the top of the same front and sides.
   const crop = (map: THREE.Texture) => lidCrop(map, size);
   const lidSides = print(crop(side));
-  const lid = new THREE.Mesh(new THREE.BoxGeometry(size.deep + 0.05, LID, size.across + 0.05), [
+  const lid = new THREE.Mesh(new RoundedBoxGeometry(size.deep + 2 * LIP, LID + LIP, size.across + 2 * LIP, 4, EDGE), [
     print(crop(front)),
     stock,
     top,
@@ -314,7 +544,8 @@ function deckBox(size: BoxSize, front: THREE.Texture, side: THREE.Texture, lit: 
     lidSides,
     lidSides,
   ]);
-  lid.position.y = size.tall / 2 - LID / 2 + 0.025;
+  // Its foot on the seam (the print's lid line), its top a rim above the box.
+  lid.position.y = size.tall / 2 - LID / 2 + LIP / 2;
   for (const part of [body, lid]) {
     part.castShadow = part.receiveShadow = true;
     part.userData.box = i;
@@ -330,7 +561,10 @@ function deckBox(size: BoxSize, front: THREE.Texture, side: THREE.Texture, lit: 
 export async function buildBoxes(group: THREE.Group, look: ShelfLook, lit: ReadonlySet<string>): Promise<ShelfBox[]> {
   const size = boxSize(look);
   const face = look === "faces";
-  const scans = await Promise.all(SHELF_HEROES.map((hero) => (face ? loadImage(scanOf(hero)) : null)));
+  const [scans] = await Promise.all([
+    Promise.all(SHELF_HEROES.map((hero) => (face ? loadImage(scanOf(hero)) : null))),
+    face ? document.fonts.load("900 46px 'Public Sans'") : null,
+  ]);
   const stockLit = new THREE.MeshStandardMaterial({ color: 0x15110d, roughness: 0.7 });
   const stockGrey = new THREE.MeshStandardMaterial({ color: 0x1a1816, roughness: 0.8 });
   const starMaterial = new THREE.MeshStandardMaterial({ map: texture(starPrint()), transparent: true, roughness: 0.4 });
@@ -350,14 +584,16 @@ export async function buildBoxes(group: THREE.Group, look: ShelfLook, lit: Reado
 
   function buildOne(hero: ShelfHero, i: number): ShelfBox {
     const isLit = lit.has(hero.code);
+    // Printed in colour: a hero the table deals, or any hero with `?allboxes` (to look the whole set over).
+    const shown = isLit || SHOW_ALL_BOXES;
     let parts: THREE.Mesh[];
     if (face) {
       parts = deckBox(
         size,
-        texture(frontPrint(hero, scans[i] ?? null, isLit, SHELF_PRINT)),
-        texture(sidePrint(hero, isLit, SHELF_PRINT)),
-        isLit,
-        aspectColour(hero),
+        texture(frontPrint(hero, scans[i] ?? null, shown, SHELF_PRINT)),
+        texture(sidePrint(hero, shown, SHELF_PRINT)),
+        shown,
+        mainColour(hero),
         i,
       );
     } else {
@@ -402,11 +638,17 @@ export async function buildBoxes(group: THREE.Group, look: ShelfLook, lit: Reado
       if (sharp) return;
       sharp = true;
       const [body, lid] = parts;
-      reprint(body!, lid!, size, texture(frontPrint(hero, scans[i] ?? null, isLit)), texture(sidePrint(hero, isLit)));
+      reprint(body!, lid!, size, texture(frontPrint(hero, scans[i] ?? null, shown)), texture(sidePrint(hero, shown)));
     };
     return { hero, lit: isLit, size, mesh, star, sharpen };
   }
 }
+
+/**
+ * `?allboxes` in the address prints every hero's box in colour, the locked ones too, to look the whole set over (Adam,
+ * 2026-12-02: "Can I see all of them?"). Only how they look: the locked heroes still can't be picked.
+ */
+const SHOW_ALL_BOXES = typeof location !== "undefined" && new URLSearchParams(location.search).has("allboxes");
 
 /** How long the shelf's build may hold the page before it lets a frame be drawn (milliseconds). */
 const BUILD_SLICE_MS = 8;
@@ -428,16 +670,91 @@ export async function buildHeroDeckBox(code: string): Promise<HeroDeckBox | null
   const hero = SHELF_HEROES.find((each) => each.code === code);
   if (!hero) return null;
   const size = boxSize("faces");
-  const scan = await loadImage(scanOf(hero));
+  const [scan] = await Promise.all([loadImage(scanOf(hero)), document.fonts.load("900 46px 'Public Sans'")]);
   const [body, lid] = deckBox(
     size,
     texture(frontPrint(hero, scan, true)),
     texture(sidePrint(hero, true)),
     true,
-    aspectColour(hero),
+    mainColour(hero),
     -1,
   );
   const group = new THREE.Group();
-  group.add(body!, lid!);
+  group.add(body!, lid!, boxInside(body!, size, mainColour(hero)));
   return { group, lid: lid!, size, card: scan ? texture(scan) : null, lidAt: lid!.position.clone() };
+}
+
+/** How thick the table box's walls are, and how far below its rim the deck inside stands. */
+const WALL = 0.05;
+const DECK_DOWN = 0.12;
+/** The hero's card at the box's size (`campaign.ts` deals it at 1.02 by 1.43, the box at 0.56). */
+const DECK_CARD = { across: 1.02 / 0.56, tall: 1.43 / 0.56 };
+
+/**
+ * The open box's inside, for the box at the table: with the lid off, its top is open, a deck of cards stands in it (the
+ * card edges on top, a card's back at the front), and the hero's card rises out of the deck (Adam, 2026-12-02: "the lid
+ * should come off and then we should see the card deck inside"). The box's own top is taken away for it.
+ */
+function boxInside(body: THREE.Mesh, size: BoxSize, colour: number): THREE.Group {
+  const faces = body.material as THREE.Material[];
+  faces[2] = new THREE.MeshBasicMaterial({ visible: false });
+  const inside = new THREE.Group();
+  const top = size.tall / 2;
+  const deep = size.deep - 2 * WALL;
+  const across = size.across - 2 * WALL;
+  // The walls inside and the floor, darker than the outside (seen only from within: the liner's back faces).
+  const liner = new THREE.Mesh(
+    new THREE.BoxGeometry(deep, size.tall - WALL, across),
+    new THREE.MeshStandardMaterial({
+      color: new THREE.Color(colour).multiplyScalar(0.35),
+      roughness: 0.9,
+      side: THREE.BackSide,
+    }),
+  );
+  liner.position.y = WALL / 2;
+  liner.receiveShadow = true;
+  // The rim: the top of the walls, round the opening.
+  const outline = new THREE.Shape();
+  outline.moveTo(-size.deep / 2, -size.across / 2);
+  outline.lineTo(size.deep / 2, -size.across / 2);
+  outline.lineTo(size.deep / 2, size.across / 2);
+  outline.lineTo(-size.deep / 2, size.across / 2);
+  outline.closePath();
+  const hole = new THREE.Path();
+  hole.moveTo(-deep / 2, -across / 2);
+  hole.lineTo(-deep / 2, across / 2);
+  hole.lineTo(deep / 2, across / 2);
+  hole.lineTo(deep / 2, -across / 2);
+  hole.closePath();
+  outline.holes.push(hole);
+  const rim = new THREE.Mesh(
+    new THREE.ShapeGeometry(outline),
+    new THREE.MeshStandardMaterial({ color: colour, roughness: 0.6 }),
+  );
+  rim.rotation.x = -Math.PI / 2;
+  rim.position.y = top - 0.001;
+  // The deck: cards standing in the box, their edges on top, the front one's back towards the box's front.
+  const [c, g] = canvas(256, 64);
+  g.fillStyle = "#efe6d2";
+  g.fillRect(0, 0, 256, 64);
+  for (let x = 0; x < 256; x += 3) {
+    g.fillStyle = x % 6 ? "rgba(120,100,70,0.35)" : "rgba(255,255,255,0.5)";
+    g.fillRect(x, 0, 1, 64);
+  }
+  const edges = new THREE.MeshStandardMaterial({ map: texture(c), roughness: 0.8 });
+  const back = new THREE.MeshStandardMaterial({ color: 0x1b1612, roughness: 0.6 });
+  const thick = Math.min(deep - 0.08, 0.7);
+  const deckTall = Math.min(DECK_CARD.tall, size.tall - WALL - DECK_DOWN);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(thick, deckTall, Math.min(DECK_CARD.across, across - 0.06)), [
+    back,
+    edges,
+    edges,
+    edges,
+    edges,
+    edges,
+  ]);
+  deck.position.set(deep / 2 - thick / 2 - 0.03, top - DECK_DOWN - deckTall / 2, 0);
+  deck.castShadow = deck.receiveShadow = true;
+  inside.add(liner, rim, deck);
+  return inside;
 }

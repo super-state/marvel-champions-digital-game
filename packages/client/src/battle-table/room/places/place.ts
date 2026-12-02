@@ -129,6 +129,8 @@ export function furniturePlace(spec: {
   seat?: Seat;
   /** Standing on the back wall: soft with it, as the backdrop, while the camera is elsewhere. */
   backdrop?: boolean;
+  /** Each frame, whether the camera is elsewhere (neither here nor on its way here), for the place's own use. */
+  away?(away: boolean): void;
 }): FurniturePlace {
   const panel = makePanel(
     spec.id,
@@ -193,6 +195,7 @@ export function furniturePlace(spec: {
       if (contents && built) contents.step?.(dt, time);
     },
     away(away) {
+      spec.away?.(away);
       if (!spec.backdrop) return;
       // Re-laid when it changes, and when something has been built into it since (its boxes).
       if (away === soft && softCount >= 0 && (!away || countAll() === softCount)) return;

@@ -51,6 +51,71 @@ const frame = shelfFrame(-1.4);
 /** The bench top: its middle, how long it runs along the wall (z) and how deep it is (x). The hero shelf stands on it. */
 export const BENCH = { x: -ROOM.HALF_WIDTH + 1.7, z: CASE.z, top: frame.bottom, length: CASE.width + 0.9, depth: 3.1 };
 
+/**
+ * The hero shelf's size in the room. Drawn at the size where a box reads at the bench, it stands this much smaller while
+ * the camera is anywhere else, so from the room a deck box is a deck box beside the radio and the scenario boxes (Adam,
+ * 2026-12-02: "one deck is bigger than the radio"), and grows back to its full size as the camera comes to the bench,
+ * so the bench looks just as it always has ("perfect when you're looking and picking your hero ... don't change that").
+ * It grows and shrinks about the foot of the bookcase in the middle of the wall; the bench under it, along the wall.
+ */
+const SHELF_SCALE = 0.25;
+const PIVOT = new THREE.Vector3(CASE.back, frame.bottom, CASE.z);
+/** The size the shelf stands at now (`SHELF_SCALE` to 1), and what grows and shrinks with it. */
+let shelfSize = SHELF_SCALE;
+const shelves: THREE.Group[] = [];
+let benchTop: THREE.Group | null = null;
+const caseLights: { light: THREE.PointLight | THREE.SpotLight; intensity: number; distance: number }[] = [];
+
+/** Stands the shelf (and the bench under it) at `size` of its full size. */
+function sizeShelf(size: number) {
+  shelfSize = size;
+  for (const g of shelves) {
+    g.scale.setScalar(size);
+    g.position.copy(PIVOT).multiplyScalar(1 - size);
+  }
+  if (benchTop) {
+    benchTop.scale.set(1, 1, size);
+    benchTop.position.set(0, 0, PIVOT.z * (1 - size));
+  }
+  // The bookcase's own lights stand nearer as it shrinks: kept as bright on it.
+  for (const { light, intensity, distance } of caseLights) {
+    light.intensity = intensity * size ** light.decay;
+    if (distance) light.distance = distance * size;
+  }
+}
+
+/**
+ * Full size while the camera is at the bench or on its way there, room size otherwise: the shelf grows and shrinks in
+ * step with the camera's move (`progress`, 0 as it sets off to 1 on arrival), never on a timer of its own, so it doesn't
+ * pop up huge while the camera is still across the room (Adam, 2026-12-02). A cut (the menu's) is a move done at once:
+ * the shelf is its new size the moment the picture changes, under the cut's softness.
+ */
+let fullGoal = false;
+let sizeFrom = SHELF_SCALE;
+export function fitShelf(full: boolean, progress: number) {
+  if (full !== fullGoal) {
+    fullGoal = full;
+    sizeFrom = shelfSize;
+  }
+  const goal = full ? 1 : SHELF_SCALE;
+  const along = sizeFrom + (goal - sizeFrom) * Math.min(1, Math.max(0, progress));
+  // Only ever towards the goal: a move that sets off with the goal unchanged (the bench from the menu's view of it)
+  // starts again from 0 without shrinking back what already grew.
+  const size = full ? Math.max(shelfSize, along) : Math.min(shelfSize, along);
+  if (size !== shelfSize) sizeShelf(size);
+  // For checks on the dev table: the shelf's size each frame, and the move it follows.
+  if (import.meta.env.DEV) (window as unknown as { __shelfFit?: object }).__shelfFit = { size, full, progress };
+}
+
+/** A group for the shelf's things, drawn at full size and stood at the shelf's size now. */
+function shelfGroup(parent: THREE.Group): THREE.Group {
+  const g = new THREE.Group();
+  parent.add(g);
+  shelves.push(g);
+  sizeShelf(shelfSize);
+  return g;
+}
+
 /** How far down the shelf the bench has scrolled (room units), easing towards `scrollTo`; how far it can. */
 let scroll = 0;
 let scrollTo = 0;
@@ -113,6 +178,10 @@ export const decks = furniturePlace({
     const dark = new THREE.MeshStandardMaterial({ color: 0x24160c, roughness: 0.7 });
     const baize = new THREE.MeshStandardMaterial({ color: 0x1f3b2a, roughness: 0.95 });
     const { x, z, top, length, depth } = BENCH;
+    // The bench's top, mat and legs run along the wall with the shelf as it grows and shrinks (`sizeShelf`).
+    const top3 = new THREE.Group();
+    group.add(top3);
+    benchTop = top3;
     const slab = new THREE.Mesh(new THREE.BoxGeometry(depth, 0.35, length), wood);
     slab.position.set(x, top - 0.175, z);
     slab.castShadow = slab.receiveShadow = true;
@@ -120,20 +189,26 @@ export const decks = furniturePlace({
     const mat = new THREE.Mesh(new THREE.BoxGeometry(depth - CASE.depth - 0.25, 0.04, length - 0.8), baize);
     mat.position.set(x + CASE.depth / 2 + 0.05, top + 0.02, z);
     mat.receiveShadow = true;
-    group.add(slab, mat);
+    top3.add(slab, mat);
     const legHeight = top - 0.35 - ROOM.FLOOR;
     for (const dz of [-1, 1])
       for (const dx of [-1, 1]) {
         const leg = new THREE.Mesh(new THREE.BoxGeometry(0.45, legHeight, 0.45), dark);
         leg.position.set(x + dx * (depth / 2 - 0.35), ROOM.FLOOR + legHeight / 2, z + dz * (length / 2 - 0.4));
-        group.add(leg);
+        top3.add(leg);
       }
     // A low drawer front under the top.
     const drawer = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.7, length - 1.4), dark);
     drawer.position.set(x + depth / 2 - 0.05, top - 0.75, z);
-    group.add(drawer);
+    top3.add(drawer);
     // The hero shelf: the bookcase now, its boxes once the bench is filled (`mountBench`).
-    buildCase(group, frame);
+    const shelf = shelfGroup(group);
+    buildCase(shelf, frame);
+    shelf.traverse((each) => {
+      if (each instanceof THREE.PointLight || each instanceof THREE.SpotLight)
+        caseLights.push({ light: each, intensity: each.intensity, distance: each.distance });
+    });
+    sizeShelf(shelfSize);
   },
 });
 
@@ -1382,7 +1457,8 @@ export function mountBench(source?: { games(): Promise<readonly FinishedGame[] |
       fade.setAttribute("aria-hidden", "true");
       panel.append(fade, tools, picks, card, tag, hint, backBar);
       await document.fonts.load("900 34px 'Public Sans'");
-      await standBoxes(group);
+      const shelf = shelfGroup(group);
+      await standBoxes(shelf);
       veil = new THREE.Mesh(
         new THREE.PlaneGeometry(80, 60),
         new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthWrite: false }),
@@ -1390,7 +1466,7 @@ export function mountBench(source?: { games(): Promise<readonly FinishedGame[] |
       veil.rotation.y = Math.PI / 2;
       veil.position.set(CASE.back + CASE.depth + 1.6, 0, CASE.z);
       veil.visible = false;
-      group.add(veil);
+      shelf.add(veil);
       arrange(true);
       markChosen();
       void readPlayed();

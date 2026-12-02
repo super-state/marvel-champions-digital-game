@@ -137,6 +137,11 @@ let hoverTimer = 0;
 let idleTimer = 0;
 /** Whether the mouse was used last (rather than the keys or a pad): only then does the menu pan out when left alone. */
 let mouseLast = false;
+/**
+ * The place whose view the menu's camera is showing, or pushing towards (null: the doorway). Unlike the highlight, it
+ * changes only when the picture does: at a cut's softest, or as a push sets off (`menuShows`).
+ */
+let showing: PlaceId | null = null;
 /** The place the camera last came back from: its choice takes the focus. */
 let cameFrom: PlaceId | null = null;
 let atPress = true;
@@ -196,6 +201,7 @@ function panOut() {
   pushAt = 0;
   pushS = RETURN_S;
   pushFor = null;
+  showing = null;
   cutAt = null;
 }
 
@@ -350,6 +356,10 @@ export function cutVeil(): number {
   return 1 - easeOut(Math.min(1, (cutAt - CUT_OUT_S) / CUT_IN_S));
 }
 
+/** The place the menu's camera shows (or is pushing towards), and how far along that push it is (1: there). */
+export const menuShows = (): PlaceId | null => showing;
+export const menuMoved = (): number => (pushAt === null ? 1 : easeInOut(pushAt / pushS));
+
 /** Moves `pose` along its line of sight by `k` of its distance (in, or back with a negative `k`). */
 function dolly(pose: Pose, k: number) {
   pose.pos.lerp(pose.at, k);
@@ -380,6 +390,7 @@ function stepView(dt: number, cutting: boolean) {
     cutAt = CUT_OUT_S * Math.sqrt(cutVeil());
   } else if (far && cutAt === null) cutAt = 0;
   if (cutAt === null) {
+    showing = lean?.id ?? null;
     lerpPose(smooth, smooth, wanted, 1 - Math.exp(-dt * FOLLOW_RATE));
     copyPose(shown, smooth);
     return;
@@ -393,8 +404,10 @@ function stepView(dt: number, cutting: boolean) {
     return;
   }
   // The cut, in the softness: the new view, landing from a step back.
-  if (before < CUT_OUT_S) copyPose(smooth, wanted);
-  else lerpPose(smooth, smooth, wanted, 1 - Math.exp(-dt * FOLLOW_RATE));
+  if (before < CUT_OUT_S) {
+    copyPose(smooth, wanted);
+    showing = lean?.id ?? null;
+  } else lerpPose(smooth, smooth, wanted, 1 - Math.exp(-dt * FOLLOW_RATE));
   const p = Math.min(1, (cutAt - CUT_OUT_S) / CUT_IN_S);
   copyPose(shown, smooth);
   dolly(shown, -CUT_LAND * (1 - easeOut(p)));
@@ -451,6 +464,7 @@ export const titlePlace: Place & { cameFrom(id: PlaceId): void; resumeFrom(pose:
       copyPose(shown, smooth);
       cutAt = null;
       settled = true;
+      showing = lean?.id ?? null;
       // Only while the menu is up does a far view cut: away from it, a cut under way just clears.
     } else stepView(dt, !panel.hidden);
     // For checks: which view the menu's camera is at or heading to, and whether it has got there, clear.
@@ -472,6 +486,7 @@ export const titlePlace: Place & { cameFrom(id: PlaceId): void; resumeFrom(pose:
     pushAt = lessMotion.matches ? null : 0;
     pushS = QUICK_S;
     pushFor = cameFrom;
+    showing = cameFrom;
   },
   cameFrom(id) {
     cameFrom = id;
