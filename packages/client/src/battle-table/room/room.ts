@@ -45,9 +45,9 @@ scene.background = new THREE.Color(HAZE);
 scene.fog = new THREE.Fog(HAZE, FOG_NEAR, FOG_FAR);
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.35;
+scene.environmentIntensity = 0.22;
 
-scene.add(new THREE.HemisphereLight(0xffe8cc, 0x1e150e, 0.55));
+scene.add(new THREE.HemisphereLight(0xffe8cc, 0x1e150e, 0.35));
 const key = new THREE.SpotLight(0xfff0de, 230, 0, 0.62, 0.65, 2);
 key.position.set(2.2, 10.5, 6.5);
 key.target.position.set(0, 0.6, 0);
@@ -63,7 +63,7 @@ const rim = new THREE.DirectionalLight(0xff9a50, 0.9);
 rim.position.set(0, 5, -8);
 scene.add(rim);
 // A warm wash down the back wall, over the credenza and the hero shelf's case on it.
-const shelfLight = new THREE.SpotLight(0xffc890, 230, 0, 0.95, 1, 2);
+const shelfLight = new THREE.SpotLight(0xffc890, 90, 0, 0.95, 1, 2);
 shelfLight.position.set(0, 9, -2.5);
 shelfLight.target.position.set(0, -0.6, -9.6);
 scene.add(shelfLight, shelfLight.target);
@@ -502,10 +502,7 @@ function weavePrint(): HTMLCanvasElement {
  * room (z), how far up the slope its middle is from the slope's middle (`up`), and its size across the slope and along
  * the room. The first, over the table, lets the sunlight in.
  */
-const WINDOWS = [
-  { z: 2.2, up: 3.0, across: 8.4, along: 11.0 },
-  { z: -7.4, up: 2.6, across: 3.6, along: 3.4 },
-] as const;
+const WINDOWS = [{ z: 2.2, up: 3.0, across: 8.4, along: 11.0 }] as const;
 /** Where the sunlight lands on the table top: a little right of its middle. */
 const SUN_ON_TABLE = { x: 1.5, z: 3.2 };
 let haloMaterial: THREE.SpriteMaterial | null = null;
@@ -727,7 +724,7 @@ function buildWalls() {
     sun.shadow.radius = 4;
     scene.add(sun, sun.target);
     // And the daylight that fills the room from the window: wide and soft, so the walls and the shelves catch it too.
-    const daylight = new THREE.SpotLight(0xe9eeff, 700, 0, 1.0, 1, 2);
+    const daylight = new THREE.SpotLight(0xe9eeff, 320, 0, 1.0, 1, 2);
     daylight.position.copy(middle).addScaledVector(towards, -8);
     daylight.target.position.set(9, -3, 0);
     scene.add(daylight, daylight.target);
@@ -805,7 +802,7 @@ function buildWalls() {
     pendants.add(lamp, bulb, cord, glowAround);
     // Each lamp lights the table and the room round it, warm. Out of the lamps' group, so it stays on (and the
     // room's shaders stay as they are) while the lamps themselves are put away at the bench.
-    const warm = new THREE.PointLight(0xffd2a0, 70 * r, 22, 2);
+    const warm = new THREE.PointLight(0xffd2a0, 50 * r, 22, 2);
     warm.position.set(x, y - r * 0.6, z);
     scene.add(warm);
     swapIn("pendant", lamp, { height: r * 1.25 }, (copy) => renderer.compileAsync(copy, camera, scene).then(() => {}));

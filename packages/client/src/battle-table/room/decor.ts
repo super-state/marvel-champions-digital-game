@@ -15,7 +15,7 @@ import { boardGeometry, cabinetWood } from "./wood.js";
 /** The fittings' materials, shared by every bay. */
 const walnut = cabinetWood(1);
 const back = cabinetWood(0.32);
-const strip = new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffc27a, emissiveIntensity: 2 });
+const strip = new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffc27a, emissiveIntensity: 0.9 });
 const brass = new THREE.MeshStandardMaterial({ color: 0xc9a45c, roughness: 0.3, metalness: 0.85 });
 
 let insideShadeMaterial: THREE.MeshBasicMaterial | null = null;
