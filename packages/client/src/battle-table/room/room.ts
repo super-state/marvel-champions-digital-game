@@ -43,9 +43,9 @@ scene.background = new THREE.Color(HAZE);
 scene.fog = new THREE.Fog(HAZE, FOG_NEAR, FOG_FAR);
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.55;
+scene.environmentIntensity = 0.35;
 
-scene.add(new THREE.HemisphereLight(0xffe8cc, 0x3a2a1e, 1.0));
+scene.add(new THREE.HemisphereLight(0xffe8cc, 0x1e150e, 0.55));
 const key = new THREE.SpotLight(0xffe2b8, 230, 0, 0.62, 0.65, 2);
 key.position.set(2.2, 10.5, 6.5);
 key.target.position.set(0, 0.6, 0);
@@ -54,7 +54,7 @@ key.shadow.mapSize.set(2048, 2048);
 key.shadow.bias = -0.0004;
 key.shadow.normalBias = 0.02;
 scene.add(key, key.target);
-const fill = new THREE.DirectionalLight(0xd8deff, 0.7);
+const fill = new THREE.DirectionalLight(0xd8deff, 0.35);
 fill.position.set(-4, 12, 12);
 scene.add(fill);
 const rim = new THREE.DirectionalLight(0xff9a50, 0.9);
@@ -223,13 +223,11 @@ export const ROOM = {
   RADIO: { x: 12.4, y: 1.6, z: -9.0, turn: 0 },
 };
 
-let tableWood: THREE.Texture | null = null;
 /** The back wall (its planks are put on with the rest of the walls, `buildWalls`). */
 let backWall: THREE.Mesh | null = null;
 
 function buildTable() {
   const wood = texture(woodPrint());
-  tableWood = wood;
   wood.wrapS = wood.wrapT = THREE.RepeatWrapping;
   // Whole repeats only: a fraction would cut a board in half at the table's edge.
   wood.repeat.set(2, 1);
@@ -343,6 +341,69 @@ function woodPrint(): HTMLCanvasElement {
 }
 
 /** A checked floor, cream and dark brown, polished and a little worn: 8 squares each way. */
+/**
+ * Oak boards for the walls and the ceiling (Adam, 2026-12-03: "the individual planks and less red, more oak"): eight
+ * narrow boards to the texture, each a slightly different honey-brown, with straight grain, the odd knot, a dark gap
+ * between boards and a butt joint somewhere along each. Seamless both ways.
+ */
+function oakPrint(): HTMLCanvasElement {
+  const size = 1024;
+  const boards = 8;
+  const bh = size / boards;
+  const [cv, g] = canvas(size, size);
+  let seed = 19;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const TAU = Math.PI * 2;
+  for (let b = 0; b < boards; b++) {
+    const top = b * bh;
+    const t = 0.82 + rand() * 0.3;
+    g.fillStyle = `rgb(${150 * t},${112 * t},${72 * t})`;
+    g.fillRect(0, top, size, bh);
+    g.save();
+    g.beginPath();
+    g.rect(0, top, size, bh);
+    g.clip();
+    // Long straight grain, whole waves across the texture so it tiles.
+    for (let i = 0; i < 70; i++) {
+      const y0 = top + rand() * bh;
+      const cycles = 1 + Math.floor(rand() * 3);
+      const amp = 0.5 + rand() * 2.5;
+      const phase = rand() * TAU;
+      g.strokeStyle =
+        rand() < 0.6 ? `rgba(70,45,22,${0.08 + rand() * 0.14})` : `rgba(220,180,120,${0.06 + rand() * 0.1})`;
+      g.lineWidth = 0.6 + rand() * 1.8;
+      g.beginPath();
+      for (let x = 0; x <= size; x += 8) {
+        const y = y0 + amp * Math.sin((TAU * cycles * x) / size + phase);
+        if (x) g.lineTo(x, y);
+        else g.moveTo(x, y);
+      }
+      g.stroke();
+    }
+    if (rand() < 0.45) {
+      const kx = rand() * size;
+      const ky = top + bh * (0.3 + rand() * 0.4);
+      for (const dx of [-size, 0, size]) {
+        g.fillStyle = "rgba(60,36,16,0.55)";
+        g.beginPath();
+        g.ellipse(kx + dx, ky, 10 + rand() * 6, 4, 0, 0, TAU);
+        g.fill();
+      }
+    }
+    g.restore();
+    // The gap between boards: dark, with a sliver of light on the lower board's edge.
+    g.fillStyle = "rgba(25,15,8,0.95)";
+    g.fillRect(0, top, size, 3);
+    g.fillStyle = "rgba(255,225,180,0.12)";
+    g.fillRect(0, top + 3, size, 2);
+    // A butt joint where one board meets the next along.
+    const joint = rand() * size;
+    g.fillStyle = "rgba(25,15,8,0.85)";
+    g.fillRect(joint, top, 3, bh);
+  }
+  return cv;
+}
+
 function checkPrint(): HTMLCanvasElement {
   const size = 1024;
   const n = 8;
@@ -504,18 +565,17 @@ function buildWalls() {
   rug.receiveShadow = true;
   soft(rug);
 
-  // Plank walls: the table's boards, run along the walls and a little paler.
-  const planks = tableWood!.clone();
-  planks.repeat.set(5, 3);
+  // Oak plank walls: narrow boards, each its own shade, with a dark gap between them (`oakPrint`).
+  const oak = texture(oakPrint());
+  oak.wrapS = oak.wrapT = THREE.RepeatWrapping;
+  const planks = oak.clone();
+  planks.repeat.set(4, 3);
   planks.needsUpdate = true;
-  // Planks a shade or two paler than the table's, so the walls give back the light the room has.
-  const plankWall = new THREE.MeshStandardMaterial({ map: planks, roughness: 0.8 });
-  plankWall.color.setRGB(1.55, 1.38, 1.22);
-  const backPlanks = tableWood!.clone();
+  const plankWall = new THREE.MeshStandardMaterial({ map: planks, roughness: 0.78 });
+  const backPlanks = oak.clone();
   backPlanks.repeat.set(3, 3);
   backPlanks.needsUpdate = true;
-  const backPlank = new THREE.MeshStandardMaterial({ map: backPlanks, roughness: 0.8 });
-  backPlank.color.copy(plankWall.color);
+  const backPlank = new THREE.MeshStandardMaterial({ map: backPlanks, roughness: 0.78 });
   backWall!.material = backPlank;
   const skirting = new THREE.MeshStandardMaterial({ color: 0x1c130d, roughness: 0.7 });
   for (const side of [-1, 1]) {
@@ -542,12 +602,12 @@ function buildWalls() {
   const span = Math.hypot(half, ridge - knee);
   const length = front - back;
   const middleZ = (front + back) / 2;
-  const roofBoards = tableWood!.clone();
+  const roofBoards = oak.clone();
   roofBoards.repeat.set(2 / span, 6 / length);
   roofBoards.rotation = Math.PI / 2;
   roofBoards.needsUpdate = true;
-  const roof = new THREE.MeshStandardMaterial({ map: roofBoards, roughness: 0.8 });
-  roof.color.setRGB(1.45, 1.3, 1.15);
+  const roof = new THREE.MeshStandardMaterial({ map: roofBoards, roughness: 0.78 });
+  roof.color.setRGB(0.92, 0.88, 0.84);
   const frames: THREE.Group[] = [];
   for (const side of [-1, 1]) {
     const frame = new THREE.Group();
@@ -1081,12 +1141,6 @@ function buildBackWall() {
   floorLamp.position.set(-half + 1.3, floor, 1.6);
   soft(floorLamp);
   swapIn("floor-lamp", floorLamp, { height: 10.4 }, settle);
-  // A dartboard cabinet on the left wall, nearer the door: a game on the wall, as games rooms have.
-  const darts = new THREE.Group();
-  darts.position.set(-half + 0.45, floor + 7.2, 6.4);
-  darts.rotation.y = Math.PI / 2;
-  soft(darts);
-  swapIn("dartboard", darts, { height: 4.2 }, settle);
 
   const lampGlow = halo(5, 0xffb060, 0.3);
   lampGlow.position.set(-half + 1.3, floor + 9.6, 1.6);

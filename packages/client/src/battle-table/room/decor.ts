@@ -114,7 +114,8 @@ function bookRuns(
     const front = new THREE.PlaneGeometry(r.w, r.h);
     const uv = front.getAttribute("uv") as THREE.BufferAttribute;
     for (let i = 0; i < uv.count; i++) uv.setX(i, r.from + uv.getX(i) * across);
-    front.translate(r.x + r.w / 2, r.y + r.h / 2, r.d + 0.1);
+    // A hair in front of the body, never level with its face: level, the two fought and the books flickered.
+    front.translate(r.x + r.w / 2, r.y + r.h / 2, r.d + 0.14);
     fronts[r.look]!.push(front);
     const body = new THREE.BoxGeometry(r.w, r.h * 0.82, r.d);
     body.translate(r.x + r.w / 2, r.y + (r.h * 0.82) / 2, r.d / 2 + 0.1);

@@ -6,7 +6,8 @@
 import * as THREE from "three";
 import { canvas, texture } from "../canvas.js";
 import { camera, setPose } from "../camera.js";
-import { BACKDROP, ROOM, scene } from "../room.js";
+import { BACKDROP, ROOM, renderer, scene } from "../room.js";
+import { swapIn } from "../models.js";
 import { fitNarrow, makePanel, type Place } from "./place.js";
 
 /** One setting the table offers, with its choices (`main.ts` makes them from its own menu's). */
@@ -147,6 +148,17 @@ function buildRadio() {
     o.layers.set(BACKDROP);
   });
   scene.add(radio);
+  // A modelled 1940s valve radio takes the drawn one's place once it has loaded (Adam, 2026-12-03: "things like the
+  // radio need replacing"; `models.ts`).
+  swapIn("radio", radio, { height: 1.5 }, async (copy) => {
+    copy.traverse((o) => o.layers.set(BACKDROP));
+    camera.layers.enable(BACKDROP);
+    try {
+      await renderer.compileAsync(copy, camera, scene);
+    } finally {
+      camera.layers.set(0);
+    }
+  });
 }
 
 export const settingsPlace: Place = {

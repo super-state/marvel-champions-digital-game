@@ -29,11 +29,11 @@ const dustMaterial = new THREE.ShaderMaterial({
     uniform float time; uniform float scale; attribute float phase; varying float vGlow;
     void main() {
       vec3 p = position;
-      p.x += sin(time * 0.21 + phase * 6.0) * 0.35;
-      p.y += sin(time * 0.13 + phase * 9.0) * 0.45;
-      p.z += cos(time * 0.17 + phase * 4.0) * 0.35;
+      p.x += sin(time * 0.09 + phase * 6.0) * 0.3;
+      p.y += sin(time * 0.05 + phase * 9.0) * 0.5;
+      p.z += cos(time * 0.07 + phase * 4.0) * 0.3;
       vec4 mv = modelViewMatrix * vec4(p, 1.0);
-      vGlow = 0.55 + 0.45 * sin(time * 0.9 + phase * 20.0);
+      vGlow = 0.6 + 0.4 * sin(time * 0.4 + phase * 20.0);
       gl_PointSize = scale * (0.6 + fract(phase * 7.3)) * 9.0 / -mv.z;
       gl_Position = projectionMatrix * mv;
     }`,
@@ -42,7 +42,7 @@ const dustMaterial = new THREE.ShaderMaterial({
     void main() {
       float d = length(gl_PointCoord - 0.5);
       float a = smoothstep(0.5, 0.0, d) * vGlow;
-      gl_FragColor = vec4(vec3(1.0, 0.93, 0.78) * a * 0.55, 1.0);
+      gl_FragColor = vec4(vec3(1.0, 0.94, 0.82) * a * a * 0.32, 1.0);
     }`,
   transparent: true,
   depthWrite: false,
@@ -76,7 +76,7 @@ export function buildSunlight(corners: readonly THREE.Vector3[], towards: THREE.
   // Dust: anywhere in the shaft, a little thinner up by the window.
   let seed = 23;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const count = 420;
+  const count = 260;
   const at: number[] = [];
   const phases: number[] = [];
   const top = new THREE.Vector3();
@@ -105,5 +105,5 @@ export function buildSunlight(corners: readonly THREE.Vector3[], towards: THREE.
 /** Moves the dust on (`seconds` since the page opened); `pixels` is the canvas's height in pixels, for the motes' size. */
 export function stepSunlight(seconds: number, pixels: number) {
   dustMaterial.uniforms.time!.value = seconds;
-  dustMaterial.uniforms.scale!.value = pixels / 170;
+  dustMaterial.uniforms.scale!.value = pixels / 260;
 }

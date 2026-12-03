@@ -38,7 +38,7 @@ import { ROOM, pointer, raycaster, renderer, say } from "../room.js";
 import { PULL, closeSpot, pullForward, sway } from "./close-up.js";
 import { followHero } from "./free-play.js";
 import { SHELF_RELEASES } from "./hero-catalogue.js";
-import { CASE, SHELF_LOOK, buildBoxes, buildCase, type ShelfBox } from "./hero-shelf.js";
+import { CASE, SHELF_LOOK, buildBoxes, buildCase, greyLocked, type ShelfBox } from "./hero-shelf.js";
 import {
   BOARD,
   SHELF_SORTS,
@@ -67,6 +67,9 @@ const frame = shelfFrame(ROOM.CREDENZA.top);
 const SHELF_SCALE = 0.33;
 /** The foot of the bookcase, in its own frame: the shelf is made smaller about it. */
 const PIVOT = new THREE.Vector3(CASE.back, frame.bottom, CASE.z);
+
+/** How grey the locked heroes' boxes stand now, easing towards the bench's grey or the room's colour (`away`). */
+let lockedGreyNow = 0;
 
 /** A point in the shelf's own full-size frame, into the room's (in place). */
 function shelfToRoom(v: THREE.Vector3): THREE.Vector3 {
@@ -118,6 +121,12 @@ export const decks = furniturePlace({
   // Drawn backed onto the left wall, stood on the back wall behind the games table (`seats.ts`).
   seat: HERO_SEAT,
   backdrop: true,
+  // The heroes the table doesn't deal yet go grey as the camera comes to the bench, and back to colour as it leaves.
+  away(away) {
+    lockedGreyNow += ((away ? 0 : 1) - lockedGreyNow) * 0.12;
+    if (Math.abs(lockedGreyNow - (away ? 0 : 1)) < 0.004) lockedGreyNow = away ? 0 : 1;
+    greyLocked(lockedGreyNow);
+  },
   label: "Deck customization",
   promise: "a deck box for each hero, and the card binder to build decks with.",
   view(out, aspect) {
