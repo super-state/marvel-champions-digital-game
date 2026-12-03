@@ -1162,7 +1162,7 @@ function buildBackWall() {
         // The shade inside each opening stays, brought forward clear of the model's back boards.
         const shade = (part as THREE.Mesh).material as THREE.Material | undefined;
         if (shade && shade.transparent) {
-          if (part.rotation.x === 0) part.position.z = depth * 0.2;
+          if (part.rotation.x === 0) part.position.z = depth * 0.3;
           continue;
         }
         part.visible = false;
