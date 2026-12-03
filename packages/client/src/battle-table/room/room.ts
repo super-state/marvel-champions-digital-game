@@ -205,7 +205,7 @@ export const ROOM = {
   /** The floor runs on past the doorway, so a phone's camera, standing further back, still sees floor. */
   FRONT: 46,
   FLOOR: -6.2,
-  TABLE_WIDTH: 24,
+  TABLE_WIDTH: 20.5,
   TABLE_DEPTH: 15,
   TABLE_Z: 2.4,
   /**
@@ -1178,7 +1178,7 @@ function buildBackWall() {
     chair.scale.set(1.1, 1.25, 1.1);
     chair.rotation.y = turn + (x > 0 ? -0.12 : 0.12);
     soft(chair);
-    swapIn("table-chair", chair, { height: 6.6 }, settle);
+    swapIn("table-chair", chair, { height: 7.6 }, settle);
     floorShadow(x, z, 3.4, 3.4, 0, 0.7);
   }
 

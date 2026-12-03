@@ -4,6 +4,7 @@
  * shared by every material; `shade` darkens it for backs and insides.
  */
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { canvas, texture } from "./canvas.js";
 
 let grain: THREE.Texture | null = null;
@@ -21,7 +22,7 @@ function grainPicture(): THREE.Texture {
   for (let i = 0; i < 220; i++) {
     const y0 = rand() * size;
     const cycles = 1 + Math.floor(rand() * 2);
-    const amp = 1 + rand() * 6;
+    const amp = 0.4 + rand() * 1.6;
     const phase = rand() * TAU;
     g.strokeStyle =
       rand() < 0.65 ? `rgba(52,36,22,${0.06 + rand() * 0.16})` : `rgba(190,156,118,${0.05 + rand() * 0.1})`;
@@ -38,6 +39,45 @@ function grainPicture(): THREE.Texture {
   grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
   grain.anisotropy = 8;
   return grain;
+}
+
+/** How long one repeat of the grain picture is on a board, in the room's units. */
+const GRAIN_REPEAT = 4;
+
+/**
+ * A board `w` by `h` by `d` with its edges rounded (`radius`) and its grain laid the way a real board's runs: along its
+ * longest side, at the same scale on every face, never stretched over a long upright.
+ */
+export function boardGeometry(w: number, h: number, d: number, radius = 0.025): THREE.BufferGeometry {
+  const r = Math.min(radius, w / 2 - 0.001, h / 2 - 0.001, d / 2 - 0.001);
+  const geometry = r > 0.004 ? new RoundedBoxGeometry(w, h, d, 2, r) : new THREE.BoxGeometry(w, h, d);
+  const uv = geometry.getAttribute("uv") as THREE.BufferAttribute;
+  const index = geometry.getIndex();
+  // Each face's size across (u) and up (v): +x, -x, +y, -y, +z, -z.
+  const sizes: [number, number][] = [
+    [d, h],
+    [d, h],
+    [w, d],
+    [w, d],
+    [w, h],
+    [w, h],
+  ];
+  const done = new Set<number>();
+  geometry.groups.forEach((group, face) => {
+    const [su, sv] = sizes[group.materialIndex ?? face] ?? sizes[face]!;
+    for (let k = group.start; k < group.start + group.count; k++) {
+      const i = index ? index.getX(k) : k;
+      if (done.has(i)) continue;
+      done.add(i);
+      const u = uv.getX(i) * su;
+      const v = uv.getY(i) * sv;
+      // The grain runs along the picture's width: along the face's longer side.
+      if (sv > su) uv.setXY(i, v / GRAIN_REPEAT, u / GRAIN_REPEAT);
+      else uv.setXY(i, u / GRAIN_REPEAT, v / GRAIN_REPEAT);
+    }
+  });
+  uv.needsUpdate = true;
+  return geometry;
 }
 
 const made = new Map<number, THREE.MeshStandardMaterial>();

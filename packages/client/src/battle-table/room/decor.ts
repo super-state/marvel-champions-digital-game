@@ -10,7 +10,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { canvas, texture } from "./canvas.js";
-import { cabinetWood } from "./wood.js";
+import { boardGeometry, cabinetWood } from "./wood.js";
 
 /** The fittings' materials, shared by every bay. */
 const walnut = cabinetWood(0.85);
@@ -49,50 +49,103 @@ export interface Bay {
 }
 
 /**
- * A bookcase bay built in to the wall: walnut sides, a plinth and a cornice, a dark back, and a shelf at each of
- * `floors` (heights from the floor, lowest first) with a warm strip light under its front edge.
+ * A bookcase bay built in to the wall, made as a joiner would (Adam, 2026-12-03: the shelves should "look like proper
+ * game objects"): a carcass of rounded boards with the grain along them, a face frame standing proud at the front, thick
+ * shelves with a lipped front edge, a recessed plinth under a base moulding, a stepped crown moulding, a planked back,
+ * and panelled cupboard doors below `cupboard` (a height above the floor; none when it is no higher than the plinth).
+ * A shelf at each of `floors` (heights from the floor, lowest first), each opening shaded inside and lit by a warm strip.
  */
 export function bay(width: number, height: number, depth: number, floors: readonly number[], cupboard = 0): Bay {
   const group = new THREE.Group();
-  const add = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number) => {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+  const add = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number, radius = 0.025) => {
+    const mesh = new THREE.Mesh(boardGeometry(w, h, d, radius), m);
     mesh.position.set(x, y, z);
     group.add(mesh);
     return mesh;
   };
-  const side = 0.22;
-  const board = 0.14;
-  add(width, height, 0.06, back, 0, height / 2, 0.03);
-  for (const s of [-1, 1]) add(side, height, depth, walnut, s * (width / 2 - side / 2), height / 2, depth / 2);
-  add(width, 0.6, depth - 0.05, walnut, 0, 0.3, depth / 2);
-  // A cupboard under the shelves, up to `cupboard` (none when it is no higher than the plinth): two doors with brass
-  // knobs.
-  if (cupboard > 0.8) {
-    const doorH = cupboard - 0.6 - 0.18;
-    add(width - 2 * side, doorH + 0.1, depth - 0.12, back, 0, 0.6 + (doorH + 0.1) / 2, depth / 2);
+  const side = 0.2;
+  const board = 0.16;
+  const frame = 0.26;
+  const plinth = 0.55;
+  const crown = 0.5;
+  const inner = width - 2 * side;
+  // The back: vertical planks with a dark seam between them.
+  const planks = Math.max(2, Math.round(inner / 0.9));
+  for (let i = 0; i < planks; i++) {
+    const pw = inner / planks;
+    add(
+      pw - 0.02,
+      height - plinth - crown,
+      0.05,
+      back,
+      -inner / 2 + pw * (i + 0.5),
+      plinth + (height - plinth - crown) / 2,
+      0.04,
+      0.01,
+    );
+  }
+  // The sides, and the face frame's uprights standing a little proud of them at the front.
+  for (const s of [-1, 1]) {
+    add(
+      side,
+      height - crown,
+      depth - 0.04,
+      walnut,
+      s * (width / 2 - side / 2),
+      (height - crown) / 2,
+      (depth - 0.04) / 2,
+    );
+    add(
+      frame,
+      height - plinth - crown + 0.1,
+      0.1,
+      walnut,
+      s * (width / 2 - frame / 2 + 0.02),
+      plinth + (height - plinth - crown) / 2,
+      depth + 0.01,
+      0.03,
+    );
+  }
+  // The plinth, set back under a base moulding.
+  add(width - 0.2, plinth - 0.12, depth - 0.25, back, 0, (plinth - 0.12) / 2, (depth - 0.25) / 2, 0.01);
+  add(width + 0.06, 0.14, depth + 0.08, walnut, 0, plinth - 0.07, depth / 2 + 0.02, 0.04);
+  // The crown: three steps, each standing further out.
+  add(width, 0.2, depth + 0.04, walnut, 0, height - crown + 0.1, depth / 2 + 0.02, 0.03);
+  add(width + 0.16, 0.12, depth + 0.14, walnut, 0, height - crown + 0.26, depth / 2 + 0.07, 0.04);
+  add(width + 0.32, 0.18, depth + 0.26, walnut, 0, height - 0.09, depth / 2 + 0.13, 0.05);
+  // Panelled doors under the shelves, with brass knobs.
+  if (cupboard > plinth + 0.3) {
+    const doorH = cupboard - plinth - 0.2;
+    add(inner, doorH + 0.12, depth - 0.14, back, 0, plinth + (doorH + 0.12) / 2, (depth - 0.14) / 2, 0.01);
+    const doorW = (inner - 0.08) / 2;
     for (const s of [-1, 1]) {
-      const doorW = (width - 2 * side - 0.12) / 2;
-      add(doorW, doorH, 0.06, walnut, s * (doorW / 2 + 0.03), 0.6 + doorH / 2 + 0.04, depth - 0.03);
-      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), brass);
-      knob.position.set(s * 0.28, 0.6 + doorH * 0.75, depth + 0.04);
+      const cx = s * (doorW / 2 + 0.02);
+      const cy = plinth + 0.06 + doorH / 2;
+      add(doorW, doorH, 0.07, walnut, cx, cy, depth - 0.02, 0.02);
+      // The door's raised panel, inside a frame of rails and stiles.
+      add(doorW - 0.5, doorH - 0.5, 0.05, walnut, cx, cy, depth + 0.04, 0.06);
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), brass);
+      knob.position.set(s * 0.22, plinth + doorH * 0.72, depth + 0.07);
       group.add(knob);
     }
   }
-  add(width + 0.3, 0.32, depth + 0.15, walnut, 0, height - 0.16, depth / 2 + 0.07);
   const openings: Opening[] = [];
-  const tops = [...floors.slice(1), height - 0.32];
+  const tops = [...floors.slice(1), height - crown];
   floors.forEach((y, i) => {
-    add(width - 2 * side, board, depth - 0.06, walnut, 0, y - board / 2, depth / 2);
-    const ceiling = tops[i]! - (i < floors.length - 1 ? board : 0);
-    const light = add(width - 2 * side - 0.3, 0.035, 0.06, strip, 0, ceiling - 0.03, depth - 0.25);
-    light.castShadow = false;
-    openings.push({ x0: -width / 2 + side, x1: width / 2 - side, y, h: ceiling - y, d: depth - 0.1 });
+    // A thick shelf with a deeper lip along its front, so it reads as solid wood.
+    add(inner, board, depth - 0.1, walnut, 0, y - board / 2, (depth - 0.1) / 2 + 0.04, 0.02);
+    add(inner, board + 0.1, 0.08, walnut, 0, y - (board + 0.1) / 2, depth - 0.02, 0.03);
+    const ceiling = tops[i]! - (i < floors.length - 1 ? board + 0.1 : 0);
+    const light = new THREE.Mesh(new THREE.BoxGeometry(inner - 0.3, 0.035, 0.06), strip);
+    light.position.set(0, ceiling - 0.03, depth - 0.25);
+    group.add(light);
+    openings.push({ x0: -inner / 2, x1: inner / 2, y, h: ceiling - y, d: depth - 0.12 });
     // Shade inside the opening: darkest under the shelf above and at the back, as the light falls off into it.
-    const shade = new THREE.Mesh(new THREE.PlaneGeometry(width - 2 * side, ceiling - y), insideShade());
-    shade.position.set(0, (y + ceiling) / 2, 0.08);
+    const shade = new THREE.Mesh(new THREE.PlaneGeometry(inner, ceiling - y), insideShade());
+    shade.position.set(0, (y + ceiling) / 2, 0.1);
     shade.renderOrder = 1;
     group.add(shade);
-    const under = new THREE.Mesh(new THREE.PlaneGeometry(width - 2 * side, depth - 0.1), insideShade());
+    const under = new THREE.Mesh(new THREE.PlaneGeometry(inner, depth - 0.1), insideShade());
     under.rotation.x = Math.PI / 2;
     under.position.set(0, ceiling - 0.01, depth / 2);
     under.renderOrder = 1;
