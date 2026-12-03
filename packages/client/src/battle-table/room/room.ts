@@ -38,7 +38,7 @@ root.querySelector(".shelf-stage")!.append(renderer.domElement);
 
 export const scene = new THREE.Scene();
 // A warm haze, not black: far things soften into the room's own light (Adam, 2026-12-02: "this kind of soft lighting").
-const HAZE = 0x2e231b;
+const HAZE = 0x29231f;
 scene.background = new THREE.Color(HAZE);
 scene.fog = new THREE.Fog(HAZE, FOG_NEAR, FOG_FAR);
 const pmrem = new THREE.PMREMGenerator(renderer);
@@ -46,7 +46,7 @@ scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.35;
 
 scene.add(new THREE.HemisphereLight(0xffe8cc, 0x1e150e, 0.55));
-const key = new THREE.SpotLight(0xffe2b8, 230, 0, 0.62, 0.65, 2);
+const key = new THREE.SpotLight(0xfff0de, 230, 0, 0.62, 0.65, 2);
 key.position.set(2.2, 10.5, 6.5);
 key.target.position.set(0, 0.6, 0);
 key.castShadow = true;
@@ -61,7 +61,7 @@ const rim = new THREE.DirectionalLight(0xff9a50, 0.9);
 rim.position.set(0, 5, -8);
 scene.add(rim);
 // A warm wash down the back wall, over the credenza and the hero shelf's case on it.
-const shelfLight = new THREE.SpotLight(0xffd7a0, 230, 0, 0.95, 1, 2);
+const shelfLight = new THREE.SpotLight(0xffe8cc, 230, 0, 0.95, 1, 2);
 shelfLight.position.set(0, 9, -2.5);
 shelfLight.target.position.set(0, -0.6, -9.6);
 scene.add(shelfLight, shelfLight.target);
@@ -255,7 +255,17 @@ function buildTable() {
       leg.position.set(x * (tw / 2 - 1), floor + legHeight / 2, tz + z * (td / 2 - 1));
       scene.add(leg);
     }
-
+  // The table's shadow on the floor and the rug: the floor is drawn in the soft pass, which only sees the soft layer,
+  // so an unseen copy of the table stands there to cast it (Adam, 2026-12-03: "there isn't really any dynamic lighting,
+  // like shadowing"). It draws nothing itself.
+  const caster = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  for (const part of [table, apron, ...scene.children.slice(-4)]) {
+    const copy = new THREE.Mesh((part as THREE.Mesh).geometry, caster);
+    copy.position.copy(part.position);
+    copy.castShadow = true;
+    copy.layers.set(BACKDROP);
+    scene.add(copy);
+  }
   const wall = new THREE.Mesh(new THREE.PlaneGeometry(60, 30), new THREE.MeshStandardMaterial({ roughness: 0.95 }));
   wall.position.set(0, 4, -9.9);
   wall.layers.set(BACKDROP);
@@ -357,7 +367,7 @@ function oakPrint(): HTMLCanvasElement {
   for (let b = 0; b < boards; b++) {
     const top = b * bh;
     const t = 0.82 + rand() * 0.3;
-    g.fillStyle = `rgb(${150 * t},${112 * t},${72 * t})`;
+    g.fillStyle = `rgb(${132 * t},${110 * t},${90 * t})`;
     g.fillRect(0, top, size, bh);
     g.save();
     g.beginPath();
@@ -607,7 +617,7 @@ function buildWalls() {
   roofBoards.rotation = Math.PI / 2;
   roofBoards.needsUpdate = true;
   const roof = new THREE.MeshStandardMaterial({ map: roofBoards, roughness: 0.78 });
-  roof.color.setRGB(0.92, 0.88, 0.84);
+  roof.color.setRGB(0.72, 0.66, 0.6);
   const frames: THREE.Group[] = [];
   for (const side of [-1, 1]) {
     const frame = new THREE.Group();
@@ -705,6 +715,12 @@ function buildWalls() {
     sun.position.copy(middle).addScaledVector(towards, -40);
     sun.target.position.copy(middle).addScaledVector(towards, reach);
     sun.angle = Math.atan((Math.hypot(w.across, w.along) * 0.55) / (40 + reach));
+    // It casts shadows: the chairs and the table's edge in the patch of sun on the rug.
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.bias = -0.0005;
+    sun.shadow.normalBias = 0.03;
+    sun.shadow.radius = 4;
     scene.add(sun, sun.target);
     // And the daylight that fills the room from the window: wide and soft, so the walls and the shelves catch it too.
     const daylight = new THREE.SpotLight(0xe9eeff, 1500, 0, 1.0, 1, 2);
@@ -712,6 +728,43 @@ function buildWalls() {
     daylight.target.position.set(9, -3, 0);
     scene.add(daylight, daylight.target);
   }
+
+  // Soft shade in every corner where two surfaces meet (Adam, 2026-12-03: "if you look at the corners of the room where
+  // wood joins it is soft and shadowy"): the floor along the walls, the walls' own corners, the walls under the
+  // slopes, the ridge and the gable. Light reaches less into a corner, so it darkens towards it.
+  const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  const slopeUp = (side: number) => v(-side * Math.cos(slope), Math.sin(slope), 0);
+  const slopeIn = (side: number) => v(-side * Math.sin(slope), -Math.cos(slope), 0);
+  const knee3 = knee - 0.02;
+  for (const side of [-1, 1]) {
+    const x = side * half;
+    // The right-hand wall is drawn sharp, so its corners are too; the rest stay with the soft back of the room.
+    const sharp = side > 0;
+    cornerShade(v(x, floor, back), v(x, floor, front), [
+      { across: v(-side, 0, 0), normal: v(0, 1, 0), width: 2.6 },
+      { across: v(0, 1, 0), normal: v(-side, 0, 0), width: 2.2, sharp },
+    ]);
+    cornerShade(v(x, floor, back), v(x, knee3, back), [
+      { across: v(-side, 0, 0), normal: v(0, 0, 1), width: 2.4 },
+      { across: v(0, 0, 1), normal: v(-side, 0, 0), width: 2.4, sharp },
+    ]);
+    cornerShade(v(x, knee3, back), v(x, knee3, front), [
+      { across: v(0, -1, 0), normal: v(-side, 0, 0), width: 2.4, sharp },
+      { across: slopeUp(side), normal: slopeIn(side), width: 3 },
+    ]);
+    // The gable: where the back wall meets the slope.
+    cornerShade(v(x, knee3, back), v(0, ridge, back), [
+      { across: v(0, 0, 1), normal: slopeIn(side), width: 2.6 },
+      { across: v(slopeUp(side).y, -slopeUp(side).x, 0).multiplyScalar(-side), normal: v(0, 0, 1), width: 2.2 },
+    ]);
+    cornerShade(v(0, ridge, back), v(0, ridge, front), [
+      { across: slopeUp(side).negate(), normal: slopeIn(side), width: 2.4 },
+    ]);
+  }
+  cornerShade(v(-half, floor, back), v(half, floor, back), [
+    { across: v(0, 0, 1), normal: v(0, 1, 0), width: 2.6 },
+    { across: v(0, 1, 0), normal: v(0, 0, 1), width: 2.2 },
+  ]);
 
   // Woven pendant lamps: one over the middle of the table, one over each end.
   const pendants = new THREE.Group();
@@ -748,7 +801,7 @@ function buildWalls() {
     pendants.add(lamp, bulb, cord, glowAround);
     // Each lamp lights the table and the room round it, warm. Out of the lamps' group, so it stays on (and the
     // room's shaders stay as they are) while the lamps themselves are put away at the bench.
-    const warm = new THREE.PointLight(0xffb872, 110 * r, 22, 2);
+    const warm = new THREE.PointLight(0xffd2a0, 110 * r, 22, 2);
     warm.position.set(x, y - r * 0.6, z);
     scene.add(warm);
     swapIn("pendant", lamp, { height: r * 1.25 }, (copy) => renderer.compileAsync(copy, camera, scene).then(() => {}));
@@ -758,7 +811,7 @@ function buildWalls() {
 
   // Dim warm light on the two side walls, where the bench and the cabinet stand.
   for (const side of [-1, 1]) {
-    const glow = new THREE.SpotLight(0xffc98a, 420, 0, 0.8, 0.8, 2);
+    const glow = new THREE.SpotLight(0xffe0bc, 420, 0, 0.8, 0.8, 2);
     glow.position.set(side * (half - 6), 13, -1);
     glow.target.position.set(side * (half - 1), -2, -1);
     scene.add(glow, glow.target);
@@ -858,6 +911,56 @@ function tableChair(leather: THREE.Material, buttoned: THREE.Material, dark: THR
     chair.add(foot);
   }
   return chair;
+}
+
+let cornerMaterial: THREE.MeshBasicMaterial | null = null;
+/**
+ * Soft shade along a corner from `a` to `b`, on each of the surfaces that meet there: a strip `width` wide on the
+ * surface, reaching out from the corner along `across`, lifted off it along its `normal`, dark at the corner and fading
+ * to nothing. On the soft layer unless the surface is drawn sharp.
+ */
+function cornerShade(
+  a: THREE.Vector3,
+  b: THREE.Vector3,
+  surfaces: readonly { across: THREE.Vector3; normal: THREE.Vector3; width: number; sharp?: boolean }[],
+) {
+  if (!cornerMaterial) {
+    const [cv, g] = canvas(4, 128);
+    const fall = g.createLinearGradient(0, 0, 0, 128);
+    fall.addColorStop(0, "rgba(0,0,0,0.78)");
+    fall.addColorStop(0.35, "rgba(0,0,0,0.32)");
+    fall.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = fall;
+    g.fillRect(0, 0, 4, 128);
+    cornerMaterial = new THREE.MeshBasicMaterial({
+      map: texture(cv),
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+  }
+  const along = b.clone().sub(a);
+  const length = along.length();
+  along.normalize();
+  for (const { across, normal, width, sharp } of surfaces) {
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(length, width), cornerMaterial);
+    // The plane's x along the corner, its y out across the surface (its top edge, v = 1, at the corner), its z the
+    // surface's normal.
+    const out = across.clone().normalize();
+    strip.matrix.makeBasis(along, out.clone().negate(), normal.clone().normalize());
+    strip.matrix.setPosition(
+      a
+        .clone()
+        .add(b)
+        .multiplyScalar(0.5)
+        .addScaledVector(out, width / 2)
+        .addScaledVector(normal, 0.03),
+    );
+    strip.matrixAutoUpdate = false;
+    strip.renderOrder = 1;
+    strip.layers.set(sharp ? 0 : BACKDROP);
+    scene.add(strip);
+  }
 }
 
 let shadowMaterial: THREE.MeshBasicMaterial | null = null;
@@ -1146,7 +1249,7 @@ function buildBackWall() {
   lampGlow.position.set(-half + 1.3, floor + 9.6, 1.6);
   soft(lampGlow);
   // It lights the reading corner, warm.
-  const reading = new THREE.PointLight(0xffb470, 280, 20, 2);
+  const reading = new THREE.PointLight(0xffd0a0, 280, 20, 2);
   reading.position.set(-half + 1.6, floor + 9.2, 1.6);
   scene.add(reading);
 
