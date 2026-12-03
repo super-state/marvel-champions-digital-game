@@ -104,3 +104,87 @@ export function fitInto(
       console.warn(`[room] ${name} model not loaded; the stand-in stays`, error);
     });
 }
+
+/** How a frame model is cut for `fitFrame`: the share of its width at each side, and of its height at the foot and
+ * the head, that keeps its own proportions (stiles, plinth, crown); the rest stretches. */
+export interface FrameCut {
+  readonly side: number;
+  readonly foot: number;
+  readonly head: number;
+}
+/** The world sizes those kept parts take: each side's width, the foot's height and the head's height. */
+export interface FrameTrim {
+  readonly side: number;
+  readonly foot: number;
+  readonly head: number;
+}
+
+/**
+ * Fits the model `name` into a box `w` by `h` by `d` like a nine-slice picture (its back against z = 0, its base at
+ * y = 0, facing +z): its sides, foot and head keep their own shape at the sizes `trim` gives, and only the plain
+ * middle stretches, so one cabinet frame dresses a narrow or a wide opening with stiles of the same width. Each copy
+ * gets its own geometry. `ready` builds its shaders before it goes into `into`.
+ */
+export function fitFrame(
+  name: string,
+  into: THREE.Object3D,
+  size: { readonly w: number; readonly h: number; readonly d: number },
+  cut: FrameCut,
+  trim: FrameTrim,
+  ready: (copy: THREE.Object3D) => Promise<void> | void,
+): void {
+  model(name)
+    .then(async (held) => {
+      const s = held.userData.size as THREE.Vector3;
+      held.updateMatrixWorld(true);
+      const copy = new THREE.Group();
+      const ex = cut.side * s.x;
+      const fb = cut.foot * s.y;
+      const ft = cut.head * s.y;
+      const midX = (size.w / 2 - trim.side) / (s.x / 2 - ex);
+      const midY = (size.h - trim.foot - trim.head) / (s.y - fb - ft);
+      const sideX = trim.side / ex;
+      const footY = trim.foot / fb;
+      const headY = trim.head / ft;
+      const kz = size.d / s.z;
+      held.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const geometry = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
+        const position = geometry.getAttribute("position") as THREE.BufferAttribute;
+        const normal = geometry.getAttribute("normal") as THREE.BufferAttribute | undefined;
+        const n = new THREE.Vector3();
+        for (let i = 0; i < position.count; i++) {
+          const x = position.getX(i);
+          const y = position.getY(i);
+          const z = position.getZ(i);
+          const ax = Math.abs(x);
+          const outer = ax >= s.x / 2 - ex;
+          const kx = outer ? sideX : midX;
+          const nx = outer ? Math.sign(x) * (size.w / 2 - (s.x / 2 - ax) * sideX) : x * midX;
+          let ny: number;
+          let ky: number;
+          if (y <= fb) [ny, ky] = [y * footY, footY];
+          else if (y >= s.y - ft) [ny, ky] = [size.h - (s.y - y) * headY, headY];
+          else [ny, ky] = [trim.foot + (y - fb) * midY, midY];
+          position.setXYZ(i, nx, ny, (z + s.z / 2) * kz);
+          if (normal) {
+            n.set(normal.getX(i) / kx, normal.getY(i) / ky, normal.getZ(i) / kz).normalize();
+            normal.setXYZ(i, n.x, n.y, n.z);
+          }
+        }
+        position.needsUpdate = true;
+        if (normal) normal.needsUpdate = true;
+        geometry.computeBoundingBox();
+        geometry.computeBoundingSphere();
+        const part = new THREE.Mesh(geometry, mesh.material);
+        part.castShadow = part.receiveShadow = true;
+        copy.add(part);
+      });
+      await ready(copy);
+      into.add(copy);
+    })
+    .catch((error: unknown) => {
+      console.warn(`[room] ${name} model not loaded`, error);
+    });
+}

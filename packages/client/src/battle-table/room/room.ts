@@ -10,16 +10,18 @@ import { camera, FOG_FAR, FOG_NEAR } from "./camera.js";
 import { canvas, setAnisotropy, texture } from "./canvas.js";
 import { bay, fillBay } from "./decor.js";
 import { buildSunlight, stepSunlight } from "./sunlight.js";
-import { fitInto, swapIn } from "./models.js";
+import { fitFrame, fitInto, swapIn } from "./models.js";
 import "../design.css";
 import "./room.css";
-import { boardGeometry, cabinetWood } from "./wood.js";
+import { boardGeometry, cabinetWood, roomWood } from "./wood.js";
 
 export const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
+// The cupboards under the scenario and hero shelves are the modelled bookcase cut off at its cupboard top.
+renderer.localClippingEnabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 setAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
 // The room's own layer over the table page: the picture, a dark veil for fades, and each place's buttons and words.
@@ -65,7 +67,7 @@ scene.add(rim);
 // A warm wash down the back wall, over the credenza and the hero shelf's case on it.
 const shelfLight = new THREE.SpotLight(0xffc890, 50, 0, 0.95, 1, 2);
 shelfLight.position.set(0, 9, -2.5);
-shelfLight.target.position.set(0, -0.6, -9.6);
+shelfLight.target.position.set(0, -0.6, -12.6);
 scene.add(shelfLight, shelfLight.target);
 
 // ---------- the soft backdrop ----------
@@ -202,7 +204,8 @@ function drawSoftUnseen(things: THREE.Object3D) {
 export const ROOM = {
   /** The side walls stand at x = -HALF_WIDTH and +HALF_WIDTH. */
   HALF_WIDTH: 19,
-  BACK: -11.4,
+  /** Pushed back 3 on 2026-12-03 (Adam: "extend the wall back further, it feels tight to the table"). */
+  BACK: -14.4,
   /** The floor runs on past the doorway, so a phone's camera, standing further back, still sees floor. */
   FRONT: 46,
   FLOOR: -6.2,
@@ -222,7 +225,7 @@ export const ROOM = {
    * The radio (Settings): on a shelf of the bookcase right of the hero shelf, in the fitted wall (`buildBackWall`),
    * facing into the room (`turn` about the upright).
    */
-  RADIO: { x: 12.4, y: 1.6, z: -10.5, turn: 0 },
+  RADIO: { x: 12.4, y: 1.6, z: -13.5, turn: 0 },
 };
 
 /** The back wall (its planks are put on with the rest of the walls, `buildWalls`). */
@@ -511,6 +514,12 @@ const WINDOWS = [{ z: 2.2, up: 4.1, across: 8.4, along: 11.0 }] as const;
 const BOOKCASE_SHELVES = [0.36, 0.49, 0.6, 0.71, 0.83] as const;
 const BOOKCASE_TOP = 0.92;
 const BOOKCASE_INSIDE = 0.31;
+/** The cabinet frame (`room-models/frame.glb`): the share of it that keeps its shape (stiles, plinth, crown), and the
+ * sizes those take in the room. */
+const FRAME_CUT = { side: 0.17, foot: 0.14, head: 0.13 } as const;
+const FRAME_TRIM = { side: 0.55, foot: 0.7, head: 0.6 } as const;
+/** How far the frames' crowns rise over the wall's cornice line, clear of the hero shelf's top row. */
+const FRAME_RISE = 0.5;
 
 /** Where the slope meets the flat ceiling, along the room's width (x): a beam runs there. */
 const BEAM_X = -2;
@@ -1123,6 +1132,60 @@ function buildBackWall() {
   cred.position.x = (sections.hero[0] + sections.hero[1]) / 2;
   soft(cred);
 
+  // The scenario shelf and the hero shelf in the same joinery as the bookcases (Adam, 2026-12-03: the shelves that
+  // hold the cards and the campaigns were "of a completely different style"): each stands in a modelled cabinet frame
+  // (`room-models/frame.glb`, the same walnut, crown and fluted stiles), cut like a nine-slice picture so its stiles
+  // keep their width however wide the opening, on the bookcase's own panelled cupboard, cut off at its top.
+  const plinth = FRAME_TRIM.foot;
+  const frameFoot = base - plinth;
+  for (const [from, to] of [sections.scenarios, sections.hero]) {
+    const width = to - from;
+    const frame = new THREE.Group();
+    frame.position.set((from + to) / 2, frameFoot, back);
+    soft(frame);
+    fitFrame(
+      "frame",
+      frame,
+      { w: width, h: cornice + FRAME_RISE - frameFoot, d: depth },
+      FRAME_CUT,
+      FRAME_TRIM,
+      async (copy) => {
+        copy.traverse((o) => {
+          const mesh = o as THREE.Mesh;
+          if (mesh.isMesh) mesh.material = roomWood(mesh.material as THREE.Material);
+        });
+        await settle(copy);
+      },
+    );
+    // The cupboard: one bookcase's lower part per 6 or so of width, its doors to the frame's foot.
+    const doors = Math.max(1, Math.round(width / 6));
+    const tall = (frameFoot - floor) / BOOKCASE_SHELVES[0];
+    const cut = new THREE.Plane(new THREE.Vector3(0, -1, 0), frameFoot + 0.02);
+    for (let i = 0; i < doors; i++) {
+      const unit = new THREE.Group();
+      unit.position.set(from + (width / doors) * (i + 0.5), floor, back);
+      soft(unit);
+      fitInto(
+        "bookcase",
+        unit,
+        { w: width / doors, h: tall, d: depth },
+        async (copy) => {
+          copy.traverse((o) => {
+            const mesh = o as THREE.Mesh;
+            if (!mesh.isMesh) return;
+            const m = roomWood(mesh.material as THREE.Material);
+            m.clippingPlanes = [cut];
+            mesh.material = m;
+          });
+          await settle(copy);
+        },
+        () => {
+          if (to === sections.hero[1]) cred.visible = false;
+        },
+      );
+    }
+  }
+
   // The bookcases: the middle one, the one with the radio, and the two low ones under the slopes.
   const bookcase = (from: number, to: number, height: number, seed: number, keep = false) => {
     const width = to - from;
@@ -1150,10 +1213,7 @@ function buildBackWall() {
       copy.traverse((o) => {
         const mesh = o as THREE.Mesh;
         if (!mesh.isMesh) return;
-        const m = (mesh.material as THREE.MeshStandardMaterial).clone();
-        m.color.setRGB(0.62, 0.55, 0.5);
-        m.roughness = Math.max(m.roughness, 0.55);
-        mesh.material = m;
+        mesh.material = roomWood(mesh.material as THREE.Material);
       });
       await settle(copy);
     };

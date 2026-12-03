@@ -14,7 +14,7 @@ function grainPicture(): THREE.Texture {
   if (grain) return grain;
   const size = 512;
   const [cv, g] = canvas(size, size);
-  g.fillStyle = "rgb(104,70,45)";
+  g.fillStyle = "rgb(96,74,60)";
   g.fillRect(0, 0, size, size);
   let seed = 31;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -25,7 +25,7 @@ function grainPicture(): THREE.Texture {
     const amp = 0.4 + rand() * 1.6;
     const phase = rand() * TAU;
     g.strokeStyle =
-      rand() < 0.65 ? `rgba(40,24,12,${0.12 + rand() * 0.28})` : `rgba(200,160,115,${0.06 + rand() * 0.12})`;
+      rand() < 0.65 ? `rgba(40,28,20,${0.12 + rand() * 0.28})` : `rgba(190,160,130,${0.06 + rand() * 0.12})`;
     g.lineWidth = 0.6 + rand() * 2.2;
     g.beginPath();
     for (let x = 0; x <= size; x += 8) {
@@ -100,3 +100,27 @@ export function cabinetWood(shade = 1): THREE.MeshPhysicalMaterial {
   }
   return m;
 }
+
+/**
+ * Brings a modelled piece's painted wood (Meshy paints a bright reddish walnut) to the room's wood, the muted mid-dark
+ * warm brown of Adam's picture (2026-12-03: "the wood and look is very different than the colour of the reference
+ * image"): half its colour taken out, then a warm brown cast, and a satin finish. For the bookcases and cabinet frames.
+ */
+export function roomWood(source: THREE.Material): THREE.MeshStandardMaterial {
+  const m = (source as THREE.MeshStandardMaterial).clone();
+  m.color.setScalar(1);
+  m.roughness = Math.max(m.roughness, 0.55);
+  m.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <map_fragment>",
+      `#include <map_fragment>
+      float woodLight = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+      diffuseColor.rgb = mix(vec3(woodLight), diffuseColor.rgb, ${WOOD_COLOUR.toFixed(2)}) * vec3(${WOOD_CAST.map((c) => c.toFixed(3)).join(", ")});`,
+    );
+  };
+  m.customProgramCacheKey = () => "room-wood";
+  return m;
+}
+/** How much of the model's own colour stays, and the cast laid over it (linear), matched to Adam's picture. */
+const WOOD_COLOUR = 0.25;
+const WOOD_CAST = [2.2, 2.0, 1.8];

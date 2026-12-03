@@ -25,7 +25,7 @@ export interface Seat {
  * on the right, so the picking still reads left to right (Adam, 2026-12-02: "merge both on the back wall"; 2026-11-28:
  * "campaign box on the left, then heroes"), each a section of the fitted wall (`room.ts`, `WALL`).
  */
-export const HERO_SEAT: Seat = { turn: -Math.PI / 2, x: 7.0, z: 7.6 };
+export const HERO_SEAT: Seat = { turn: -Math.PI / 2, x: 7.0, z: 4.6 };
 /** The scenario cabinet, drawn on the back wall right of the middle, moved along it to the left of the middle. */
 export const VILLAIN_SEAT: Seat = { turn: 0, x: -20.1, z: 0 };
 
