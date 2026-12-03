@@ -10,7 +10,7 @@ import { camera, FOG_FAR, FOG_NEAR } from "./camera.js";
 import { canvas, setAnisotropy, texture } from "./canvas.js";
 import { bay, fillBay } from "./decor.js";
 import { buildSunlight, stepSunlight } from "./sunlight.js";
-import { fitFrame, fitInto, swapIn } from "./models.js";
+import { fitFrame, swapIn } from "./models.js";
 import "../design.css";
 import "./room.css";
 import { boardGeometry, cabinetWood, roomWood } from "./wood.js";
@@ -20,8 +20,6 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
-// The cupboards under the scenario and hero shelves are the modelled bookcase cut off at its cupboard top.
-renderer.localClippingEnabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 setAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
 // The room's own layer over the table page: the picture, a dark veil for fades, and each place's buttons and words.
@@ -506,20 +504,15 @@ function weavePrint(): HTMLCanvasElement {
  * the room. The first, over the table, lets the sunlight in.
  */
 const WINDOWS = [{ z: 2.2, up: 4.1, across: 8.4, along: 11.0 }] as const;
-/**
- * The modelled bookcase's shelves (`room-models/bookcase.glb`), as fractions of its height: the top of its cupboard,
- * then four shelves; the underside of its top; and how far either side of its middle the inside reaches, as a fraction
- * of its width (between the fluted pilasters).
- */
-const BOOKCASE_SHELVES = [0.36, 0.49, 0.6, 0.71, 0.83] as const;
-const BOOKCASE_TOP = 0.92;
-const BOOKCASE_INSIDE = 0.31;
 /** The cabinet frame (`room-models/frame.glb`): the share of it that keeps its shape (stiles, plinth, crown), and the
  * sizes those take in the room. */
 const FRAME_CUT = { side: 0.17, foot: 0.14, head: 0.13 } as const;
 const FRAME_TRIM = { side: 0.55, foot: 0.7, head: 0.6 } as const;
 /** How far the frames' crowns rise over the wall's cornice line, clear of the hero shelf's top row. */
 const FRAME_RISE = 0.5;
+
+/** The flat ceiling's white paint, and the left wall's. */
+const CEILING_WHITE = 0xe9e4da;
 
 /** Where the slope meets the flat ceiling, along the room's width (x): a beam runs there. */
 const BEAM_X = -2;
@@ -609,9 +602,12 @@ function buildWalls() {
   const backPlank = new THREE.MeshStandardMaterial({ map: backPlanks, roughness: 0.78 });
   backWall!.material = backPlank;
   const skirting = new THREE.MeshStandardMaterial({ color: 0x1c130d, roughness: 0.7 });
+  const paintedWall = new THREE.MeshStandardMaterial({ color: CEILING_WHITE, roughness: 0.95 });
   for (const side of [-1, 1]) {
     // One-sided, facing in: a camera standing back past the doorway sees through them.
-    const wall = new THREE.Mesh(new THREE.PlaneGeometry(front - back, 30), plankWall);
+    // The left wall painted white like the flat ceiling (Adam, 2026-12-03: "make the left wall the same colour as the
+    // ceiling"); the right one stays planked.
+    const wall = new THREE.Mesh(new THREE.PlaneGeometry(front - back, 30), side < 0 ? paintedWall : plankWall);
     wall.rotation.y = -side * (Math.PI / 2);
     wall.position.set(side * half, 4, (front + back) / 2);
     const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.7, front - back), skirting);
@@ -666,7 +662,7 @@ function buildWalls() {
   // The flat white ceiling over the rest.
   const ceiling = new THREE.Mesh(
     new THREE.PlaneGeometry(half - BEAM_X, length),
-    new THREE.MeshStandardMaterial({ color: 0xe9e4da, roughness: 0.95 }),
+    new THREE.MeshStandardMaterial({ color: CEILING_WHITE, roughness: 0.95 }),
   );
   ceiling.rotation.x = Math.PI / 2;
   ceiling.position.set((BEAM_X + half) / 2, flat, middleZ);
@@ -1107,135 +1103,68 @@ function buildBackWall() {
   // a low bookcase under the right-hand slope. Stiles (upright boards) run floor to cornice between the sections.
   const { base, cornice, depth } = WALL;
   const sections = WALL.sections;
-  const tall = cornice - floor;
   const low = ROOM.KNEE - 0.3 - floor;
-  // The hero shelf's cupboard: reeded doors under a thick top, down to the floor.
-  const cred = new THREE.Group();
-  const slab = 0.24;
-  const bodyH = base - floor - slab - 0.5;
-  const bodyY = floor + 0.5 + bodyH / 2;
-  const z0 = back + depth / 2;
-  const width = sections.hero[1] - sections.hero[0] - 0.24;
-  box(width, 0.5, depth - 0.1, dark, [0, floor + 0.25, z0 - 0.05], cred);
-  box(width, bodyH, depth - 0.1, walnut, [0, bodyY, z0 - 0.05], cred);
-  box(width + 0.1, slab, depth + 0.05, walnut, [0, base - slab / 2, z0], cred);
-  const doors = 3;
-  const doorW = (width - 0.3) / doors;
-  const front = z0 - 0.05 + (depth - 0.1) / 2;
-  for (let i = 0; i < doors; i++) {
-    const x = -(width - 0.3) / 2 + doorW * (i + 0.5);
-    box(doorW - 0.1, bodyH - 0.4, 0.06, walnut, [x, bodyY, front + 0.03], cred);
-    for (let r = 1; r < 8; r++)
-      box(0.025, bodyH - 0.8, 0.02, dark, [x - (doorW - 0.1) / 2 + ((doorW - 0.1) * r) / 8, bodyY, front + 0.07], cred);
-    box(0.07, 0.7, 0.07, brass, [x + (i % 2 ? -1 : 1) * (doorW / 2 - 0.3), bodyY + 0.3, front + 0.12], cred);
-  }
-  cred.position.x = (sections.hero[0] + sections.hero[1]) / 2;
-  soft(cred);
-
-  // The scenario shelf and the hero shelf in the same joinery as the bookcases (Adam, 2026-12-03: the shelves that
-  // hold the cards and the campaigns were "of a completely different style"): each stands in a modelled cabinet frame
-  // (`room-models/frame.glb`, the same walnut, crown and fluted stiles), cut like a nine-slice picture so its stiles
-  // keep their width however wide the opening, on the bookcase's own panelled cupboard, cut off at its top.
-  const plinth = FRAME_TRIM.foot;
-  const frameFoot = base - plinth;
-  for (const [from, to] of [sections.scenarios, sections.hero]) {
-    const width = to - from;
+  // Every section stands in the same modelled cabinet frame (`room-models/frame.glb`; Adam, 2026-12-03: one joinery
+  // for every shelf, "I like the outer shelf that is on the top"), cut like a nine-slice picture so its stiles keep
+  // their width however wide the section, with plain open shelves inside it down to the floor ("I don't like all the
+  // texture and things on the cabinet ... just have shelves going down to the floor").
+  const inside = (from: number, to: number) => to - from - 2 * FRAME_TRIM.side;
+  const shelfFrame = (from: number, to: number, top: number) => {
     const frame = new THREE.Group();
-    frame.position.set((from + to) / 2, frameFoot, back);
+    frame.position.set((from + to) / 2, floor, back);
     soft(frame);
-    fitFrame(
-      "frame",
-      frame,
-      { w: width, h: cornice + FRAME_RISE - frameFoot, d: depth },
-      FRAME_CUT,
-      FRAME_TRIM,
-      async (copy) => {
-        copy.traverse((o) => {
-          const mesh = o as THREE.Mesh;
-          if (mesh.isMesh) mesh.material = roomWood(mesh.material as THREE.Material);
-        });
-        await settle(copy);
-      },
-    );
-    // The cupboard: one bookcase's lower part per 6 or so of width, its doors to the frame's foot.
-    const doors = Math.max(1, Math.round(width / 6));
-    const tall = (frameFoot - floor) / BOOKCASE_SHELVES[0];
-    const cut = new THREE.Plane(new THREE.Vector3(0, -1, 0), frameFoot + 0.02);
-    for (let i = 0; i < doors; i++) {
-      const unit = new THREE.Group();
-      unit.position.set(from + (width / doors) * (i + 0.5), floor, back);
-      soft(unit);
-      fitInto(
-        "bookcase",
-        unit,
-        { w: width / doors, h: tall, d: depth },
-        async (copy) => {
-          copy.traverse((o) => {
-            const mesh = o as THREE.Mesh;
-            if (!mesh.isMesh) return;
-            const m = roomWood(mesh.material as THREE.Material);
-            m.clippingPlanes = [cut];
-            mesh.material = m;
-          });
-          await settle(copy);
-        },
-        () => {
-          if (to === sections.hero[1]) cred.visible = false;
-        },
-      );
-    }
-  }
-
-  // The bookcases: the middle one, the one with the radio, and the two low ones under the slopes.
-  const bookcase = (from: number, to: number, height: number, seed: number, keep = false) => {
-    const width = to - from;
-    // Shelf heights to match the modelled bookcase's own (`room-models/bookcase.glb`, measured from the model as
-    // fractions of its height): its cupboard top, four shelves, and the underside of its top.
-    const shelves = BOOKCASE_SHELVES.map((f) => f * height);
-    const unit = bay(width, height, depth, shelves, shelves[0]);
-    // The stand-in's carcass, hidden once the model is in; what is on the shelves stays.
-    const carcass = [...unit.group.children];
-    // The model's shelves sit between its fluted pilasters, so its contents keep inside them.
-    unit.openings.forEach((o, i) => {
-      unit.openings[i] = {
-        ...o,
-        x0: -width * BOOKCASE_INSIDE,
-        x1: width * BOOKCASE_INSIDE,
-        h: (i < shelves.length - 1 ? shelves[i + 1]! - 0.2 : BOOKCASE_TOP * height) - o.y,
-      };
-    });
-    const radioAt = ROOM.RADIO.x - (from + to) / 2;
-    fillBay(unit, seed, keep ? [[1, radioAt - 1.25, radioAt + 1.25]] : []);
-    unit.group.position.set((from + to) / 2, floor, back);
-    soft(unit.group);
-    const toned = async (copy: THREE.Object3D) => {
-      // Meshy painted it a bright reddish wood; Adam wants the pictures' mid-dark warm brown, satin not shiny.
+    fitFrame("frame", frame, { w: to - from, h: top - floor, d: depth }, FRAME_CUT, FRAME_TRIM, async (copy) => {
       copy.traverse((o) => {
         const mesh = o as THREE.Mesh;
-        if (!mesh.isMesh) return;
-        mesh.material = roomWood(mesh.material as THREE.Material);
+        if (mesh.isMesh) mesh.material = roomWood(mesh.material as THREE.Material);
       });
       await settle(copy);
-    };
-    fitInto("bookcase", unit.group, { w: width, h: height, d: depth }, toned, () => {
-      for (const part of carcass) {
-        // The shade inside each opening stays, brought forward clear of the model's back boards.
-        const shade = (part as THREE.Mesh).material as THREE.Material | undefined;
-        if (shade && shade.transparent) {
-          if (part.rotation.x === 0) part.position.z = depth * 0.3;
-          continue;
-        }
-        part.visible = false;
-      }
     });
   };
-  bookcase(sections.left[0], sections.left[1], low, 101);
-  bookcase(sections.middle[0], sections.middle[1], tall, 303);
-  bookcase(sections.radio[0], sections.radio[1], tall, 202, true);
-  bookcase(sections.right[0], sections.right[1], low, 404);
+  /** Open shelves in a section, each at a height over the floor, the last opening up to `top` (over the floor too). */
+  const shelves = (from: number, to: number, floors: readonly number[], top: number, seed: number, keep = false) => {
+    const unit = bay(inside(from, to), top, depth, floors, 0, true);
+    const radioAt = ROOM.RADIO.x - (from + to) / 2;
+    fillBay(unit, seed, keep ? [[3, radioAt - 1.25, radioAt + 1.25]] : []);
+    unit.group.position.set((from + to) / 2, floor, back);
+    soft(unit.group);
+  };
+  /** `count` shelves evenly from the frame's foot to `top`, over the floor. */
+  const even = (count: number, top: number) =>
+    Array.from({ length: count }, (_, i) => FRAME_TRIM.foot + ((top - FRAME_TRIM.foot) * i) / count);
+  const tallTop = cornice + FRAME_RISE;
+  const lowInside = low - FRAME_TRIM.head - 0.1;
+  const tallInside = tallTop - floor - FRAME_TRIM.head - 0.1;
+  for (const [from, to] of [sections.left, sections.right]) shelfFrame(from, to, floor + low);
+  for (const [from, to] of [sections.scenarios, sections.middle, sections.hero, sections.radio])
+    shelfFrame(from, to, tallTop);
+  shelves(sections.left[0], sections.left[1], even(5, lowInside), lowInside, 101);
+  shelves(sections.right[0], sections.right[1], even(5, lowInside), lowInside, 404);
+  shelves(sections.middle[0], sections.middle[1], even(6, tallInside), tallInside, 303);
+  // The radio's shelf (the fourth) at the radio's height (`ROOM.RADIO`).
+  const radioShelf = ROOM.RADIO.y - floor;
+  shelves(
+    sections.radio[0],
+    sections.radio[1],
+    [
+      FRAME_TRIM.foot,
+      ...[1, 2].map((i) => FRAME_TRIM.foot + ((radioShelf - FRAME_TRIM.foot) * i) / 3),
+      radioShelf,
+      radioShelf + 2.7,
+      radioShelf + 5.4,
+    ],
+    tallInside,
+    202,
+    true,
+  );
+  // Under the scenario cabinet and the hero shelf: two open shelves of books, down to the floor.
+  const underTop = base - floor - 0.05;
+  shelves(sections.scenarios[0], sections.scenarios[1], even(2, underTop), underTop, 606);
+  shelves(sections.hero[0], sections.hero[1], even(2, underTop), underTop, 707);
+
   // A shelf of books over the scenario cabinet, up to the cornice.
   const overScenarios = new THREE.Group();
-  const runW = sections.scenarios[1] - sections.scenarios[0] - 0.24;
+  const runW = inside(sections.scenarios[0], sections.scenarios[1]);
   box(runW, 0.16, depth - 0.06, walnut, [0, WALL.overScenarios - 0.08, depth / 2], overScenarios);
   box(runW, cornice - WALL.overScenarios, 0.06, walnut, [0, (cornice + WALL.overScenarios) / 2, 0.03], overScenarios);
   fillBay(
@@ -1249,26 +1178,6 @@ function buildBackWall() {
   );
   overScenarios.position.set((sections.scenarios[0] + sections.scenarios[1]) / 2, 0, back);
   soft(overScenarios);
-  // The stiles between the sections, and the cornice over the tall ones.
-  const fitted = new THREE.Group();
-  const edges = [sections.scenarios[0], sections.scenarios[1], sections.hero[0], sections.hero[1]];
-  for (const x of edges)
-    box(0.24, tall, depth + 0.04, walnut, [x, floor + tall / 2, back + (depth + 0.04) / 2], fitted);
-  const run = sections.radio[1] - sections.scenarios[0];
-  const middleX = (sections.radio[1] + sections.scenarios[0]) / 2;
-  box(run + 0.4, 0.34, depth + 0.3, walnut, [middleX, cornice + 0.17, back + (depth + 0.3) / 2], fitted);
-  box(run + 0.4, 0.12, depth + 0.42, walnut, [middleX, cornice + 0.4, back + (depth + 0.42) / 2], fitted);
-  // A plinth under the scenario cabinet's cupboard, so its foot lines up with the rest.
-  box(
-    sections.scenarios[1] - sections.scenarios[0] - 0.24,
-    0.5,
-    depth - 0.1,
-    dark,
-    [(sections.scenarios[0] + sections.scenarios[1]) / 2, floor + 0.25, back + depth / 2 - 0.05],
-    fitted,
-  );
-  soft(fitted);
-
   // The big painting, above the cornice over the hero shelf (Adam, 2026-12-03: "more over the right side"), gilt-framed.
   hangPicture((sections.hero[0] + sections.hero[1]) / 2, cornice + 2.75, back + 0.01, 7.0, 4.2, 0, "harbour", soft);
 

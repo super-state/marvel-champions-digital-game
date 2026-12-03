@@ -19,7 +19,6 @@ and a ledger of every task and its credits live outside the repo, in `C:\AI\mc-r
 | `rug.jpg`          | An antique Persian rug, top-down                                                           | 9       |
 | `radio.glb`        | 1940s walnut valve radio (Settings)                                                        | 24      |
 | `spines1-3.jpg`    | Rows of old book spines, front on (invented titles)                                        | 9 each  |
-| `bookcase.glb`     | Classic walnut bookcase, cupboard below (back wall; fitted to each section by `fitInto`)   | 24      |
 | `frame.glb`        | Matching walnut cabinet frame, open (scenario and hero shelves; nine-sliced by `fitFrame`) | 24      |
 
 A model added here keeps to the same shape: a stand-in built in code first, swapped for the model once loaded

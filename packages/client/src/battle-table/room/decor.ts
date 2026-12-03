@@ -54,8 +54,17 @@ export interface Bay {
  * and panelled cupboard doors below `cupboard` (a height above the floor; none when it is no higher than the plinth).
  * A shelf at each of `floors` (heights from the floor, lowest first), each opening shaded inside.
  */
-export function bay(width: number, height: number, depth: number, floors: readonly number[], cupboard = 0): Bay {
+export function bay(
+  width: number,
+  height: number,
+  depth: number,
+  floors: readonly number[],
+  cupboard = 0,
+  open = false,
+): Bay {
   const group = new THREE.Group();
+  // Open: only the shelves and the shade inside them, `width` wide, for a modelled frame round them (`room.ts`).
+  if (open) return shelvesOnly(group, width, height, depth, floors);
   const add = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number, radius = 0.025) => {
     const mesh = new THREE.Mesh(boardGeometry(w, h, d, radius), m);
     mesh.position.set(x, y, z);
@@ -146,6 +155,27 @@ export function bay(width: number, height: number, depth: number, floors: readon
     under.position.set(0, ceiling - 0.01, depth / 2);
     under.renderOrder = 1;
     group.add(under);
+  });
+  return { group, openings };
+}
+
+/** The shelves of an open bay: thick boards with a lipped front, the top of the last opening at `height`. */
+function shelvesOnly(group: THREE.Group, width: number, height: number, depth: number, floors: readonly number[]): Bay {
+  const board = 0.16;
+  const openings: Opening[] = [];
+  const tops = [...floors.slice(1), height];
+  floors.forEach((y, i) => {
+    const mesh = new THREE.Mesh(boardGeometry(width, board, depth - 0.1, 0.02), walnut);
+    mesh.position.set(0, y - board / 2, (depth - 0.1) / 2 + 0.04);
+    const lip = new THREE.Mesh(boardGeometry(width, board + 0.1, 0.08, 0.03), walnut);
+    lip.position.set(0, y - (board + 0.1) / 2, depth - 0.02);
+    group.add(mesh, lip);
+    const ceiling = tops[i]! - (i < floors.length - 1 ? board + 0.1 : 0);
+    openings.push({ x0: -width / 2, x1: width / 2, y, h: ceiling - y, d: depth - 0.12 });
+    const shade = new THREE.Mesh(new THREE.PlaneGeometry(width, ceiling - y), insideShade());
+    shade.position.set(0, (y + ceiling) / 2, 0.3);
+    shade.renderOrder = 1;
+    group.add(shade);
   });
   return { group, openings };
 }
