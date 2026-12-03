@@ -1169,9 +1169,9 @@ function buildBackWall() {
   const iron = new THREE.MeshStandardMaterial({ color: 0x1a1410, roughness: 0.5, metalness: 0.4 });
   const farSide = ROOM.TABLE_Z - ROOM.TABLE_DEPTH / 2;
   for (const [x, z, turn] of [
-    [1.9, farSide - 0.7, 0],
-    [-ROOM.TABLE_WIDTH / 2 - 1.1, ROOM.TABLE_Z, Math.PI / 2],
-    [ROOM.TABLE_WIDTH / 2 + 1.1, ROOM.TABLE_Z + 4.6, -Math.PI / 2],
+    [1.9, farSide - 1.9, 0],
+    [-ROOM.TABLE_WIDTH / 2 - 2.3, ROOM.TABLE_Z, Math.PI / 2],
+    [ROOM.TABLE_WIDTH / 2 + 2.3, ROOM.TABLE_Z + 4.6, -Math.PI / 2],
   ] as const) {
     const chair = tableChair(red, redButtoned, iron);
     chair.position.set(x, floor, z);
