@@ -1269,8 +1269,8 @@ function buildBackWall() {
   );
   soft(fitted);
 
-  // The big painting, above the cornice over the middle bookcase, in a gilt frame.
-  hangPicture((sections.middle[0] + sections.middle[1]) / 2, cornice + 2.75, back + 0.01, 7.0, 4.2, 0, "harbour", soft);
+  // The big painting, above the cornice over the hero shelf (Adam, 2026-12-03: "more over the right side"), gilt-framed.
+  hangPicture((sections.hero[0] + sections.hero[1]) / 2, cornice + 2.75, back + 0.01, 7.0, 4.2, 0, "harbour", soft);
 
   // Red buttoned leather chairs round the games table: two along its far side, one at each end.
   const red = new THREE.MeshStandardMaterial({ color: 0x7a1c18, roughness: 0.38 });
