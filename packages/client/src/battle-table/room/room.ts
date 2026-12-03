@@ -715,8 +715,9 @@ function buildWalls() {
     sun.position.copy(middle).addScaledVector(towards, -40);
     sun.target.position.copy(middle).addScaledVector(towards, reach);
     sun.angle = Math.atan((Math.hypot(w.across, w.along) * 0.55) / (40 + reach));
-    // It casts shadows: the chairs and the table's edge in the patch of sun on the rug.
-    sun.castShadow = true;
+    // No shadows of its own: a second shadow-casting light tripled the room's long frames on the handheld setting
+    // (measured 2026-12-03); the key light casts the table's and chairs' shadows instead.
+    sun.castShadow = false;
     sun.shadow.mapSize.set(1024, 1024);
     sun.shadow.bias = -0.0005;
     sun.shadow.normalBias = 0.03;
