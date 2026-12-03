@@ -1354,11 +1354,14 @@ export function mountBench(source?: { games(): Promise<readonly FinishedGame[] |
       const shelf = shelfGroup(group);
       await standBoxes(shelf);
       veil = new THREE.Mesh(
-        new THREE.PlaneGeometry(80, 60),
+        // Wide and tall enough to cover the whole view, however far up the shelf it looks: its edge showed as a dark
+        // band across the room once the walls behind the shelf were lit (Adam, 2026-12-03).
+        new THREE.PlaneGeometry(400, 400),
         new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthWrite: false }),
       );
       veil.rotation.y = Math.PI / 2;
-      veil.position.set(CASE.back + CASE.depth + 1.6, 0, CASE.z);
+      // Out past the fitted wall's cornice and stiles, which stand proud of the shelf in the room, so they dim too.
+      veil.position.set(CASE.back + 7.5, 0, CASE.z);
       veil.visible = false;
       shelf.add(veil);
       arrange(true);
