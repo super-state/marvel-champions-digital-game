@@ -1,19 +1,24 @@
 /**
  * The room itself: the renderer, the layer laid over the table page, the scene, its lights, the soft backdrop, the
- * wooden table and the cube shelf of other game boxes on the back wall. The places in the room (`places/`) stand their
+ * wooden table, and the back wall: a walnut credenza, framed prints, brass sconces and a reading chair in the corner. The places in the room (`places/`) stand their
  * own things in it; the camera is `camera.ts`.
  */
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { camera, FOG_FAR, FOG_NEAR } from "./camera.js";
 import { canvas, setAnisotropy, texture } from "./canvas.js";
+import { bay, fillBay } from "./decor.js";
+import { buildSunlight, stepSunlight } from "./sunlight.js";
+import { fitFrame, swapIn } from "./models.js";
 import "../design.css";
 import "./room.css";
+import { boardGeometry, cabinetWood, roomWood } from "./wood.js";
 
 export const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 setAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
@@ -34,14 +39,16 @@ document.body.append(root);
 root.querySelector(".shelf-stage")!.append(renderer.domElement);
 
 export const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0d0a08);
-scene.fog = new THREE.Fog(0x0d0a08, FOG_NEAR, FOG_FAR);
+// A warm haze, not black: far things soften into the room's own light (Adam, 2026-12-02: "this kind of soft lighting").
+const HAZE = 0x29231f;
+scene.background = new THREE.Color(HAZE);
+scene.fog = new THREE.Fog(HAZE, FOG_NEAR, FOG_FAR);
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.32;
+scene.environmentIntensity = 0.22;
 
-scene.add(new THREE.HemisphereLight(0xffe8cc, 0x1a120c, 0.45));
-const key = new THREE.SpotLight(0xffe2b8, 340, 0, 0.62, 0.65, 2);
+scene.add(new THREE.HemisphereLight(0xffe8cc, 0x1e150e, 0.35));
+const key = new THREE.SpotLight(0xfff0de, 230, 0, 0.62, 0.65, 2);
 key.position.set(2.2, 10.5, 6.5);
 key.target.position.set(0, 0.6, 0);
 key.castShadow = true;
@@ -49,15 +56,16 @@ key.shadow.mapSize.set(2048, 2048);
 key.shadow.bias = -0.0004;
 key.shadow.normalBias = 0.02;
 scene.add(key, key.target);
-const fill = new THREE.DirectionalLight(0x9db4ff, 0.55);
-fill.position.set(-7, 4, 6);
+const fill = new THREE.DirectionalLight(0xd8deff, 0.35);
+fill.position.set(-4, 12, 12);
 scene.add(fill);
 const rim = new THREE.DirectionalLight(0xff9a50, 0.9);
 rim.position.set(0, 5, -8);
 scene.add(rim);
-const shelfLight = new THREE.SpotLight(0xffd7a0, 260, 0, 0.9, 1, 2);
-shelfLight.position.set(0, 6.5, -3.5);
-shelfLight.target.position.set(0, 0.4, -8.6);
+// A warm wash down the back wall, over the credenza and the hero shelf's case on it.
+const shelfLight = new THREE.SpotLight(0xffc890, 50, 0, 0.95, 1, 2);
+shelfLight.position.set(0, 9, -2.5);
+shelfLight.target.position.set(0, -0.6, -12.6);
 scene.add(shelfLight, shelfLight.target);
 
 // ---------- the soft backdrop ----------
@@ -65,7 +73,7 @@ scene.add(shelfLight, shelfLight.target);
 // as the scene's background, like a camera focused on the boxes. The table and the boxes are drawn sharp on top.
 
 export const BACKDROP = 1;
-const backdropColour = new THREE.Color(0x0d0a08);
+const backdropColour = new THREE.Color(HAZE);
 const backdrop = {
   a: new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }),
   b: new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }),
@@ -101,6 +109,7 @@ function blurPass(from: THREE.WebGLRenderTarget, to: THREE.WebGLRenderTarget, x:
  * blurred and laid behind the table); near 0 the whole room is drawn sharp in one pass, as the doorway sees it.
  */
 export function renderFrame(blur = 1) {
+  stepSunlight(performance.now() / 1000, renderer.domElement.height);
   const warm = warming.shift();
   if (warm) {
     drawSoftUnseen(warm.things);
@@ -193,27 +202,35 @@ function drawSoftUnseen(things: THREE.Object3D) {
 export const ROOM = {
   /** The side walls stand at x = -HALF_WIDTH and +HALF_WIDTH. */
   HALF_WIDTH: 19,
-  BACK: -9.9,
+  /** Pushed back 3 on 2026-12-03 (Adam: "extend the wall back further, it feels tight to the table"). */
+  BACK: -14.4,
   /** The floor runs on past the doorway, so a phone's camera, standing further back, still sees floor. */
   FRONT: 46,
   FLOOR: -6.2,
-  TABLE_WIDTH: 24,
+  TABLE_WIDTH: 20.5,
   TABLE_DEPTH: 15,
   TABLE_Z: 2.4,
-  /** The top of the cube shelf on the back wall. */
-  SHELF_TOP: 3.88,
   /**
-   * The cube shelf's middle along the back wall: in the right-hand corner, beside the hero shelf, which stands behind
-   * the table in the middle (`places/seats.ts`).
+   * The walnut base cabinet the hero shelf's display case stands on (`places/decks.ts`), on the back wall right of the
+   * middle, the scenario cabinet beside it on the left (`places/seats.ts`: Adam, 2026-12-02, "merge both on the back
+   * wall"). Its middle along the wall (x), its top, its width and depth.
    */
-  SHELF_X: 14.5,
+  CREDENZA: { x: 7.0, top: -0.7, width: 7.0, depth: 1.8 },
+  /** The attic's ceiling: the tops of the side walls, where the slopes start, and the ridge over the middle. */
+  KNEE: 8.6,
+  RIDGE: 16.8,
+  /**
+   * The radio (Settings): on a shelf of the bookcase right of the hero shelf, in the fitted wall (`buildBackWall`),
+   * facing into the room (`turn` about the upright).
+   */
+  RADIO: { x: 12.4, y: 1.6, z: -13.5, turn: 0 },
 };
 
-let tableWood: THREE.Texture | null = null;
+/** The back wall (its planks are put on with the rest of the walls, `buildWalls`). */
+let backWall: THREE.Mesh | null = null;
 
 function buildTable() {
   const wood = texture(woodPrint());
-  tableWood = wood;
   wood.wrapS = wood.wrapT = THREE.RepeatWrapping;
   // Whole repeats only: a fraction would cut a board in half at the table's edge.
   wood.repeat.set(2, 1);
@@ -226,7 +243,8 @@ function buildTable() {
   });
   const side = new THREE.MeshStandardMaterial({ color: 0x24150b, roughness: 0.7 });
   const { TABLE_WIDTH: tw, TABLE_DEPTH: td, TABLE_Z: tz, FLOOR: floor } = ROOM;
-  const table = new THREE.Mesh(new THREE.BoxGeometry(tw, 0.5, td), [side, side, top, side, side, side]);
+  // Rounded edges all round the top, as a real table's are (Adam, 2026-12-03: "the table needs softer edges").
+  const table = new THREE.Mesh(new RoundedBoxGeometry(tw, 0.5, td, 4, 0.2), [side, side, top, side, side, side]);
   table.position.set(0, -0.25, tz);
   table.receiveShadow = true;
   scene.add(table);
@@ -241,14 +259,22 @@ function buildTable() {
       leg.position.set(x * (tw / 2 - 1), floor + legHeight / 2, tz + z * (td / 2 - 1));
       scene.add(leg);
     }
-
-  const wall = new THREE.Mesh(
-    new THREE.PlaneGeometry(60, 30),
-    new THREE.MeshStandardMaterial({ color: 0x241a14, roughness: 0.95 }),
-  );
-  wall.position.set(0, 4, -9.9);
+  // The table's shadow on the floor and the rug: the floor is drawn in the soft pass, which only sees the soft layer,
+  // so an unseen copy of the table stands there to cast it (Adam, 2026-12-03: "there isn't really any dynamic lighting,
+  // like shadowing"). It draws nothing itself.
+  const caster = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  for (const part of [table, apron, ...scene.children.slice(-4)]) {
+    const copy = new THREE.Mesh((part as THREE.Mesh).geometry, caster);
+    copy.position.copy(part.position);
+    copy.castShadow = true;
+    copy.layers.set(BACKDROP);
+    scene.add(copy);
+  }
+  const wall = new THREE.Mesh(new THREE.PlaneGeometry(60, 30), new THREE.MeshStandardMaterial({ roughness: 0.95 }));
+  wall.position.set(0, 4, ROOM.BACK);
   wall.layers.set(BACKDROP);
   scene.add(wall);
+  backWall = wall;
 }
 
 /**
@@ -328,217 +354,939 @@ function woodPrint(): HTMLCanvasElement {
   return cv;
 }
 
-function spineStripes(colour: string, light: string): HTMLCanvasElement {
-  const [cv, g] = canvas(64, 256);
-  g.fillStyle = colour;
-  g.fillRect(0, 0, 64, 256);
-  g.fillStyle = light;
-  g.fillRect(0, 30, 64, 14);
-  g.fillRect(0, 196, 64, 30);
-  g.globalAlpha = 0.5;
-  g.fillRect(14, 70, 36, 100);
+/** A checked floor, cream and dark brown, polished and a little worn: 8 squares each way. */
+/**
+ * Oak boards for the walls and the ceiling (Adam, 2026-12-03: "the individual planks and less red, more oak"): eight
+ * narrow boards to the texture, each a slightly different honey-brown, with straight grain, the odd knot, a dark gap
+ * between boards and a butt joint somewhere along each. Seamless both ways.
+ */
+function oakPrint(): HTMLCanvasElement {
+  const size = 1024;
+  const boards = 8;
+  const bh = size / boards;
+  const [cv, g] = canvas(size, size);
+  let seed = 19;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const TAU = Math.PI * 2;
+  for (let b = 0; b < boards; b++) {
+    const top = b * bh;
+    const t = 0.82 + rand() * 0.3;
+    g.fillStyle = `rgb(${132 * t},${110 * t},${90 * t})`;
+    g.fillRect(0, top, size, bh);
+    g.save();
+    g.beginPath();
+    g.rect(0, top, size, bh);
+    g.clip();
+    // Long straight grain, whole waves across the texture so it tiles.
+    for (let i = 0; i < 70; i++) {
+      const y0 = top + rand() * bh;
+      const cycles = 1 + Math.floor(rand() * 3);
+      const amp = 0.5 + rand() * 2.5;
+      const phase = rand() * TAU;
+      g.strokeStyle =
+        rand() < 0.6 ? `rgba(70,45,22,${0.08 + rand() * 0.14})` : `rgba(220,180,120,${0.06 + rand() * 0.1})`;
+      g.lineWidth = 0.6 + rand() * 1.8;
+      g.beginPath();
+      for (let x = 0; x <= size; x += 8) {
+        const y = y0 + amp * Math.sin((TAU * cycles * x) / size + phase);
+        if (x) g.lineTo(x, y);
+        else g.moveTo(x, y);
+      }
+      g.stroke();
+    }
+    if (rand() < 0.45) {
+      const kx = rand() * size;
+      const ky = top + bh * (0.3 + rand() * 0.4);
+      for (const dx of [-size, 0, size]) {
+        g.fillStyle = "rgba(60,36,16,0.55)";
+        g.beginPath();
+        g.ellipse(kx + dx, ky, 10 + rand() * 6, 4, 0, 0, TAU);
+        g.fill();
+      }
+    }
+    g.restore();
+    // The gap between boards: dark, with a sliver of light on the lower board's edge.
+    g.fillStyle = "rgba(25,15,8,0.95)";
+    g.fillRect(0, top, size, 3);
+    g.fillStyle = "rgba(255,225,180,0.12)";
+    g.fillRect(0, top + 3, size, 2);
+    // A butt joint where one board meets the next along.
+    const joint = rand() * size;
+    g.fillStyle = "rgba(25,15,8,0.85)";
+    g.fillRect(joint, top, 3, bh);
+  }
   return cv;
 }
 
-/** A cube shelf of other game boxes behind the table, the kind of shelf people who play this game have at home. */
-function buildShelf() {
-  const frame = new THREE.MeshStandardMaterial({ color: 0x3b2a1e, roughness: 0.6 });
-  const shelf = new THREE.Group();
-  // Five across, to fit the corner beside the hero shelf.
-  const cols = 5;
-  const rows = 3;
-  const cube = 1.5;
-  const board = 0.12;
-  const depth = 1.6;
-  const width = cols * cube + (cols + 1) * board;
-  const height = rows * cube + (rows + 1) * board;
-  for (let c = 0; c <= cols; c++) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(board, height, depth), frame);
-    post.position.set(-width / 2 + board / 2 + c * (cube + board), height / 2, 0);
-    shelf.add(post);
-  }
-  for (let r = 0; r <= rows; r++) {
-    const plank = new THREE.Mesh(new THREE.BoxGeometry(width, board, depth), frame);
-    plank.position.set(0, board / 2 + r * (cube + board), 0);
-    shelf.add(plank);
-  }
-  const back = new THREE.Mesh(new THREE.BoxGeometry(width, height, 0.04), frame);
-  back.position.set(0, height / 2, -depth / 2);
-  shelf.add(back);
-
-  const palette = [
-    ["#7b2d26", "#d9a441"],
-    ["#2f4b6e", "#e3e0d3"],
-    ["#5d6b3a", "#efe2b8"],
-    ["#8a6a2a", "#241a10"],
-    ["#4a3560", "#e7b94a"],
-    ["#2d5a5a", "#f0e6d0"],
-    ["#6e3d1f", "#f2c46b"],
-    ["#3b3f46", "#d34b3a"],
-  ] as const;
-  const spines = palette.map(([colour, light]) => {
-    const t = texture(spineStripes(colour, light));
-    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.45 });
-  });
-  const plain = palette.map(([colour]) => new THREE.MeshStandardMaterial({ color: colour, roughness: 0.5 }));
-  let seed = 11;
+function checkPrint(): HTMLCanvasElement {
+  const size = 1024;
+  const n = 8;
+  const sq = size / n;
+  const [cv, g] = canvas(size, size);
+  let seed = 3;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let r = 0; r < rows; r++)
-    for (let c = 0; c < cols; c++) {
-      const left = -width / 2 + board + c * (cube + board);
-      const floor = board + r * (cube + board);
-      const kind = rand();
-      if (kind < 0.12) continue;
-      if (kind < 0.62) {
-        // Boxes standing like books, spines out, sometimes one leaning.
-        let x = left + 0.04;
-        while (x < left + cube - 0.3) {
-          const thick = 0.18 + rand() * 0.22;
-          const tall = 1.05 + rand() * 0.33;
-          const pick = Math.floor(rand() * palette.length);
-          const geo = new THREE.BoxGeometry(thick, tall, 1.3);
-          const m = plain[pick]!;
-          const book = new THREE.Mesh(geo, [m, m, m, m, spines[pick]!, m]);
-          book.position.set(x + thick / 2, floor + tall / 2, 0.08);
-          shelf.add(book);
-          x += thick + 0.015;
-        }
-      } else {
-        // A stack of boxes lying flat.
-        let y = floor;
-        const count = 1 + Math.floor(rand() * 3);
-        for (let i = 0; i < count; i++) {
-          const thick = 0.22 + rand() * 0.2;
-          const pick = Math.floor(rand() * palette.length);
-          const box = new THREE.Mesh(new THREE.BoxGeometry(1.3 - rand() * 0.15, thick, 1.3), plain[pick]!);
-          box.position.set(left + cube / 2 + (rand() - 0.5) * 0.08, y + thick / 2, 0.08);
-          box.rotation.y = (rand() - 0.5) * 0.08;
-          shelf.add(box);
-          y += thick;
-        }
-      }
+  for (let r = 0; r < n; r++)
+    for (let c = 0; c < n; c++) {
+      const light = (r + c) % 2 === 0;
+      const t = 0.9 + rand() * 0.14;
+      g.fillStyle = light ? `rgb(${190 * t},${172 * t},${140 * t})` : `rgb(${100 * t},${72 * t},${50 * t})`;
+      g.fillRect(c * sq, r * sq, sq, sq);
     }
-  shelf.position.set(ROOM.SHELF_X, -1.1, -8.7);
-  shelf.traverse((o) => o.layers.set(BACKDROP));
-  scene.add(shelf);
+  // Wear: soft blotches and fine scratches, then the grout between the squares.
+  for (let i = 0; i < 260; i++) {
+    g.fillStyle = `rgba(${rand() < 0.5 ? "90,60,30" : "255,240,210"},${0.03 + rand() * 0.04})`;
+    g.beginPath();
+    g.arc(rand() * size, rand() * size, 8 + rand() * 40, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.strokeStyle = "rgba(20,12,6,0.12)";
+  for (let i = 0; i < 400; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    g.lineWidth = 0.5 + rand();
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + (rand() - 0.5) * 60, y + (rand() - 0.5) * 60);
+    g.stroke();
+  }
+  g.fillStyle = "rgba(16,10,6,0.55)";
+  for (let i = 0; i <= n; i++) {
+    g.fillRect(i * sq - 1.5, 0, 3, size);
+    g.fillRect(0, i * sq - 1.5, size, 3);
+  }
+  return cv;
 }
 
-/** A rug under the table: a deep red field with a border, our own simple pattern. */
-function rugPrint(): HTMLCanvasElement {
-  const [cv, g] = canvas(512, 384);
-  g.fillStyle = "#3a1512";
-  g.fillRect(0, 0, 512, 384);
-  g.strokeStyle = "#b9893f";
-  g.lineWidth = 6;
-  g.strokeRect(18, 18, 476, 348);
-  g.strokeStyle = "#6b2a1f";
-  g.lineWidth = 14;
-  g.strokeRect(36, 36, 440, 312);
-  g.fillStyle = "#471a15";
-  for (let i = 0; i < 9; i++) {
-    g.save();
-    g.translate(256, 192);
-    g.rotate((i * Math.PI) / 4.5);
-    g.fillRect(-6, -110, 12, 220);
-    g.restore();
+/** The sky through the loft window: a clear afternoon blue, paler low down, with soft clouds. */
+function skyPrint(): HTMLCanvasElement {
+  const [cv, g] = canvas(256, 384);
+  const sky = g.createLinearGradient(0, 0, 0, 384);
+  sky.addColorStop(0, "#3f78b8");
+  sky.addColorStop(1, "#8fb8dc");
+  g.fillStyle = sky;
+  g.fillRect(0, 0, 256, 384);
+  let seed = 9;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 26; i++) {
+    const x = rand() * 256;
+    const y = 120 + rand() * 260;
+    const cloud = g.createRadialGradient(x, y, 2, x, y, 30 + rand() * 40);
+    cloud.addColorStop(0, "rgba(255,255,255,0.55)");
+    cloud.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = cloud;
+    g.fillRect(0, 0, 256, 384);
+  }
+  return cv;
+}
+
+/** A woven shade's weave: warm amber with fine rings and crossing strands. */
+function weavePrint(): HTMLCanvasElement {
+  const [cv, g] = canvas(256, 128);
+  g.fillStyle = "#c98d42";
+  g.fillRect(0, 0, 256, 128);
+  for (let y = 0; y < 128; y += 6) {
+    g.fillStyle = y % 12 ? "rgba(90,50,15,0.35)" : "rgba(255,220,160,0.25)";
+    g.fillRect(0, y, 256, 2);
+  }
+  g.strokeStyle = "rgba(80,45,12,0.3)";
+  for (let x = 0; x < 256; x += 8) {
+    g.beginPath();
+    g.moveTo(x, 0);
+    g.lineTo(x + 20, 128);
+    g.stroke();
   }
   return cv;
 }
 
 /**
- * The rest of the room round the table: the floor and a rug, the side walls panelled to a dado rail, a sideboard under
- * the cube shelf, and the lamp hanging over the table. The floor, the sideboard and the back wall's panelling are with
- * the shelf on the soft layer, so the shelf's depth of field takes them too; the side walls stand in front of them.
+ * The loft windows in the left-hand slope (Adam, 2026-12-02: "bigger windows, deeper walls"): where each is along the
+ * room (z), how far up the slope its middle is from the slope's middle (`up`), and its size across the slope and along
+ * the room. The first, over the table, lets the sunlight in.
+ */
+const WINDOWS = [{ z: 2.2, up: 4.1, across: 8.4, along: 11.0 }] as const;
+/** The cabinet frame (`room-models/frame.glb`): the share of it that keeps its shape (stiles, plinth, crown), and the
+ * sizes those take in the room. */
+const FRAME_CUT = { side: 0.17, foot: 0.14, head: 0.13 } as const;
+const FRAME_TRIM = { side: 0.55, foot: 0.7, head: 0.6 } as const;
+/** How far the frames' crowns rise over the wall's cornice line, clear of the hero shelf's top row. */
+const FRAME_RISE = 0.5;
+
+/** The flat ceiling's white paint, and the left wall's. */
+const CEILING_WHITE = 0xe9e4da;
+
+/** Where the slope meets the flat ceiling, along the room's width (x): a beam runs there. */
+const BEAM_X = -2;
+
+/** Where the sunlight lands on the table top: a little right of its middle. */
+const SUN_ON_TABLE = { x: 1.5, z: 3.2 };
+let haloMaterial: THREE.SpriteMaterial | null = null;
+/**
+ * A soft glow round a light (a lamp's shade, the window): a faint halo added onto the picture, the way light blooms in
+ * a camera, so lights read as light rather than as bright paint.
+ */
+function halo(size: number, colour: number, strength: number): THREE.Sprite {
+  if (!haloMaterial) {
+    const [cv, g] = canvas(128, 128);
+    const glow = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    glow.addColorStop(0, "rgba(255,255,255,1)");
+    glow.addColorStop(0.25, "rgba(255,255,255,0.45)");
+    glow.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = glow;
+    g.fillRect(0, 0, 128, 128);
+    haloMaterial = new THREE.SpriteMaterial({
+      map: texture(cv),
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      transparent: true,
+    });
+  }
+  const material = haloMaterial.clone();
+  material.color.setHex(colour).multiplyScalar(strength);
+  const sprite = new THREE.Sprite(material);
+  sprite.scale.setScalar(size);
+  sprite.renderOrder = 4;
+  return sprite;
+}
+
+/** The shaft of sunlight and its dust (`sunlight.ts`). */
+let sunbeam: THREE.Group | null = null;
+
+/**
+ * The rest of the room round the table, an attic games room (Adam, 2026-12-02, from a picture he liked): a checked
+ * floor, plank walls with a dark skirting, a sloping plank ceiling with a skylight in the left-hand slope, and warm
+ * woven pendant lamps over the table. The floor, the back wall, the left wall and the ceiling are on the soft layer, so
+ * the back wall's depth of field takes them too; the right wall stands in front of them.
  */
 function buildWalls() {
-  const { HALF_WIDTH: half, BACK: back, FRONT: front, FLOOR: floor } = ROOM;
+  const { HALF_WIDTH: half, BACK: back, FRONT: front, FLOOR: floor, KNEE: knee, RIDGE: ridge } = ROOM;
   const soft = (o: THREE.Object3D) => {
     o.traverse((child) => child.layers.set(BACKDROP));
     scene.add(o);
   };
-  const boards = tableWood!.clone();
-  boards.repeat.set(5, 6);
-  boards.needsUpdate = true;
+  const tiles = texture(checkPrint());
+  tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping;
+  tiles.repeat.set(2, 3);
   const floorMesh = new THREE.Mesh(
     new THREE.PlaneGeometry(half * 2, front - back),
-    new THREE.MeshStandardMaterial({ map: boards, color: 0x5d4636, roughness: 0.8 }),
+    new THREE.MeshStandardMaterial({ map: tiles, roughness: 0.5 }),
   );
   floorMesh.rotation.x = -Math.PI / 2;
   floorMesh.position.set(0, floor, (front + back) / 2);
   floorMesh.receiveShadow = true;
   soft(floorMesh);
-  const rug = new THREE.Mesh(
-    new THREE.PlaneGeometry(30, 21),
-    new THREE.MeshStandardMaterial({ map: texture(rugPrint()), roughness: 0.95 }),
-  );
+  // A big old Persian rug under the games table (a picture painted for the room with Meshy's image model).
+  const rugMaterial = new THREE.MeshStandardMaterial({ color: 0x6a3a2a, roughness: 0.95 });
+  new THREE.TextureLoader().load("/room-models/rug.jpg", (map) => {
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = 8;
+    rugMaterial.map = map;
+    rugMaterial.color.set(0xffffff);
+    rugMaterial.needsUpdate = true;
+  });
+  const rug = new THREE.Mesh(new THREE.PlaneGeometry(31, 22), rugMaterial);
   rug.rotation.x = -Math.PI / 2;
-  rug.position.set(0, floor + 0.02, ROOM.TABLE_Z);
+  rug.position.set(0, floor + 0.015, ROOM.TABLE_Z + 0.5);
   rug.receiveShadow = true;
   soft(rug);
 
-  const plaster = new THREE.MeshStandardMaterial({ color: 0x2a1f18, roughness: 0.95 });
-  const panel = new THREE.MeshStandardMaterial({ color: 0x1c130d, roughness: 0.8 });
-  const rail = new THREE.MeshStandardMaterial({ color: 0x3b2a1e, roughness: 0.6 });
+  // Oak plank walls: narrow boards, each its own shade, with a dark gap between them (`oakPrint`).
+  const oak = texture(oakPrint());
+  oak.wrapS = oak.wrapT = THREE.RepeatWrapping;
+  const planks = oak.clone();
+  planks.repeat.set(4, 3);
+  planks.needsUpdate = true;
+  const plankWall = new THREE.MeshStandardMaterial({ map: planks, roughness: 0.78 });
+  const backPlanks = oak.clone();
+  backPlanks.repeat.set(3, 3);
+  backPlanks.needsUpdate = true;
+  const backPlank = new THREE.MeshStandardMaterial({ map: backPlanks, roughness: 0.78 });
+  backWall!.material = backPlank;
+  const skirting = new THREE.MeshStandardMaterial({ color: 0x1c130d, roughness: 0.7 });
+  const paintedWall = new THREE.MeshStandardMaterial({ color: CEILING_WHITE, roughness: 0.95 });
   for (const side of [-1, 1]) {
     // One-sided, facing in: a camera standing back past the doorway sees through them.
-    const wall = new THREE.Mesh(new THREE.PlaneGeometry(front - back, 30), plaster);
+    // The left wall painted white like the flat ceiling (Adam, 2026-12-03: "make the left wall the same colour as the
+    // ceiling"); the right one stays planked.
+    const wall = new THREE.Mesh(new THREE.PlaneGeometry(front - back, 30), side < 0 ? paintedWall : plankWall);
     wall.rotation.y = -side * (Math.PI / 2);
     wall.position.set(side * half, 4, (front + back) / 2);
-    const wainscot = new THREE.Mesh(new THREE.BoxGeometry(0.2, 4.6, front - back), panel);
-    wainscot.position.set(side * (half - 0.1), floor + 2.3, (front + back) / 2);
-    const dado = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.3, front - back), rail);
-    dado.position.set(side * (half - 0.17), floor + 4.7, (front + back) / 2);
+    const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.7, front - back), skirting);
+    skirt.position.set(side * (half - 0.1), floor + 0.35, (front + back) / 2);
     // The left wall, behind the scenario cabinet, is on the soft layer with the back wall: drawn sharp, it would
     // cover the cabinet when a box up close softens it (`places/seats.ts`).
-    if (side < 0) for (const each of [wall, wainscot, dado]) soft(each);
-    else scene.add(wall, wainscot, dado);
+    if (side < 0) for (const each of [wall, skirt]) soft(each);
+    else scene.add(wall, skirt);
   }
-  const backPanel = new THREE.Mesh(new THREE.BoxGeometry(half * 2, 4.6, 0.2), panel);
-  backPanel.position.set(0, floor + 2.3, back + 0.1);
-  const backDado = new THREE.Mesh(new THREE.BoxGeometry(half * 2, 0.3, 0.34), rail);
-  backDado.position.set(0, floor + 4.7, back + 0.17);
-  soft(backPanel);
-  soft(backDado);
+  const backSkirt = new THREE.Mesh(new THREE.BoxGeometry(half * 2, 0.7, 0.2), skirting);
+  backSkirt.position.set(0, floor + 0.35, back + 0.1);
+  soft(backSkirt);
 
-  // The sideboard the cube shelf stands on.
-  const wood = new THREE.MeshStandardMaterial({ color: 0x2e2016, roughness: 0.65 });
-  const sideboard = new THREE.Group();
-  const height = -1.1 - floor;
-  const body = new THREE.Mesh(new THREE.BoxGeometry(8.6, height, 1.9), wood);
-  body.position.y = height / 2;
-  sideboard.add(body);
-  for (let i = 0; i < 3; i++) {
-    const door = new THREE.Mesh(new THREE.BoxGeometry(2.6, height - 0.9, 0.06), rail);
-    door.position.set(-2.75 + i * 2.75, height / 2, 0.96);
-    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), rail);
-    knob.position.set(-2.75 + i * 2.75 + (i % 2 ? -1.05 : 1.05), height / 2 + 0.6, 1.02);
-    sideboard.add(door, knob);
+  // The attic's ceiling, as in Adam's picture (2026-12-03: "the room after the slant and beam should have a white
+  // ceiling and be flat"): one plank slope rising from the top of the left-hand wall to a beam, then a flat ceiling,
+  // painted white, over the rest of the room. One-sided, facing down into the room. The slope is built in its own frame
+  // (its x up the slope, its y along the room, its z down into the room), with the loft window cut out of it.
+  const slope = Math.atan2(ridge - knee, half);
+  const flat = knee + (half + BEAM_X) * Math.tan(slope);
+  const span = (half + BEAM_X) / Math.cos(slope);
+  const length = front - back;
+  const middleZ = (front + back) / 2;
+  const roofBoards = oak.clone();
+  roofBoards.repeat.set(2 / 20, 6 / length);
+  roofBoards.rotation = Math.PI / 2;
+  roofBoards.needsUpdate = true;
+  const roof = new THREE.MeshStandardMaterial({ map: roofBoards, roughness: 0.78 });
+  roof.color.setRGB(0.72, 0.66, 0.6);
+  const left = new THREE.Group();
+  left.rotation.order = "ZYX";
+  left.rotation.set(Math.PI / 2, 0, slope);
+  left.position.set((-half + BEAM_X) / 2, (knee + flat) / 2, middleZ);
+  left.updateMatrixWorld(true);
+  const outline = new THREE.Shape();
+  outline.moveTo(-span / 2, -length / 2);
+  outline.lineTo(span / 2, -length / 2);
+  outline.lineTo(span / 2, length / 2);
+  outline.lineTo(-span / 2, length / 2);
+  outline.closePath();
+  for (const w of WINDOWS) {
+    const v = w.z - middleZ;
+    const hole = new THREE.Path();
+    hole.moveTo(w.up - w.across / 2, v - w.along / 2);
+    hole.lineTo(w.up - w.across / 2, v + w.along / 2);
+    hole.lineTo(w.up + w.across / 2, v + w.along / 2);
+    hole.lineTo(w.up + w.across / 2, v - w.along / 2);
+    hole.closePath();
+    outline.holes.push(hole);
   }
-  sideboard.position.set(ROOM.SHELF_X, floor, -8.7);
-  soft(sideboard);
-
-  // The lamp over the table: a shade on a long cord, glowing underneath.
-  const lamp = new THREE.Group();
-  const shade = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.9, 2.3, 1.5, 32, 1, true),
-    new THREE.MeshStandardMaterial({ color: 0x1f3a2c, roughness: 0.5, metalness: 0.3, side: THREE.DoubleSide }),
+  left.add(new THREE.Mesh(new THREE.ShapeGeometry(outline), roof));
+  soft(left);
+  // The flat white ceiling over the rest.
+  const ceiling = new THREE.Mesh(
+    new THREE.PlaneGeometry(half - BEAM_X, length),
+    new THREE.MeshStandardMaterial({ color: CEILING_WHITE, roughness: 0.95 }),
   );
-  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffe2b0 }));
-  bulb.position.y = -0.35;
-  const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 14, 6), rail);
-  cord.position.y = 7.7;
-  lamp.add(shade, bulb, cord);
-  lamp.position.set(0, 13.5, ROOM.TABLE_Z - 1);
-  scene.add(lamp);
-  hangingLamp = lamp;
+  ceiling.rotation.x = Math.PI / 2;
+  ceiling.position.set((BEAM_X + half) / 2, flat, middleZ);
+  soft(ceiling);
+  // A beam where the slope meets the flat ceiling, and one along the foot of the slope.
+  const beam = new THREE.Mesh(boardGeometry(0.8, 0.7, length, 0.06), cabinetWood(0.55));
+  beam.position.set(BEAM_X, flat - 0.35, middleZ);
+  soft(beam);
+  const purlin = new THREE.Mesh(boardGeometry(0.5, 0.5, length, 0.05), cabinetWood(0.55));
+  purlin.position.set(-half + 0.25, knee - 0.25, middleZ);
+  soft(purlin);
+
+  // The loft windows, in the left-hand slope: each a deep reveal of pale plaster running up through the roof to a
+  // pane of sky, with a sash. Daylight comes in through the big one, over the table, and falls on the table top.
+  // The reveal: a deep box of white plaster round the glass, catching the daylight (as in Adam's picture).
+  const plaster = new THREE.MeshStandardMaterial({ color: 0xf4f0e8, roughness: 0.92, emissive: 0x2a2622 });
+  const sash = new THREE.MeshStandardMaterial({ color: 0xf0e6d2, roughness: 0.6 });
+  const sky = new THREE.MeshBasicMaterial({ map: texture(skyPrint()) });
+  for (const [i, w] of WINDOWS.entries()) {
+    const win = new THREE.Group();
+    const v = w.z - middleZ;
+    const deep = 3.4;
+    const wall = 0.16;
+    for (const [sx, sy, wx, wy] of [
+      [w.up - w.across / 2 - wall / 2, v, wall, w.along + 2 * wall],
+      [w.up + w.across / 2 + wall / 2, v, wall, w.along + 2 * wall],
+      [w.up, v - w.along / 2 - wall / 2, w.across, wall],
+      [w.up, v + w.along / 2 + wall / 2, w.across, wall],
+    ] as const) {
+      const reveal = new THREE.Mesh(new THREE.BoxGeometry(wx, wy, deep), plaster);
+      reveal.position.set(sx, sy, -deep / 2);
+      win.add(reveal);
+    }
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(w.across, w.along), sky);
+    pane.position.set(w.up, v, -deep + 0.05);
+    win.add(pane);
+    const bars: [number, number, number, number][] = [
+      [w.across, 0.22, w.up, v - w.along / 2 + 0.11],
+      [w.across, 0.22, w.up, v + w.along / 2 - 0.11],
+      [0.22, w.along, w.up - w.across / 2 + 0.11, v],
+      [0.22, w.along, w.up + w.across / 2 - 0.11, v],
+      [0.12, w.along, w.up, v],
+      [w.across, 0.12, w.up, v],
+    ];
+    for (const [bw, bh, bx, by] of bars) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 0.2), sash);
+      bar.position.set(bx, by, -deep + 0.2);
+      win.add(bar);
+    }
+    left.add(win);
+    win.traverse((o) => o.layers.set(BACKDROP));
+    if (i) continue;
+    // The light through the big one: from its opening, the way the sun comes in, down onto the table.
+    left.updateMatrixWorld(true);
+    const corners = [
+      [w.up - w.across / 2, v - w.along / 2],
+      [w.up + w.across / 2, v - w.along / 2],
+      [w.up + w.across / 2, v + w.along / 2],
+      [w.up - w.across / 2, v + w.along / 2],
+    ].map(([x, y]) => left.localToWorld(new THREE.Vector3(x, y, 0.1)));
+    const middle = left.localToWorld(new THREE.Vector3(w.up, v, 0));
+    const towards = new THREE.Vector3(SUN_ON_TABLE.x, 0, SUN_ON_TABLE.z).sub(middle).normalize();
+    sunbeam = buildSunlight(corners, towards);
+    scene.add(sunbeam);
+    const windowGlow = halo(13, 0xe6eeff, 0.05);
+    windowGlow.position.copy(middle).addScaledVector(towards, 1.5);
+    soft(windowGlow);
+    // The sunlight itself: from far off along the beam, just wide enough to light the patch where it lands.
+    const reach = middle.y / -towards.y;
+    const sun = new THREE.SpotLight(0xffeccc, 22000, 0, 0.12, 0.6, 2);
+    sun.position.copy(middle).addScaledVector(towards, -40);
+    sun.target.position.copy(middle).addScaledVector(towards, reach);
+    sun.angle = Math.atan((Math.hypot(w.across, w.along) * 0.55) / (40 + reach));
+    // No shadows of its own: a second shadow-casting light tripled the room's long frames on the handheld setting
+    // (measured 2026-12-03); the key light casts the table's and chairs' shadows instead.
+    sun.castShadow = false;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.bias = -0.0005;
+    sun.shadow.normalBias = 0.03;
+    sun.shadow.radius = 4;
+    scene.add(sun, sun.target);
+    // And the daylight that fills the room from the window: wide and soft, so the walls and the shelves catch it too.
+    const daylight = new THREE.SpotLight(0xe9eeff, 320, 0, 1.0, 1, 2);
+    daylight.position.copy(middle).addScaledVector(towards, -8);
+    daylight.target.position.set(9, -3, 0);
+    scene.add(daylight, daylight.target);
+  }
+
+  // Soft shade in every corner where two surfaces meet (Adam, 2026-12-03: "if you look at the corners of the room where
+  // wood joins it is soft and shadowy"): the floor along the walls, the walls' own corners, the walls under the
+  // slopes, the ridge and the gable. Light reaches less into a corner, so it darkens towards it.
+  const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  const slopeUp = v(Math.cos(slope), Math.sin(slope), 0);
+  const slopeIn = v(Math.sin(slope), -Math.cos(slope), 0);
+  const knee3 = knee - 0.02;
+  const flat3 = flat - 0.02;
+  for (const side of [-1, 1]) {
+    const x = side * half;
+    const top = side < 0 ? knee3 : flat3;
+    // The right-hand wall is drawn sharp, so its corners are too; the rest stay with the soft back of the room.
+    const sharp = side > 0;
+    cornerShade(v(x, floor, back), v(x, floor, front), [
+      { across: v(-side, 0, 0), normal: v(0, 1, 0), width: 2.6 },
+      { across: v(0, 1, 0), normal: v(-side, 0, 0), width: 2.2, sharp },
+    ]);
+    cornerShade(v(x, floor, back), v(x, top, back), [
+      { across: v(-side, 0, 0), normal: v(0, 0, 1), width: 2.4 },
+      { across: v(0, 0, 1), normal: v(-side, 0, 0), width: 2.4, sharp },
+    ]);
+  }
+  // Under the slope on the left wall, and under the flat ceiling on the right.
+  cornerShade(v(-half, knee3, back), v(-half, knee3, front), [
+    { across: v(0, -1, 0), normal: v(1, 0, 0), width: 2.4 },
+    { across: slopeUp, normal: slopeIn, width: 3 },
+  ]);
+  cornerShade(v(half, flat3, back), v(half, flat3, front), [
+    { across: v(0, -1, 0), normal: v(-1, 0, 0), width: 2.4, sharp: true },
+    { across: v(-1, 0, 0), normal: v(0, -1, 0), width: 3 },
+  ]);
+  // Where the back wall meets the slope, and the flat ceiling.
+  cornerShade(v(-half, knee3, back), v(BEAM_X, flat3, back), [
+    { across: v(0, 0, 1), normal: slopeIn, width: 2.6 },
+    { across: v(slopeUp.y, -slopeUp.x, 0), normal: v(0, 0, 1), width: 2.2 },
+  ]);
+  cornerShade(v(BEAM_X, flat3, back), v(half, flat3, back), [
+    { across: v(0, 0, 1), normal: v(0, -1, 0), width: 2.6 },
+    { across: v(0, -1, 0), normal: v(0, 0, 1), width: 2.2 },
+  ]);
+  cornerShade(v(-half, floor, back), v(half, floor, back), [
+    { across: v(0, 0, 1), normal: v(0, 1, 0), width: 2.6 },
+    { across: v(0, 1, 0), normal: v(0, 0, 1), width: 2.2 },
+  ]);
+
+  // Woven pendant lamps: one over the middle of the table, one over each end.
+  const pendants = new THREE.Group();
+  const weave = texture(weavePrint());
+  const shadeMat = new THREE.MeshStandardMaterial({
+    map: weave,
+    color: 0xffffff,
+    emissive: 0xff9a3c,
+    emissiveIntensity: 0.55,
+    roughness: 0.8,
+    side: THREE.DoubleSide,
+  });
+  const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffe2b0 });
+  const cordMat = new THREE.MeshStandardMaterial({ color: 0x1c130d, roughness: 0.6 });
+  for (const [x, y, z, r] of [
+    [0, 12.4, ROOM.TABLE_Z - 2.5, 1.7],
+    [8.5, 10.6, ROOM.TABLE_Z + 1, 1.3],
+  ] as const) {
+    // The shade (its foot at the group's origin), swapped for the woven model once it has loaded; the bulb and the
+    // cord stay.
+    const lamp = new THREE.Group();
+    const shade = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.45, r, r * 0.95, 32, 1, true), shadeMat);
+    shade.position.y = r * 0.475;
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(r, 0.05, 6, 32), cordMat);
+    rim.rotation.x = Math.PI / 2;
+    lamp.add(shade, rim);
+    lamp.position.set(x, y - r * 0.475, z);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(r * 0.24, 16, 12), bulbMat);
+    bulb.position.set(x, y - r * 0.25, z);
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 8, 6), cordMat);
+    cord.position.set(x, y + 4.4, z);
+    const glowAround = halo(r * 5, 0xffb060, 0.35);
+    glowAround.position.set(x, y - r * 0.4, z);
+    pendants.add(lamp, bulb, cord, glowAround);
+    // Each lamp lights the table and the room round it, warm. Out of the lamps' group, so it stays on (and the
+    // room's shaders stay as they are) while the lamps themselves are put away at the bench.
+    const warm = new THREE.PointLight(0xffd2a0, 50 * r, 22, 2);
+    warm.position.set(x, y - r * 0.6, z);
+    scene.add(warm);
+    swapIn("pendant", lamp, { height: r * 1.25 }, (copy) => renderer.compileAsync(copy, camera, scene).then(() => {}));
+  }
+  scene.add(pendants);
+  hangingLamp = pendants;
 
   // Dim warm light on the two side walls, where the bench and the cabinet stand.
   for (const side of [-1, 1]) {
-    const glow = new THREE.SpotLight(0xffc98a, 420, 0, 0.8, 0.8, 2);
+    const glow = new THREE.SpotLight(0xffe0bc, 260, 0, 0.8, 0.8, 2);
     glow.position.set(side * (half - 6), 13, -1);
     glow.target.position.set(side * (half - 1), -2, -1);
     scene.add(glow, glow.target);
   }
+}
+
+/** The pictures on the walls, painted for the room with Meshy's image model (`public/room-models/`). */
+const pictureLoader = new THREE.TextureLoader();
+
+/**
+ * A painting in a gilt frame, hung flat on a wall: its middle (x, y, z), its size, turned `turn` about the upright (0
+ * for the back wall, a quarter turn for the left), showing `/room-models/<image>.jpg` once loaded (dark until then).
+ */
+function hangPicture(
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  h: number,
+  turn: number,
+  image: string,
+  soft: (o: THREE.Object3D) => void,
+) {
+  const gilt = new THREE.MeshStandardMaterial({ color: 0xb08a48, roughness: 0.35, metalness: 0.8 });
+  const canvasMat = new THREE.MeshStandardMaterial({ color: 0x2a2420, roughness: 0.75 });
+  const picture = new THREE.Group();
+  const rail = 0.32;
+  for (const [fw, fh, fx, fy] of [
+    [w + 2 * rail, rail, 0, h / 2 + rail / 2],
+    [w + 2 * rail, rail, 0, -h / 2 - rail / 2],
+    [rail, h, -w / 2 - rail / 2, 0],
+    [rail, h, w / 2 + rail / 2, 0],
+  ] as const) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, 0.05), gilt);
+    bar.position.set(fx, fy, 0.025);
+    picture.add(bar);
+  }
+  const art = new THREE.Mesh(new THREE.PlaneGeometry(w, h), canvasMat);
+  art.position.z = 0.02;
+  picture.add(art);
+  pictureLoader.load(`/room-models/${image}.jpg`, (map) => {
+    map.colorSpace = THREE.SRGBColorSpace;
+    canvasMat.map = map;
+    canvasMat.color.set(0xffffff);
+    canvasMat.needsUpdate = true;
+  });
+  picture.position.set(x, y, z);
+  picture.rotation.y = turn;
+  soft(picture);
+}
+
+/**
+ * The fitted wall across the back (`buildBackWall`): the height every section's cupboard comes up to (the scenario
+ * cabinet's and the hero shelf's boxes stand on it too: `places/scenario-shelf.ts`, `ROOM.CREDENZA`), the cornice
+ * under the tall sections' crown, the shelf over the scenario cabinet, how deep it stands, and where each section runs
+ * along the wall. The hero shelf's section is `ROOM.CREDENZA`'s; the scenario cabinet's is `places/seats.ts`'s.
+ */
+const WALL = {
+  base: -0.7,
+  cornice: 9.9,
+  overScenarios: 6.9,
+  depth: 1.8,
+  sections: {
+    left: [-18.95, -14.6],
+    scenarios: [-14.6, -2.4],
+    middle: [-2.4, 3.4],
+    hero: [3.4, 10.6],
+    radio: [10.6, 14.8],
+    right: [14.8, 18.95],
+  },
+} as const;
+
+/**
+ * A red leather tub chair at the games table: a round seat, a curved back wrapping round it, buttoned inside, with a
+ * rolled top, on a pedestal with four feet.
+ */
+function tableChair(leather: THREE.Material, buttoned: THREE.Material, dark: THREE.Material): THREE.Group {
+  const chair = new THREE.Group();
+  const seat = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.2, 0.75, 28), leather);
+  seat.position.y = 2.95;
+  const wrap = Math.PI * 1.3;
+  const from = Math.PI - wrap / 2;
+  const outside = new THREE.Mesh(new THREE.CylinderGeometry(1.42, 1.3, 3.0, 28, 1, true, from, wrap), leather);
+  const inside = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.2, 3.0, 28, 1, true, from, wrap), buttoned);
+  for (const each of [outside, inside]) each.position.y = 4.0;
+  const roll = new THREE.Mesh(new THREE.TorusGeometry(1.36, 0.17, 10, 28, wrap), leather);
+  roll.rotation.set(Math.PI / 2, 0, -Math.PI / 2 - wrap / 2);
+  roll.position.y = 5.5;
+  const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 2.5, 12), dark);
+  pedestal.position.y = 1.3;
+  chair.add(seat, outside, inside, roll, pedestal);
+  for (let i = 0; i < 4; i++) {
+    const turn = (i * Math.PI) / 2 + Math.PI / 4;
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 1.4), dark);
+    foot.rotation.y = turn;
+    foot.position.set(Math.sin(turn) * 0.65, 0.1, Math.cos(turn) * 0.65);
+    chair.add(foot);
+  }
+  return chair;
+}
+
+let cornerMaterial: THREE.MeshBasicMaterial | null = null;
+/**
+ * Soft shade along a corner from `a` to `b`, on each of the surfaces that meet there: a strip `width` wide on the
+ * surface, reaching out from the corner along `across`, lifted off it along its `normal`, dark at the corner and fading
+ * to nothing. On the soft layer unless the surface is drawn sharp.
+ */
+function cornerShade(
+  a: THREE.Vector3,
+  b: THREE.Vector3,
+  surfaces: readonly { across: THREE.Vector3; normal: THREE.Vector3; width: number; sharp?: boolean }[],
+) {
+  if (!cornerMaterial) {
+    const [cv, g] = canvas(4, 128);
+    const fall = g.createLinearGradient(0, 0, 0, 128);
+    fall.addColorStop(0, "rgba(0,0,0,0.78)");
+    fall.addColorStop(0.35, "rgba(0,0,0,0.32)");
+    fall.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = fall;
+    g.fillRect(0, 0, 4, 128);
+    cornerMaterial = new THREE.MeshBasicMaterial({
+      map: texture(cv),
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+  }
+  const along = b.clone().sub(a);
+  const length = along.length();
+  along.normalize();
+  for (const { across, normal, width, sharp } of surfaces) {
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(length, width), cornerMaterial);
+    // The plane's x along the corner, its y out across the surface (its top edge, v = 1, at the corner), its z the
+    // surface's normal.
+    const out = across.clone().normalize();
+    strip.matrix.makeBasis(along, out.clone().negate(), normal.clone().normalize());
+    strip.matrix.setPosition(
+      a
+        .clone()
+        .add(b)
+        .multiplyScalar(0.5)
+        .addScaledVector(out, width / 2)
+        .addScaledVector(normal, 0.03),
+    );
+    strip.matrixAutoUpdate = false;
+    strip.renderOrder = 1;
+    strip.layers.set(sharp ? 0 : BACKDROP);
+    scene.add(strip);
+  }
+}
+
+let shadowMaterial: THREE.MeshBasicMaterial | null = null;
+/**
+ * A soft dark pool on the floor under a piece of furniture, `w` by `d`, turned `turn`: where light can't reach, so the
+ * piece sits on the floor instead of floating over it. Far cheaper than real shadows, which the soft layer can't take.
+ */
+function floorShadow(x: number, z: number, w: number, d: number, turn = 0, strength = 0.6): THREE.Mesh {
+  if (!shadowMaterial) {
+    const [cv, g] = canvas(128, 128);
+    const pool = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+    pool.addColorStop(0, "rgba(0,0,0,1)");
+    pool.addColorStop(0.55, "rgba(0,0,0,0.65)");
+    pool.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = pool;
+    g.fillRect(0, 0, 128, 128);
+    shadowMaterial = new THREE.MeshBasicMaterial({ map: texture(cv), transparent: true, depthWrite: false });
+  }
+  const material = shadowMaterial.clone();
+  material.opacity = strength;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), material);
+  mesh.rotation.set(-Math.PI / 2, 0, turn);
+  mesh.position.set(x, ROOM.FLOOR + 0.03, z);
+  mesh.renderOrder = 1;
+  mesh.layers.set(BACKDROP);
+  scene.add(mesh);
+  return mesh;
+}
+
+/** Diamond buttoning, as on a Chesterfield: lines and buttons over the leather's own colour. */
+function buttonPrint(colour: string): HTMLCanvasElement {
+  const [cv, g] = canvas(256, 256);
+  g.fillStyle = colour;
+  g.fillRect(0, 0, 256, 256);
+  const step = 64;
+  g.strokeStyle = "rgba(0,0,0,0.35)";
+  g.lineWidth = 3;
+  for (let i = -4; i < 8; i++) {
+    g.beginPath();
+    g.moveTo(i * step, 0);
+    g.lineTo(i * step + 256, 256);
+    g.moveTo(i * step + 256, 0);
+    g.lineTo(i * step, 256);
+    g.stroke();
+  }
+  for (let y = 0; y <= 256; y += step / 2)
+    for (let x = (y / (step / 2)) % 2 ? step / 2 : 0; x <= 256; x += step) {
+      const shine = g.createRadialGradient(x, y, 1, x, y, 16);
+      shine.addColorStop(0, "rgba(255,255,255,0.18)");
+      shine.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = shine;
+      g.fillRect(x - 16, y - 16, 32, 32);
+      g.fillStyle = "rgba(0,0,0,0.55)";
+      g.beginPath();
+      g.arc(x, y, 4, 0, Math.PI * 2);
+      g.fill();
+    }
+  return cv;
+}
+
+/** A model ready to go in: on the soft layer with the room round it, its shaders built first (`models.ts`). */
+async function settle(copy: THREE.Object3D) {
+  copy.traverse((o) => o.layers.set(BACKDROP));
+  camera.layers.enable(BACKDROP);
+  try {
+    await renderer.compileAsync(copy, camera, scene);
+  } finally {
+    camera.layers.set(0);
+  }
+}
+
+/**
+ * The back wall and the furniture round the table, an attic games room (Adam, 2026-12-02, from a picture he liked):
+ * the scenario cabinet and the hero shelf side by side on the back wall, the hero shelf's case on a walnut base cabinet,
+ * a big painting between them, a tall plant; a bookcase in the back corner of the right-hand wall with the radio on a
+ * shelf; red buttoned tub chairs round the games table; on the left wall a reading corner under the loft windows, a
+ * Chesterfield, a side table, a plant, a floor lamp and a painting. The chairs, the Chesterfield, the plants, the floor
+ * lamp and the pendants are Meshy models swapped in for stand-ins once loaded (`models.ts`). All on the soft layer, with
+ * the walls, each with a soft pool of shade under it. Nothing here casts light of its own: every light more is drawn in
+ * every soft frame.
+ */
+function buildBackWall() {
+  const { BACK: back, FLOOR: floor, HALF_WIDTH: half } = ROOM;
+  const walnut = cabinetWood(1);
+  const dark = new THREE.MeshStandardMaterial({ color: 0x241509, roughness: 0.6 });
+  const brass = new THREE.MeshStandardMaterial({ color: 0xc9a45c, roughness: 0.3, metalness: 0.85 });
+  const glow = new THREE.MeshStandardMaterial({ color: 0xfff0d6, emissive: 0xffd49a, emissiveIntensity: 1.6 });
+  const soft = (o: THREE.Object3D) => {
+    o.traverse((child) => child.layers.set(BACKDROP));
+    scene.add(o);
+  };
+  const box = (
+    w: number,
+    h: number,
+    d: number,
+    m: THREE.Material,
+    at: [number, number, number],
+    into: THREE.Object3D,
+  ) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    mesh.position.set(...at);
+    into.add(mesh);
+    return mesh;
+  };
+
+  // One fitted bookcase wall across the back (Adam, 2026-12-02: "a better layout for shelving to contain all the
+  // things we need"), every section on the same walnut plinth line (`WALL.base`) and under one cornice: from the left,
+  // a low bookcase under the slope, the scenario cabinet with a shelf of books over it, a bookcase in the middle with
+  // the big painting above the cornice, the hero shelf's display case on its cupboard, a bookcase with the radio, and
+  // a low bookcase under the right-hand slope. Stiles (upright boards) run floor to cornice between the sections.
+  const { base, cornice, depth } = WALL;
+  const sections = WALL.sections;
+  const low = ROOM.KNEE - 0.3 - floor;
+  // Every section stands in the same modelled cabinet frame (`room-models/frame.glb`; Adam, 2026-12-03: one joinery
+  // for every shelf, "I like the outer shelf that is on the top"), cut like a nine-slice picture so its stiles keep
+  // their width however wide the section, with plain open shelves inside it down to the floor ("I don't like all the
+  // texture and things on the cabinet ... just have shelves going down to the floor").
+  const inside = (from: number, to: number) => to - from - 2 * FRAME_TRIM.side;
+  const shelfFrame = (from: number, to: number, top: number) => {
+    const frame = new THREE.Group();
+    frame.position.set((from + to) / 2, floor, back);
+    soft(frame);
+    fitFrame("frame", frame, { w: to - from, h: top - floor, d: depth }, FRAME_CUT, FRAME_TRIM, async (copy) => {
+      copy.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (mesh.isMesh) mesh.material = roomWood(mesh.material as THREE.Material);
+      });
+      await settle(copy);
+    });
+  };
+  /** Open shelves in a section, each at a height over the floor, the last opening up to `top` (over the floor too). */
+  const shelves = (from: number, to: number, floors: readonly number[], top: number, seed: number, keep = false) => {
+    const unit = bay(inside(from, to), top, depth, floors, 0, true);
+    const radioAt = ROOM.RADIO.x - (from + to) / 2;
+    fillBay(unit, seed, keep ? [[3, radioAt - 1.25, radioAt + 1.25]] : []);
+    unit.group.position.set((from + to) / 2, floor, back);
+    soft(unit.group);
+  };
+  /** `count` shelves evenly from the frame's foot to `top`, over the floor. */
+  const even = (count: number, top: number) =>
+    Array.from({ length: count }, (_, i) => FRAME_TRIM.foot + ((top - FRAME_TRIM.foot) * i) / count);
+  const tallTop = cornice + FRAME_RISE;
+  const lowInside = low - FRAME_TRIM.head - 0.1;
+  const tallInside = tallTop - floor - FRAME_TRIM.head - 0.1;
+  for (const [from, to] of [sections.left, sections.right]) shelfFrame(from, to, floor + low);
+  for (const [from, to] of [sections.scenarios, sections.middle, sections.hero, sections.radio])
+    shelfFrame(from, to, tallTop);
+  shelves(sections.left[0], sections.left[1], even(5, lowInside), lowInside, 101);
+  shelves(sections.right[0], sections.right[1], even(5, lowInside), lowInside, 404);
+  shelves(sections.middle[0], sections.middle[1], even(6, tallInside), tallInside, 303);
+  // The radio's shelf (the fourth) at the radio's height (`ROOM.RADIO`).
+  const radioShelf = ROOM.RADIO.y - floor;
+  shelves(
+    sections.radio[0],
+    sections.radio[1],
+    [
+      FRAME_TRIM.foot,
+      ...[1, 2].map((i) => FRAME_TRIM.foot + ((radioShelf - FRAME_TRIM.foot) * i) / 3),
+      radioShelf,
+      radioShelf + 2.7,
+      radioShelf + 5.4,
+    ],
+    tallInside,
+    202,
+    true,
+  );
+  // Under the scenario cabinet and the hero shelf: two open shelves of books, down to the floor.
+  const underTop = base - floor - 0.05;
+  shelves(sections.scenarios[0], sections.scenarios[1], even(2, underTop), underTop, 606);
+  shelves(sections.hero[0], sections.hero[1], even(2, underTop), underTop, 707);
+
+  // A shelf of books over the scenario cabinet, up to the cornice.
+  const overScenarios = new THREE.Group();
+  const runW = inside(sections.scenarios[0], sections.scenarios[1]);
+  box(runW, 0.16, depth - 0.06, walnut, [0, WALL.overScenarios - 0.08, depth / 2], overScenarios);
+  box(runW, cornice - WALL.overScenarios, 0.06, walnut, [0, (cornice + WALL.overScenarios) / 2, 0.03], overScenarios);
+  fillBay(
+    {
+      group: overScenarios,
+      openings: [
+        { x0: -runW / 2, x1: runW / 2, y: WALL.overScenarios, h: cornice - WALL.overScenarios - 0.12, d: depth - 0.1 },
+      ],
+    },
+    505,
+  );
+  overScenarios.position.set((sections.scenarios[0] + sections.scenarios[1]) / 2, 0, back);
+  soft(overScenarios);
+  // The big painting, above the cornice over the hero shelf (Adam, 2026-12-03: "more over the right side"), gilt-framed.
+  hangPicture((sections.hero[0] + sections.hero[1]) / 2, cornice + 2.75, back + 0.01, 7.0, 4.2, 0, "harbour", soft);
+
+  // Red buttoned leather chairs round the games table: two along its far side, one at each end.
+  const red = new THREE.MeshStandardMaterial({ color: 0x7a1c18, roughness: 0.38 });
+  const redButtoned = new THREE.MeshStandardMaterial({
+    map: texture(buttonPrint("#7a1c18")),
+    roughness: 0.4,
+    side: THREE.BackSide,
+  });
+  const iron = new THREE.MeshStandardMaterial({ color: 0x1a1410, roughness: 0.5, metalness: 0.4 });
+  const farSide = ROOM.TABLE_Z - ROOM.TABLE_DEPTH / 2;
+  for (const [x, z, turn] of [
+    [1.9, farSide - 1.3, 0],
+    [-ROOM.TABLE_WIDTH / 2 - 2.3, ROOM.TABLE_Z, Math.PI / 2],
+    [ROOM.TABLE_WIDTH / 2 + 2.3, ROOM.TABLE_Z + 4.6, -Math.PI / 2],
+  ] as const) {
+    const chair = tableChair(red, redButtoned, iron);
+    chair.position.set(x, floor, z);
+    chair.scale.set(1.1, 1.25, 1.1);
+    chair.rotation.y = turn + (x > 0 ? -0.12 : 0.12);
+    soft(chair);
+    swapIn("table-chair", chair, { height: 7.6 }, settle);
+    floorShadow(x, z, 3.4, 3.4, 0, 0.7);
+  }
+
+  // The left wall, a reading corner under the loft windows: a buttoned Chesterfield turned to the table, a side table
+  // with a lamp, a tall plant and a floor lamp, and a painting over the chair.
+  const tan = new THREE.MeshStandardMaterial({ color: 0x5a3018, roughness: 0.42 });
+  const tanButtoned = new THREE.MeshStandardMaterial({ map: texture(buttonPrint("#5a3018")), roughness: 0.45 });
+  const chesterfield = new THREE.Group();
+  box(3.2, 1.3, 2.8, tan, [0, 1.0, 0], chesterfield);
+  box(2.4, 0.5, 2.3, tan, [0, 1.85, 0.15], chesterfield);
+  const backrest = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.1, 0.6), [tan, tan, tan, tan, tanButtoned, tan]);
+  backrest.position.set(0, 2.6, -1.1);
+  chesterfield.add(backrest);
+  for (const sx of [-1, 1]) {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.4, 2.8), [tan, tan, tan, tan, tanButtoned, tan]);
+    arm.position.set(sx * 1.4, 2.1, 0);
+    const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 2.85, 16), tan);
+    roll.rotation.x = Math.PI / 2;
+    roll.position.set(sx * 1.45, 2.8, 0);
+    chesterfield.add(arm, roll);
+    for (const sz of [-1, 1]) box(0.2, 0.35, 0.2, dark, [sx * 1.4, 0.17, sz * 1.2], chesterfield);
+  }
+  chesterfield.position.set(-half + 2.6, floor, -1.2);
+  chesterfield.rotation.y = Math.PI / 2 + 0.25;
+  soft(chesterfield);
+  swapIn("chesterfield", chesterfield, { height: 4.4 }, settle);
+  hangPicture(-half + 0.01, 4.4, -1.2, 5.6, 3.8, Math.PI / 2, "study", soft);
+  const sideTable = new THREE.Group();
+  const tableTop = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.12, 28), walnut);
+  tableTop.position.y = 3.0;
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 2.9, 12), dark);
+  stem.position.y = 1.5;
+  const tableFoot = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.7, 0.12, 24), dark);
+  tableFoot.position.y = 0.06;
+  sideTable.add(tableTop, stem, tableFoot);
+  sideTable.position.set(-half + 1.4, floor, -4.4);
+  soft(sideTable);
+  const plantStandIn = new THREE.Group();
+  plantStandIn.position.set(-half + 1.5, floor, 3.4);
+  soft(plantStandIn);
+  swapIn("floor-plant", plantStandIn, { height: 6.5 }, settle);
+  const cornerPlant = new THREE.Group();
+  cornerPlant.position.set(-half + 1.8, floor, -7.0);
+  soft(cornerPlant);
+  swapIn("floor-plant", cornerPlant, { height: 7.2, turn: 1.3 }, settle);
+
+  // A brass floor lamp by the left wall, past the second bookcase.
+  const shadeGlow = new THREE.MeshStandardMaterial({
+    color: 0xe8d2a8,
+    emissive: 0xffb466,
+    emissiveIntensity: 1.1,
+    roughness: 0.8,
+    side: THREE.DoubleSide,
+  });
+  const floorLamp = new THREE.Group();
+  const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.7, 0.14, 24), brass);
+  foot.position.y = 0.07;
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 9.4, 10), brass);
+  pole.position.y = 4.8;
+  const bigShade = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.3, 1.5, 28, 1, true), shadeGlow);
+  bigShade.position.y = 9.7;
+  const bigBulb = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), glow);
+  bigBulb.position.y = 9.45;
+  floorLamp.add(foot, pole, bigShade, bigBulb);
+  floorLamp.position.set(-half + 1.3, floor, 1.6);
+  soft(floorLamp);
+  swapIn("floor-lamp", floorLamp, { height: 10.4 }, settle);
+
+  const lampGlow = halo(5, 0xffb060, 0.3);
+  lampGlow.position.set(-half + 1.3, floor + 9.6, 1.6);
+  soft(lampGlow);
+  // It lights the reading corner, warm.
+  const reading = new THREE.PointLight(0xffd0a0, 180, 20, 2);
+  reading.position.set(-half + 1.6, floor + 9.2, 1.6);
+  scene.add(reading);
+
+  // Soft pools of shade on the floor under everything that stands on it.
+  floorShadow(0, ROOM.TABLE_Z, ROOM.TABLE_WIDTH + 3, ROOM.TABLE_DEPTH + 3, 0, 0.92);
+  floorShadow(0, ROOM.TABLE_Z, ROOM.TABLE_WIDTH - 2, ROOM.TABLE_DEPTH - 2, 0, 0.7);
+  floorShadow(0, back + 1.2, half * 2, 3.4, 0, 0.6);
+  floorShadow(half - 1.15, -3.8, 3, 5.8, 0, 0.5);
+  floorShadow(-half + 2.6, -1.2, 4.8, 4.4, 0.25, 0.65);
+  floorShadow(-half + 1.4, -4.4, 2.2, 2.2);
+  floorShadow(-half + 1.5, 3.4, 2.8, 2.8);
+  floorShadow(-half + 1.8, -7.0, 2.8, 2.8);
+  floorShadow(-half + 1.3, 1.6, 1.8, 1.8);
 }
 
 let hangingLamp: THREE.Object3D | null = null;
@@ -549,13 +1297,14 @@ let hangingLamp: THREE.Object3D | null = null;
  */
 export function showLamp(on: boolean) {
   if (hangingLamp) hangingLamp.visible = on;
+  if (sunbeam) sunbeam.visible = on;
 }
 
 /** Builds the room round the places: the table, the walls and the shelf, lit. */
 export function buildRoom() {
   buildTable();
   buildWalls();
-  buildShelf();
+  buildBackWall();
   // Lights shine on both layers: the sharp table and the soft backdrop.
   scene.traverse((o) => {
     if (o instanceof THREE.Light) o.layers.enableAll();

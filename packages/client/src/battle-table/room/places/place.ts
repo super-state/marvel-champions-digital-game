@@ -15,7 +15,7 @@
  *     line: "Pick a hero, build a deck", // under its name on the title menu
  *     build(group, panel) {
  *       // The first time the camera heads to the bench: its things into `group` (in the room's own coordinates:
- *       // the bench's spot is `BENCH` in decks.ts), its buttons into `panel` (laid over the picture there). May
+ *       // the hero shelf stands on `ROOM.CREDENZA`), its buttons into `panel` (laid over the picture there). May
  *       // return a promise; the camera waits for it, and a failure leaves the camera where it was.
  *     },
  *     enter() {}, // the camera has arrived

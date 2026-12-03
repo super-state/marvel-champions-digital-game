@@ -16,6 +16,7 @@ import type { FinishedGame } from "../../record/game.js";
 import { CAM_GAME, camera } from "../camera.js";
 import { span } from "../motion.js";
 import { el, raycaster, root, scene } from "../room.js";
+import { showKeptBoard } from "../kept-board.js";
 
 const MAT_Y = 0.01;
 /** The outro, in seconds from Play. */
@@ -51,6 +52,8 @@ export interface ShelfHost {
    * ("Spider-Man vs. Rhino · round 3"). Null when there is none.
    */
   kept?(): { villain: VillainId; line: string } | null;
+  /** A picture of the kept game's board, straight down on its mat, for the room's table under Continue; null when none. */
+  keptBoard?(): string | null;
   /** The table, once a game has been dealt on it. */
   table(): Pick<BattleTable, "matOutline" | "enter"> | null;
   /** The shelf has faded away: the table is the page. */
@@ -85,6 +88,8 @@ export const play = {
 
 export function beginPlay(game: RoomGame): boolean {
   if (play.outro || !play.host) return false;
+  // The kept game's picture leaves the table: the mat rolls out there now.
+  showKeptBoard(null);
   // The game is dealt now, under the shelf, and waits out of sight until the table brings it in.
   if (play.host.deal(game) === false) return false;
   el(".shelf-opened").hidden = true;

@@ -32,11 +32,13 @@ import { CAMPAIGNS, bandPrint, frontPrint as campaignFront, spinePrint } from ".
 import { SHELF_PRODUCTS, type ShelfProduct, type ShelfScenario } from "./scenario-catalogue.js";
 import { BOARD, SCENARIO_CASE, layoutScenarios, measureOf, type ProductMeasure } from "./scenario-shelf-layout.js";
 import "./scenario-shelf.css";
+import { cabinetWood } from "../wood.js";
 
 const CARDS = "/card-art/bundles/cards/";
 /** The bookcase's back against the back wall; its foot on a low cupboard, clear of the games table's far edge. */
 const BACK = ROOM.BACK + 0.02;
-const FOOT = 0.6;
+/** Where the boxes stand: on the fitted wall's cupboard line (`room.ts`, `WALL.base`). */
+const FOOT = -0.7;
 const layout = layoutScenarios(SHELF_PRODUCTS, { back: BACK, bottom: FOOT });
 /** On the shelf a box stands face-out, its front to the room: not turned. */
 const SHELF_TURN = 0;
@@ -496,31 +498,6 @@ async function loadDecoded(url: string): Promise<HTMLImageElement | null> {
 
 // ── The bookcase ──────────────────────────────────────────────────────────────────────────────────────────────────
 
-/**
- * The cabinet's back: a deep blue glowing from within, brightest behind each shelf's middle, with a faint grid, like a
- * collector's lit display case (Adam, 2026-11-27: "a really nerdy display cabinet with the boxes under lighting").
- */
-function backdropPrint(): HTMLCanvasElement {
-  const [cv, g] = canvas(512, 512);
-  const wash = g.createRadialGradient(256, 230, 30, 256, 256, 380);
-  wash.addColorStop(0, "#28407a");
-  wash.addColorStop(0.55, "#141d3c");
-  wash.addColorStop(1, "#080a16");
-  g.fillStyle = wash;
-  g.fillRect(0, 0, 512, 512);
-  g.strokeStyle = "rgba(120, 170, 255, 0.10)";
-  g.lineWidth = 1;
-  for (let i = 0; i <= 512; i += 32) {
-    g.beginPath();
-    g.moveTo(i, 0);
-    g.lineTo(i, 512);
-    g.moveTo(0, i);
-    g.lineTo(512, i);
-    g.stroke();
-  }
-  return cv;
-}
-
 /** A soft round glow, white at its middle, for the light pooled behind each box. */
 let haloMap: THREE.Texture | null = null;
 function halo(): THREE.Texture {
@@ -572,20 +549,11 @@ function buildPlinth(at: THREE.Vector3, size: ProductMeasure, lit: boolean, lock
 }
 
 function buildCase(group: THREE.Group) {
-  const wood = new THREE.MeshStandardMaterial({ color: 0x241812, roughness: 0.45, metalness: 0.1 });
-  const backdrop = texture(backdropPrint());
-  backdrop.wrapS = backdrop.wrapT = THREE.RepeatWrapping;
-  backdrop.repeat.set(3, 2);
-  const backing = new THREE.MeshStandardMaterial({
-    map: backdrop,
-    emissive: 0xffffff,
-    emissiveMap: backdrop,
-    emissiveIntensity: 0.9,
-    roughness: 0.9,
-  });
-  const strip = new THREE.MeshStandardMaterial({ color: 0xffe2b8, emissive: 0xffd39a, emissiveIntensity: 2.4 });
-  // The neon edge along each shelf's front: the cabinet's accent.
-  const edge = new THREE.MeshStandardMaterial({ color: 0x8fe6ff, emissive: 0x53c6e8, emissiveIntensity: 2.6 });
+  // The frame round it, the cupboard under it and the back behind it are the room's (`room.ts`: the modelled cabinet
+  // frame and bookcase cupboard, Adam 2026-12-03: one joinery for every shelf); the cabinet itself is its shelves, a
+  // dark wood back, and a warm light inside.
+  const wood = cabinetWood(0.6);
+  const backing = cabinetWood(0.3);
   const { x, width, depth } = SCENARIO_CASE;
   const { top, bottom, floors } = layout;
   const height = top - bottom;
@@ -594,45 +562,17 @@ function buildCase(group: THREE.Group) {
     mesh.castShadow = mesh.receiveShadow = shadows;
     group.add(mesh);
   };
-  // The low cupboard it stands on, down to the floor.
-  const cupboard = new THREE.Mesh(new THREE.BoxGeometry(width + 0.6, bottom - ROOM.FLOOR, depth + 0.3), wood);
-  cupboard.position.set(x, (bottom + ROOM.FLOOR) / 2, midZ + 0.1);
-  add(cupboard);
   const panel = new THREE.Mesh(new THREE.BoxGeometry(width + 0.5, height, 0.08), backing);
-  panel.position.set(x, bottom + height / 2, BACK + 0.04);
+  panel.position.set(x, bottom + height / 2, BACK + 0.2);
   add(panel);
-  for (const side of [-1, 1]) {
-    const end = new THREE.Mesh(new THREE.BoxGeometry(0.28, height + 0.2, depth + 0.1), wood);
-    end.position.set(x + side * (width / 2 + 0.14), bottom + (height + 0.2) / 2, midZ + 0.05);
-    add(end);
-  }
-  const lid = new THREE.Mesh(new THREE.BoxGeometry(width + 1.0, 0.26, depth + 0.3), wood);
-  lid.position.set(x, top + 0.13, midZ + 0.1);
-  add(lid);
-  const ceilings = floors.map((_, i) => (i ? floors[i - 1]! - BOARD : top));
-  floors.forEach((floor, i) => {
+  floors.forEach((floor) => {
     const board = new THREE.Mesh(new THREE.BoxGeometry(width, BOARD, depth), wood);
     board.position.set(x, floor - BOARD / 2, midZ);
     add(board);
-    const light = new THREE.Mesh(new THREE.BoxGeometry(width - 0.3, 0.035, 0.06), strip);
-    light.position.set(x, ceilings[i]! - 0.02, BACK + depth - 0.22);
-    add(light, false);
-    const neon = new THREE.Mesh(new THREE.BoxGeometry(width, 0.035, 0.035), edge);
-    neon.position.set(x, floor - BOARD / 2, BACK + depth + 0.02);
-    add(neon, false);
   });
-  // The neon round the cabinet's mouth, up both sides and along the top.
-  for (const side of [-1, 1]) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.035, height, 0.035), edge);
-    post.position.set(x + side * (width / 2 + 0.02), bottom + height / 2, BACK + depth + 0.07);
-    add(post, false);
-  }
-  const crown = new THREE.Mesh(new THREE.BoxGeometry(width + 0.08, 0.035, 0.035), edge);
-  crown.position.set(x, top - 0.02, BACK + depth + 0.07);
-  add(crown, false);
-  const glow = new THREE.PointLight(0xffd6a0, 16, 12, 1.6);
+  const glow = new THREE.PointLight(0xffd6a0, 10, 12, 1.6);
   glow.position.set(x, top - 1.2, BACK + depth + 1.4);
-  const wash = new THREE.SpotLight(0xffcf96, 260, 0, 0.6, 0.7, 1.6);
+  const wash = new THREE.SpotLight(0xffcf96, 160, 0, 0.6, 0.7, 1.6);
   wash.position.set(x, top + 5, BACK + 11);
   wash.target.position.set(x, (top + bottom) / 2, BACK);
   group.add(glow, wash, wash.target);

@@ -107,6 +107,7 @@ import { fitTable, layout } from "./table/layout.js";
 import { fanDiscard, equipPose, flightPath, routeFor, clearLanding, holdDepth, tiltHand } from "./table/flights.js";
 import { draw } from "./table/draw.js";
 import { frontCards, warmUp, keepPrograms, renderNow, finishDiscards } from "./table/render.js";
+import { boardPicture } from "./table/board-picture.js";
 import { hit, notifyHover, move, overPlayArea, down, up, abort, loseContext } from "./table/pointer.js";
 export {
   isTuckedUpgrade,
@@ -984,6 +985,11 @@ export class BattleTable {
   }
   matOutline(): string[] {
     return matOutline.call(this);
+  }
+
+  /** The board from straight above the mat, for the room's table under Continue; null while anything moves. */
+  boardPicture(): string | null {
+    return boardPicture.call(this);
   }
 
   /** The table card lifted under the pointer (or by its open menu), if any. */

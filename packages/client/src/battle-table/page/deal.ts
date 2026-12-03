@@ -26,7 +26,15 @@ import { dealVerdict } from "../decks/deal-gate.js";
 import { browserDeckStore } from "../decks/deck-store.js";
 import type { RoomGame } from "../room/index.js";
 import { startGame, type GameHandle } from "../test-site/player.js";
-import { addressAllows, capture, keep, loadKept, restore, type InProgress } from "../record/in-progress.js";
+import {
+  addressAllows,
+  capture,
+  keep,
+  keepBoardPicture,
+  loadKept,
+  restore,
+  type InProgress,
+} from "../record/in-progress.js";
 import { BattleTable } from "../table.js";
 import { type Beat, boardViewport, dock, dockTitle, element, gameMenu, pileCount, restart } from "./dom.js";
 import {
@@ -308,6 +316,8 @@ function deal(kept: InProgress | null = null) {
   // Kept in this browser as it is played (a set-up is a check, and leaves a kept game be): this game replaces it.
   // A remote-played page (`?remote`, Claude's games) is never picked up again, so it isn't kept either.
   keeping = !arrange && !params.has("remote");
+  // A new game's board isn't the last one's: its picture goes until this one's is taken.
+  if (!kept && keeping) keepBoardPicture(null);
   keepGame();
   setStoryFrom(story.length);
   paintMatchup();
@@ -372,7 +382,33 @@ function deal(kept: InProgress | null = null) {
 let keeping = false;
 /** Keeps the game on the table as it stands now, or drops it once it has ended. */
 export function keepGame() {
-  if (keeping) keep(capture(model, { version: import.meta.env.VITE_TABLE_VERSION ?? "dev", record: gameSaved }));
+  if (!keeping) return;
+  keep(capture(model, { version: import.meta.env.VITE_TABLE_VERSION ?? "dev", record: gameSaved }));
+  keepBoardSoon();
+}
+
+/** How long the board stands still before its picture is taken, and how many times a busy table is tried again. */
+const BOARD_PICTURE_AFTER_MS = 1500;
+const BOARD_PICTURE_TRIES = 8;
+const BOARD_PICTURE_AGAIN_MS = 6000;
+let boardTimer: ReturnType<typeof setTimeout> | undefined;
+/**
+ * Takes the board's picture once it has settled after a move, for the room's table under Continue (Adam, 2026-12-03:
+ * "when there is a continue game we need the table to show the mat with the cards on"). Only while a game is kept.
+ */
+function keepBoardSoon(tries = 0, again = true, after = BOARD_PICTURE_AFTER_MS) {
+  clearTimeout(boardTimer);
+  boardTimer = setTimeout(() => {
+    if (!keeping || !table || !loadKept()) return;
+    const picture = table.boardPicture();
+    if (!picture) {
+      if (tries < BOARD_PICTURE_TRIES) keepBoardSoon(tries + 1, again);
+      return;
+    }
+    keepBoardPicture(picture);
+    // Once more a little later: a card's picture still loading (a freshly dealt hero) is blank in the first.
+    if (again) keepBoardSoon(0, false, BOARD_PICTURE_AGAIN_MS);
+  }, after);
 }
 
 /** The game kept in this browser that this page may pick up; null when there is none, or the address asks for another. */

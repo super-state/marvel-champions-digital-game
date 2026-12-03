@@ -57,7 +57,7 @@ const CLOSE_ANGLES: Partial<Record<PlaceId, CloseAngle>> = {
   "free-play": { closer: 0.4, swing: -0.4, rise: -0.6, aside: 0.04, lens: 1.05, lift: 0.6 },
   decks: { closer: 0.45, swing: 0.4, rise: -0.8, aside: 0.12, lens: 1.1, lift: 1.2 },
   trophies: { closer: 0.45, swing: 0.35, rise: -0.3, aside: 0.25, lens: 1.1, lift: 0.4 },
-  settings: { closer: 0.3, swing: 0.5, rise: 0, aside: 0.06, lens: 1, lift: 0.3 },
+  settings: { closer: 0.3, swing: -0.1, rise: 0, aside: 0.08, lens: 1, lift: 0.3 },
 };
 // For tuning by eye on the dev table: `__closeAngles.campaign.swing = 0.5` in the console moves it at once.
 if (import.meta.env.DEV) (window as unknown as { __closeAngles: typeof CLOSE_ANGLES }).__closeAngles = CLOSE_ANGLES;
@@ -313,10 +313,16 @@ export function menuKey(event: KeyboardEvent): boolean {
 }
 press.onclick = showMenu;
 
-/** The camera in the doorway: the whole room in view, standing further back (and wider) on a narrow screen. */
+/**
+ * The camera in the doorway: the whole room in view, standing further back (and wider) on a narrow screen. In from the
+ * right-hand corner and looking across the room (Adam, 2026-12-02, from a picture he liked: "I like the angle"), so the
+ * table and the shelves fill the right and the floor in the bottom left leaves room for the menu. A phone held upright
+ * still looks straight down the room: from the corner, the table would fill it.
+ */
 function doorway(out: Pose, aspect: number): Pose {
   const narrow = aspect < 1;
-  setPose(out, [0, 8.6, 27], [0, -1.2, -2], narrow ? 64 : 50, [34, 80], 0);
+  if (narrow) setPose(out, [0, 8.6, 27], [0, -1.2, -2], 64, [34, 80], 0);
+  else setPose(out, [12.5, 5.2, 22], [-3.5, 2.6, -3.5], 56, [44, 110], 0);
   return fitNarrow(out, aspect, 1.6, 0.32);
 }
 

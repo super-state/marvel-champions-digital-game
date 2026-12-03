@@ -1,12 +1,13 @@
 /**
- * Settings: the radio on top of the cube shelf. The camera goes up close to it and the settings the table's own menu
+ * Settings: the radio on a shelf of the bookcase at the end of the back wall. The camera goes up close to it and the settings the table's own menu
  * has (which side the card panel sits, sound on or off) are laid over the picture, read from and written to the table
  * through `ShelfHost.settings`, so the two always agree.
  */
 import * as THREE from "three";
 import { canvas, texture } from "../canvas.js";
 import { camera, setPose } from "../camera.js";
-import { BACKDROP, ROOM, scene } from "../room.js";
+import { BACKDROP, ROOM, renderer, scene } from "../room.js";
+import { swapIn } from "../models.js";
 import { fitNarrow, makePanel, type Place } from "./place.js";
 
 /** One setting the table offers, with its choices (`main.ts` makes them from its own menu's). */
@@ -18,8 +19,8 @@ export interface RoomSetting {
 }
 
 /** The radio, on the shelf's top near its right end. */
-/** On top of the cube shelf, right of its middle (`ROOM.SHELF_X`). */
-const RADIO = { x: ROOM.SHELF_X + 2.4, z: -8.45, width: 1.9, height: 1.15, depth: 0.75 };
+/** On a shelf of the bookcase at the right-hand end of the back wall (`ROOM.RADIO`). */
+const RADIO = { ...ROOM.RADIO, width: 1.9, height: 1.15, depth: 0.75 };
 
 const panel = makePanel(
   "settings",
@@ -139,14 +140,25 @@ function buildRadio() {
   antenna.position.set(-0.55, height + 0.7, -0.15);
   antenna.rotation.z = 0.45;
   radio.add(antenna);
-  radio.position.set(x, ROOM.SHELF_TOP, z);
-  radio.rotation.y = -0.12;
-  // With the shelf, on its soft layer: the shelf's depth of field takes it too, and it is sharp when the camera is here.
+  radio.position.set(x, ROOM.RADIO.y, z);
+  radio.rotation.y = ROOM.RADIO.turn - 0.1;
+  // With the back wall, on its soft layer: its depth of field takes it too, and it is sharp when the camera is here.
   radio.traverse((o) => {
     o.castShadow = true;
     o.layers.set(BACKDROP);
   });
   scene.add(radio);
+  // A modelled 1940s valve radio takes the drawn one's place once it has loaded (Adam, 2026-12-03: "things like the
+  // radio need replacing"; `models.ts`).
+  swapIn("radio", radio, { height: 1.5 }, async (copy) => {
+    copy.traverse((o) => o.layers.set(BACKDROP));
+    camera.layers.enable(BACKDROP);
+    try {
+      await renderer.compileAsync(copy, camera, scene);
+    } finally {
+      camera.layers.set(0);
+    }
+  });
 }
 
 export const settingsPlace: Place = {
@@ -157,8 +169,9 @@ export const settingsPlace: Place = {
   ready: () => true,
   view(out) {
     const { x, z, height } = RADIO;
-    // From the table's side: the trophy cabinet stands just right of the cube shelf, along the right wall.
-    setPose(out, [x - 4.8, ROOM.SHELF_TOP + 2.6, z + 8.2], [x - 0.6, ROOM.SHELF_TOP + height * 0.5, z], 34, [8, 32], 0);
+    // From the table's side, looking a little down into the bookcase.
+    const top = ROOM.RADIO.y;
+    setPose(out, [x - 4.6, top + 3.0, z + 8.2], [x - 0.5, top + height * 0.5, z], 34, [8, 32], 0);
     fitNarrow(out, camera.aspect, 1.1, 0.6);
   },
   build() {

@@ -11,6 +11,7 @@ import { ROOM } from "../room.js";
 import { SHELF_HEROES, type ShelfHero } from "./hero-catalogue.js";
 import { heroColours } from "./hero-colours.js";
 import { BOARD, CASE_SPAN, boxSize, type BoxSize, type ShelfFrame, type ShelfLook } from "./hero-shelf-layout.js";
+import { cabinetWood } from "../wood.js";
 
 export { SHELF_LOOK } from "./hero-shelf-layout.js";
 
@@ -24,8 +25,8 @@ export const CASE = { ...CASE_SPAN, back: -ROOM.HALF_WIDTH + 0.05 };
  * shelf, the way a collector lights a cabinet, and a warm wash over the whole.
  */
 export function buildCase(group: THREE.Group, layout: ShelfFrame) {
-  const wood = new THREE.MeshStandardMaterial({ color: 0x3a2818, roughness: 0.55 });
-  const back = new THREE.MeshStandardMaterial({ color: 0x2a1b11, roughness: 0.85 });
+  const wood = cabinetWood(0.85);
+  const back = cabinetWood(0.45);
   const strip = new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffc27a, emissiveIntensity: 2.2 });
   const { back: x0, z, width, depth } = CASE;
   const height = layout.top - layout.bottom;
@@ -584,8 +585,10 @@ export async function buildBoxes(group: THREE.Group, look: ShelfLook, lit: Reado
 
   function buildOne(hero: ShelfHero, i: number): ShelfBox {
     const isLit = lit.has(hero.code);
-    // Printed in colour: a hero the table deals, or any hero with `?allboxes` (to look the whole set over).
-    const shown = isLit || SHOW_ALL_BOXES;
+    // Printed in colour, every hero: from the room the shelf is a collector's shelf in full colour; the heroes the table
+    // doesn't deal yet go grey only at the bench, up close (`greyLocked`, Adam, 2026-12-03: "the heroes should all be
+    // coloured from this main angle and only black and white when viewing individually").
+    const shown = face || isLit || SHOW_ALL_BOXES;
     let parts: THREE.Mesh[];
     if (face) {
       parts = deckBox(
@@ -629,6 +632,7 @@ export async function buildBoxes(group: THREE.Group, look: ShelfLook, lit: Reado
     // The sticker is part of the box to the pointer too: without this, its corner (where it hides, unseen, on every
     // box that isn't a favourite) dropped the hover (Adam, 2026-12-01: "blind spots ... the right hand corner").
     star.userData.box = i;
+    if (face && !isLit && !SHOW_ALL_BOXES) for (const part of parts) greyWhenLocked(part);
     const mesh = new THREE.Group();
     mesh.add(...parts, star);
     mesh.visible = false;
@@ -642,6 +646,41 @@ export async function buildBoxes(group: THREE.Group, look: ShelfLook, lit: Reado
     };
     return { hero, lit: isLit, size, mesh, star, sharpen };
   }
+}
+
+/** How grey the heroes the table doesn't deal yet stand, 0 (in colour) to 1 (grey and dimmed): one value for them all. */
+const lockedGrey = { value: 0 };
+
+/** Sets how grey the locked heroes' boxes stand (`lockedGrey`): no new prints and no new shaders, so it can ease. */
+export function greyLocked(amount: number) {
+  lockedGrey.value = amount;
+}
+
+/**
+ * Lets a locked hero's box go grey and dim at the bench: its materials, in colour, take the shared amount at the end of
+ * their shading. All of them share one shader, so it costs nothing to change.
+ */
+function greyWhenLocked(part: THREE.Mesh) {
+  const materials = Array.isArray(part.material) ? part.material : [part.material];
+  const greyed = materials.map((m) => {
+    const copy = m.clone();
+    copy.onBeforeCompile = (shader) => {
+      shader.uniforms.lockedGrey = lockedGrey;
+      shader.fragmentShader = shader.fragmentShader
+        .replace("void main() {", "uniform float lockedGrey;\nvoid main() {")
+        .replace(
+          "#include <dithering_fragment>",
+          [
+            "#include <dithering_fragment>",
+            "float lum = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));",
+            "gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(lum) * 0.32, lockedGrey);",
+          ].join("\n"),
+        );
+    };
+    copy.customProgramCacheKey = () => "locked-hero-box";
+    return copy;
+  });
+  part.material = Array.isArray(part.material) ? greyed : greyed[0]!;
 }
 
 /**

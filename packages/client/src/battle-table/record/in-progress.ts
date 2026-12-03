@@ -176,6 +176,7 @@ export function keep(
     if (!storage) return false;
     if (!kept) {
       storage.removeItem(IN_PROGRESS_KEY);
+      storage.removeItem(BOARD_PICTURE_KEY);
       return true;
     }
     const text = JSON.stringify(kept);
@@ -187,6 +188,36 @@ export function keep(
     return true;
   } catch {
     return false;
+  }
+}
+
+/**
+ * A picture of the kept game's board (`BattleTable.boardPicture`), for the room's table under Continue. Kept beside the
+ * game, not in it, so the game's own size limit and fingerprint are untouched; dropped with it.
+ */
+export const BOARD_PICTURE_KEY = "battle-game-in-progress-board";
+
+/** Keeps the board's picture (or, given null, drops it). False when storage refused it. */
+export function keepBoardPicture(
+  picture: string | null,
+  storage: Pick<Storage, "setItem" | "removeItem"> | null = safeStorage(),
+): boolean {
+  try {
+    if (!storage) return false;
+    if (picture) storage.setItem(BOARD_PICTURE_KEY, picture);
+    else storage.removeItem(BOARD_PICTURE_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The kept board's picture; null when there is none. */
+export function loadBoardPicture(storage: Pick<Storage, "getItem"> | null = safeStorage()): string | null {
+  try {
+    return storage?.getItem(BOARD_PICTURE_KEY) ?? null;
+  } catch {
+    return null;
   }
 }
 

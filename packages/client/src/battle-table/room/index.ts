@@ -22,8 +22,9 @@
  *
  * The room itself is `room.ts`, the camera `camera.ts`, and each place has its own file in `places/`.
  */
+import { showKeptBoard } from "./kept-board.js";
 import type { Fog } from "three";
-import { camera, closeTo, currentPose, fadeAmount, headTo, moving, newPose, stepCamera, travelled } from "./camera.js";
+import { camera, closeTo, currentPose, fadeAmount, headTo, moving, newPose, stepCamera } from "./camera.js";
 import {
   boxesBuilt,
   campaignPictures,
@@ -35,7 +36,7 @@ import { shelfPictures } from "./places/hero-shelf.js";
 import { scenarioShelfPictures } from "./places/scenario-shelf.js";
 import { prefetchImages } from "./canvas.js";
 import { beginPlay, play, stepOutro, type ShelfHost } from "./places/campaign-play.js";
-import { decks, fitShelf } from "./places/decks.js";
+import { decks } from "./places/decks.js";
 import { freePlay, mountFreePlay } from "./places/free-play.js";
 import type { Place, PlaceId } from "./places/place.js";
 import { furnishSettings, offerSettings, settingsPlace } from "./places/settings.js";
@@ -45,8 +46,6 @@ import {
   CUT_DIM,
   cutVeil,
   menuKey,
-  menuMoved,
-  menuShows,
   menuView,
   refreshMenu,
   resetTitle,
@@ -189,16 +188,6 @@ function arrive() {
     place.panel.querySelector<HTMLElement>("button:not([hidden])")?.focus({ preventScroll: true });
 }
 
-/**
- * The hero shelf, full size while the camera is at the bench or heading there (the menu's view of it included, and Back
- * from the bench to the menu, which comes back to that view), room size otherwise, in step with the camera's move.
- */
-function sizeHeroShelf() {
-  const to = heading ?? here;
-  const full = to === "decks" || (to === "title" && menuShows() === "decks");
-  fitShelf(full, heading ? travelled() : here === "title" ? menuMoved() : 1);
-}
-
 /** One step back towards the doorway: the place puts something away first if it has something out. */
 export function back() {
   if (root.hidden || heading || play.outro) return;
@@ -292,7 +281,6 @@ function frame(now: number) {
   if (stage.style.filter !== soft) stage.style.filter = soft;
   // While the camera moves, the place it is leaving keeps its own softness (a box picked on the scenario shelf leaves
   // with the cabinet behind it still soft, never sharpening first).
-  sizeHeroShelf();
   renderFrame(Math.max(blur, places[here].blur?.() ?? 0));
   requestAnimationFrame(frame);
 }
@@ -332,6 +320,8 @@ export async function openShelf(over: ShelfHost, start?: PlaceId): Promise<void>
   prefetchImages([...campaignPictures(), ...scenarioShelfPictures(), ...shelfPictures()]);
   await (built ??= Promise.resolve().then(buildShell));
   resize();
+  // The game left to continue lies on the table, as it was left.
+  showKeptBoard(over.keptBoard?.() ?? null);
   // Whatever place the room was left at (the boxes, after Play) lets go of the pointer and the keys.
   places[here].leave();
   resetCampaign();
@@ -362,7 +352,6 @@ export async function openShelf(over: ShelfHost, start?: PlaceId): Promise<void>
     setTimeout(() => (warmUp = [...MENU]), 1000);
   }
   const { blur } = stepCamera(0, scene.fog as Fog);
-  sizeHeroShelf();
   renderFrame(blur);
   play.stopped = false;
   last = performance.now();
