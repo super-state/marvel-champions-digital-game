@@ -49,6 +49,9 @@ import { fitNarrow, furniturePlace } from "./place.js";
 export const TRAY = { x: ROOM.TABLE_WIDTH / 2 - 2.1, z: 4.8, width: 2.6, length: 5.4, height: 0.32, slots: 5 };
 const TRAY_YAW = -0.06;
 
+/** The tray and the pieces on it, put away while the camera is anywhere but Free Play. */
+const trayParts: THREE.Object3D[] = [];
+
 export const freePlay = furniturePlace({
   id: "free-play",
   label: "Free Play",
@@ -72,7 +75,13 @@ export const freePlay = furniturePlace({
       out.fogFar = lerp(out.fogFar, 26, toGame);
     }
   },
+  // The tray is off the table in the room (Adam, 2026-12-03: "remove the free play box off the table, we need to
+  // rethink what that will be"): it shows only while the camera is at Free Play, which the menu holds back for now.
+  away(away) {
+    for (const each of trayParts) each.visible = !away;
+  },
   furniture(group) {
+    trayParts.push(group);
     const wood = new THREE.MeshStandardMaterial({ color: 0x6a4527, roughness: 0.5 });
     const felt = new THREE.MeshStandardMaterial({ color: 0x14202e, roughness: 0.95 });
     const { width, length, height, slots } = TRAY;
@@ -651,6 +660,7 @@ export function mountFreePlay() {
   freePlay.mount({
     line: "Build any game you have opened",
     async build(group, panel) {
+      trayParts.push(group);
       await Promise.all([
         document.fonts.load("96px Bangers"),
         document.fonts.load("900 40px 'Public Sans'"),

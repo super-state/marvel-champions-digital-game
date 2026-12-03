@@ -14,7 +14,7 @@ function grainPicture(): THREE.Texture {
   if (grain) return grain;
   const size = 512;
   const [cv, g] = canvas(size, size);
-  g.fillStyle = "rgb(112,86,62)";
+  g.fillStyle = "rgb(104,70,45)";
   g.fillRect(0, 0, size, size);
   let seed = 31;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;

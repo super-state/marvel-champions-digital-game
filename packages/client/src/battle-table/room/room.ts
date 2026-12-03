@@ -5,6 +5,7 @@
  */
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { camera, FOG_FAR, FOG_NEAR } from "./camera.js";
 import { canvas, setAnisotropy, texture } from "./canvas.js";
 import { bay, fillBay } from "./decor.js";
@@ -62,7 +63,7 @@ const rim = new THREE.DirectionalLight(0xff9a50, 0.9);
 rim.position.set(0, 5, -8);
 scene.add(rim);
 // A warm wash down the back wall, over the credenza and the hero shelf's case on it.
-const shelfLight = new THREE.SpotLight(0xffe8cc, 140, 0, 0.95, 1, 2);
+const shelfLight = new THREE.SpotLight(0xffc890, 230, 0, 0.95, 1, 2);
 shelfLight.position.set(0, 9, -2.5);
 shelfLight.target.position.set(0, -0.6, -9.6);
 scene.add(shelfLight, shelfLight.target);
@@ -241,7 +242,8 @@ function buildTable() {
   });
   const side = new THREE.MeshStandardMaterial({ color: 0x24150b, roughness: 0.7 });
   const { TABLE_WIDTH: tw, TABLE_DEPTH: td, TABLE_Z: tz, FLOOR: floor } = ROOM;
-  const table = new THREE.Mesh(new THREE.BoxGeometry(tw, 0.5, td), [side, side, top, side, side, side]);
+  // Rounded edges all round the top, as a real table's are (Adam, 2026-12-03: "the table needs softer edges").
+  const table = new THREE.Mesh(new RoundedBoxGeometry(tw, 0.5, td, 4, 0.2), [side, side, top, side, side, side]);
   table.position.set(0, -0.25, tz);
   table.receiveShadow = true;
   scene.add(table);
@@ -1046,7 +1048,7 @@ async function settle(copy: THREE.Object3D) {
  */
 function buildBackWall() {
   const { BACK: back, FLOOR: floor, HALF_WIDTH: half } = ROOM;
-  const walnut = cabinetWood(0.9);
+  const walnut = cabinetWood(1);
   const dark = new THREE.MeshStandardMaterial({ color: 0x241509, roughness: 0.6 });
   const brass = new THREE.MeshStandardMaterial({ color: 0xc9a45c, roughness: 0.3, metalness: 0.85 });
   const glow = new THREE.MeshStandardMaterial({ color: 0xfff0d6, emissive: 0xffd49a, emissiveIntensity: 1.6 });

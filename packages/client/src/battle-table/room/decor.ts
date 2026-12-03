@@ -13,8 +13,8 @@ import { canvas, texture } from "./canvas.js";
 import { boardGeometry, cabinetWood } from "./wood.js";
 
 /** The fittings' materials, shared by every bay. */
-const walnut = cabinetWood(0.85);
-const back = cabinetWood(0.45);
+const walnut = cabinetWood(1);
+const back = cabinetWood(0.32);
 const strip = new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffc27a, emissiveIntensity: 2 });
 const brass = new THREE.MeshStandardMaterial({ color: 0xc9a45c, roughness: 0.3, metalness: 0.85 });
 
@@ -24,9 +24,9 @@ function insideShade(): THREE.MeshBasicMaterial {
   if (!insideShadeMaterial) {
     const [cv, g] = canvas(4, 128);
     const fall = g.createLinearGradient(0, 0, 0, 128);
-    fall.addColorStop(0, "rgba(0,0,0,0.8)");
-    fall.addColorStop(0.5, "rgba(0,0,0,0.45)");
-    fall.addColorStop(1, "rgba(0,0,0,0.2)");
+    fall.addColorStop(0, "rgba(0,0,0,0.9)");
+    fall.addColorStop(0.5, "rgba(0,0,0,0.6)");
+    fall.addColorStop(1, "rgba(0,0,0,0.35)");
     g.fillStyle = fall;
     g.fillRect(0, 0, 4, 128);
     insideShadeMaterial = new THREE.MeshBasicMaterial({ map: texture(cv), transparent: true, depthWrite: false });
