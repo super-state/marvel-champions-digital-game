@@ -10,12 +10,29 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { canvas, texture } from "./canvas.js";
+import { cabinetWood } from "./wood.js";
 
 /** The fittings' materials, shared by every bay. */
-const walnut = new THREE.MeshStandardMaterial({ color: 0x3e2716, roughness: 0.5 });
-const back = new THREE.MeshStandardMaterial({ color: 0x2a1b11, roughness: 0.85 });
+const walnut = cabinetWood(0.85);
+const back = cabinetWood(0.45);
 const strip = new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffc27a, emissiveIntensity: 2 });
 const brass = new THREE.MeshStandardMaterial({ color: 0xc9a45c, roughness: 0.3, metalness: 0.85 });
+
+let insideShadeMaterial: THREE.MeshBasicMaterial | null = null;
+/** A soft dark falling off from the top edge: the shade inside a bookcase's opening. */
+function insideShade(): THREE.MeshBasicMaterial {
+  if (!insideShadeMaterial) {
+    const [cv, g] = canvas(4, 128);
+    const fall = g.createLinearGradient(0, 0, 0, 128);
+    fall.addColorStop(0, "rgba(0,0,0,0.8)");
+    fall.addColorStop(0.5, "rgba(0,0,0,0.45)");
+    fall.addColorStop(1, "rgba(0,0,0,0.2)");
+    g.fillStyle = fall;
+    g.fillRect(0, 0, 4, 128);
+    insideShadeMaterial = new THREE.MeshBasicMaterial({ map: texture(cv), transparent: true, depthWrite: false });
+  }
+  return insideShadeMaterial;
+}
 
 /** One shelf's opening, in the bay's frame: from `x0` to `x1`, its floor at `y`, `h` tall, `d` deep. */
 export interface Opening {
@@ -70,6 +87,16 @@ export function bay(width: number, height: number, depth: number, floors: readon
     const light = add(width - 2 * side - 0.3, 0.035, 0.06, strip, 0, ceiling - 0.03, depth - 0.25);
     light.castShadow = false;
     openings.push({ x0: -width / 2 + side, x1: width / 2 - side, y, h: ceiling - y, d: depth - 0.1 });
+    // Shade inside the opening: darkest under the shelf above and at the back, as the light falls off into it.
+    const shade = new THREE.Mesh(new THREE.PlaneGeometry(width - 2 * side, ceiling - y), insideShade());
+    shade.position.set(0, (y + ceiling) / 2, 0.08);
+    shade.renderOrder = 1;
+    group.add(shade);
+    const under = new THREE.Mesh(new THREE.PlaneGeometry(width - 2 * side, depth - 0.1), insideShade());
+    under.rotation.x = Math.PI / 2;
+    under.position.set(0, ceiling - 0.01, depth / 2);
+    under.renderOrder = 1;
+    group.add(under);
   });
   return { group, openings };
 }

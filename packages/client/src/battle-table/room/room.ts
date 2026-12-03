@@ -12,11 +12,12 @@ import { buildSunlight, stepSunlight } from "./sunlight.js";
 import { swapIn } from "./models.js";
 import "../design.css";
 import "./room.css";
+import { cabinetWood } from "./wood.js";
 
 export const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.3;
+renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 setAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
@@ -61,7 +62,7 @@ const rim = new THREE.DirectionalLight(0xff9a50, 0.9);
 rim.position.set(0, 5, -8);
 scene.add(rim);
 // A warm wash down the back wall, over the credenza and the hero shelf's case on it.
-const shelfLight = new THREE.SpotLight(0xffe8cc, 230, 0, 0.95, 1, 2);
+const shelfLight = new THREE.SpotLight(0xffe8cc, 140, 0, 0.95, 1, 2);
 shelfLight.position.set(0, 9, -2.5);
 shelfLight.target.position.set(0, -0.6, -9.6);
 scene.add(shelfLight, shelfLight.target);
@@ -724,7 +725,7 @@ function buildWalls() {
     sun.shadow.radius = 4;
     scene.add(sun, sun.target);
     // And the daylight that fills the room from the window: wide and soft, so the walls and the shelves catch it too.
-    const daylight = new THREE.SpotLight(0xe9eeff, 1500, 0, 1.0, 1, 2);
+    const daylight = new THREE.SpotLight(0xe9eeff, 700, 0, 1.0, 1, 2);
     daylight.position.copy(middle).addScaledVector(towards, -8);
     daylight.target.position.set(9, -3, 0);
     scene.add(daylight, daylight.target);
@@ -802,7 +803,7 @@ function buildWalls() {
     pendants.add(lamp, bulb, cord, glowAround);
     // Each lamp lights the table and the room round it, warm. Out of the lamps' group, so it stays on (and the
     // room's shaders stay as they are) while the lamps themselves are put away at the bench.
-    const warm = new THREE.PointLight(0xffd2a0, 110 * r, 22, 2);
+    const warm = new THREE.PointLight(0xffd2a0, 70 * r, 22, 2);
     warm.position.set(x, y - r * 0.6, z);
     scene.add(warm);
     swapIn("pendant", lamp, { height: r * 1.25 }, (copy) => renderer.compileAsync(copy, camera, scene).then(() => {}));
@@ -812,7 +813,7 @@ function buildWalls() {
 
   // Dim warm light on the two side walls, where the bench and the cabinet stand.
   for (const side of [-1, 1]) {
-    const glow = new THREE.SpotLight(0xffe0bc, 420, 0, 0.8, 0.8, 2);
+    const glow = new THREE.SpotLight(0xffe0bc, 260, 0, 0.8, 0.8, 2);
     glow.position.set(side * (half - 6), 13, -1);
     glow.target.position.set(side * (half - 1), -2, -1);
     scene.add(glow, glow.target);
@@ -1045,7 +1046,7 @@ async function settle(copy: THREE.Object3D) {
  */
 function buildBackWall() {
   const { BACK: back, FLOOR: floor, HALF_WIDTH: half } = ROOM;
-  const walnut = new THREE.MeshStandardMaterial({ color: 0x4a2e1b, roughness: 0.42 });
+  const walnut = cabinetWood(0.9);
   const dark = new THREE.MeshStandardMaterial({ color: 0x241509, roughness: 0.6 });
   const brass = new THREE.MeshStandardMaterial({ color: 0xc9a45c, roughness: 0.3, metalness: 0.85 });
   const glow = new THREE.MeshStandardMaterial({ color: 0xfff0d6, emissive: 0xffd49a, emissiveIntensity: 1.6 });
@@ -1250,12 +1251,13 @@ function buildBackWall() {
   lampGlow.position.set(-half + 1.3, floor + 9.6, 1.6);
   soft(lampGlow);
   // It lights the reading corner, warm.
-  const reading = new THREE.PointLight(0xffd0a0, 280, 20, 2);
+  const reading = new THREE.PointLight(0xffd0a0, 180, 20, 2);
   reading.position.set(-half + 1.6, floor + 9.2, 1.6);
   scene.add(reading);
 
   // Soft pools of shade on the floor under everything that stands on it.
-  floorShadow(0, ROOM.TABLE_Z, ROOM.TABLE_WIDTH + 5, ROOM.TABLE_DEPTH + 5, 0, 0.55);
+  floorShadow(0, ROOM.TABLE_Z, ROOM.TABLE_WIDTH + 3, ROOM.TABLE_DEPTH + 3, 0, 0.92);
+  floorShadow(0, ROOM.TABLE_Z, ROOM.TABLE_WIDTH - 2, ROOM.TABLE_DEPTH - 2, 0, 0.7);
   floorShadow(0, back + 1.2, half * 2, 3.4, 0, 0.6);
   floorShadow(half - 1.15, -3.8, 3, 5.8, 0, 0.5);
   floorShadow(-half + 2.6, -1.2, 4.8, 4.4, 0.25, 0.65);

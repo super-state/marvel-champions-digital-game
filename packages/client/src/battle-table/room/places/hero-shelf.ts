@@ -11,6 +11,7 @@ import { ROOM } from "../room.js";
 import { SHELF_HEROES, type ShelfHero } from "./hero-catalogue.js";
 import { heroColours } from "./hero-colours.js";
 import { BOARD, CASE_SPAN, boxSize, type BoxSize, type ShelfFrame, type ShelfLook } from "./hero-shelf-layout.js";
+import { cabinetWood } from "../wood.js";
 
 export { SHELF_LOOK } from "./hero-shelf-layout.js";
 
@@ -24,8 +25,8 @@ export const CASE = { ...CASE_SPAN, back: -ROOM.HALF_WIDTH + 0.05 };
  * shelf, the way a collector lights a cabinet, and a warm wash over the whole.
  */
 export function buildCase(group: THREE.Group, layout: ShelfFrame) {
-  const wood = new THREE.MeshStandardMaterial({ color: 0x3a2818, roughness: 0.55 });
-  const back = new THREE.MeshStandardMaterial({ color: 0x2a1b11, roughness: 0.85 });
+  const wood = cabinetWood(0.85);
+  const back = cabinetWood(0.45);
   const strip = new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffc27a, emissiveIntensity: 2.2 });
   const { back: x0, z, width, depth } = CASE;
   const height = layout.top - layout.bottom;

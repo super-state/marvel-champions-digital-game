@@ -32,6 +32,7 @@ import { CAMPAIGNS, bandPrint, frontPrint as campaignFront, spinePrint } from ".
 import { SHELF_PRODUCTS, type ShelfProduct, type ShelfScenario } from "./scenario-catalogue.js";
 import { BOARD, SCENARIO_CASE, layoutScenarios, measureOf, type ProductMeasure } from "./scenario-shelf-layout.js";
 import "./scenario-shelf.css";
+import { cabinetWood } from "../wood.js";
 
 const CARDS = "/card-art/bundles/cards/";
 /** The bookcase's back against the back wall; its foot on a low cupboard, clear of the games table's far edge. */
@@ -573,7 +574,7 @@ function buildPlinth(at: THREE.Vector3, size: ProductMeasure, lit: boolean, lock
 }
 
 function buildCase(group: THREE.Group) {
-  const wood = new THREE.MeshStandardMaterial({ color: 0x241812, roughness: 0.45, metalness: 0.1 });
+  const wood = cabinetWood(0.6);
   const backdrop = texture(backdropPrint());
   backdrop.wrapS = backdrop.wrapT = THREE.RepeatWrapping;
   backdrop.repeat.set(3, 2);
