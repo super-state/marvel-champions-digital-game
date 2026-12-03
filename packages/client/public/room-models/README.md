@@ -16,6 +16,7 @@ and a ledger of every task and its credits live outside the repo, in `C:\AI\mc-r
 | `pendant.glb`      | Woven rattan pendant shade                             | 24      |
 | `harbour.jpg`      | Oil painting: an old harbour town at golden hour       | 9       |
 | `study.jpg`        | Oil painting: chess by lamplight in a book-lined study | 9       |
+| `dartboard.glb`    | Bristle dartboard in an open oak cabinet               | 24      |
 | `spines1-3.jpg`    | Rows of old book spines, front on (invented titles)    | 9 each  |
 
 A model added here keeps to the same shape: a stand-in built in code first, swapped for the model once loaded

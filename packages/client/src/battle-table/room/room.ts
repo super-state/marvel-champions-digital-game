@@ -37,13 +37,15 @@ document.body.append(root);
 root.querySelector(".shelf-stage")!.append(renderer.domElement);
 
 export const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0d0a08);
-scene.fog = new THREE.Fog(0x0d0a08, FOG_NEAR, FOG_FAR);
+// A warm haze, not black: far things soften into the room's own light (Adam, 2026-12-02: "this kind of soft lighting").
+const HAZE = 0x2e231b;
+scene.background = new THREE.Color(HAZE);
+scene.fog = new THREE.Fog(HAZE, FOG_NEAR, FOG_FAR);
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.45;
+scene.environmentIntensity = 0.55;
 
-scene.add(new THREE.HemisphereLight(0xffe8cc, 0x2a1d14, 0.75));
+scene.add(new THREE.HemisphereLight(0xffe8cc, 0x3a2a1e, 1.0));
 const key = new THREE.SpotLight(0xffe2b8, 230, 0, 0.62, 0.65, 2);
 key.position.set(2.2, 10.5, 6.5);
 key.target.position.set(0, 0.6, 0);
@@ -52,8 +54,8 @@ key.shadow.mapSize.set(2048, 2048);
 key.shadow.bias = -0.0004;
 key.shadow.normalBias = 0.02;
 scene.add(key, key.target);
-const fill = new THREE.DirectionalLight(0x9db4ff, 0.55);
-fill.position.set(-7, 4, 6);
+const fill = new THREE.DirectionalLight(0xd8deff, 0.7);
+fill.position.set(-4, 12, 12);
 scene.add(fill);
 const rim = new THREE.DirectionalLight(0xff9a50, 0.9);
 rim.position.set(0, 5, -8);
@@ -69,7 +71,7 @@ scene.add(shelfLight, shelfLight.target);
 // as the scene's background, like a camera focused on the boxes. The table and the boxes are drawn sharp on top.
 
 export const BACKDROP = 1;
-const backdropColour = new THREE.Color(0x0d0a08);
+const backdropColour = new THREE.Color(HAZE);
 const backdrop = {
   a: new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }),
   b: new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }),
@@ -352,7 +354,7 @@ function checkPrint(): HTMLCanvasElement {
     for (let c = 0; c < n; c++) {
       const light = (r + c) % 2 === 0;
       const t = 0.9 + rand() * 0.14;
-      g.fillStyle = light ? `rgb(${170 * t},${152 * t},${122 * t})` : `rgb(${46 * t},${32 * t},${22 * t})`;
+      g.fillStyle = light ? `rgb(${176 * t},${158 * t},${128 * t})` : `rgb(${66 * t},${48 * t},${34 * t})`;
       g.fillRect(c * sq, r * sq, sq, sq);
     }
   // Wear: soft blotches and fine scratches, then the grout between the squares.
@@ -432,6 +434,35 @@ const WINDOWS = [
 ] as const;
 /** Where the sunlight lands on the table top: a little right of its middle. */
 const SUN_ON_TABLE = { x: 1.5, z: 3.2 };
+let haloMaterial: THREE.SpriteMaterial | null = null;
+/**
+ * A soft glow round a light (a lamp's shade, the window): a faint halo added onto the picture, the way light blooms in
+ * a camera, so lights read as light rather than as bright paint.
+ */
+function halo(size: number, colour: number, strength: number): THREE.Sprite {
+  if (!haloMaterial) {
+    const [cv, g] = canvas(128, 128);
+    const glow = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    glow.addColorStop(0, "rgba(255,255,255,1)");
+    glow.addColorStop(0.25, "rgba(255,255,255,0.45)");
+    glow.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = glow;
+    g.fillRect(0, 0, 128, 128);
+    haloMaterial = new THREE.SpriteMaterial({
+      map: texture(cv),
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      transparent: true,
+    });
+  }
+  const material = haloMaterial.clone();
+  material.color.setHex(colour).multiplyScalar(strength);
+  const sprite = new THREE.Sprite(material);
+  sprite.scale.setScalar(size);
+  sprite.renderOrder = 4;
+  return sprite;
+}
+
 /** The shaft of sunlight and its dust (`sunlight.ts`). */
 let sunbeam: THREE.Group | null = null;
 
@@ -591,17 +622,20 @@ function buildWalls() {
     const towards = new THREE.Vector3(SUN_ON_TABLE.x, 0, SUN_ON_TABLE.z).sub(middle).normalize();
     sunbeam = buildSunlight(corners, towards);
     scene.add(sunbeam);
+    const windowGlow = halo(13, 0xe6eeff, 0.13);
+    windowGlow.position.copy(middle).addScaledVector(towards, 1.5);
+    soft(windowGlow);
     // The sunlight itself: from far off along the beam, just wide enough to light the patch where it lands.
     const reach = middle.y / -towards.y;
-    const sun = new THREE.SpotLight(0xffeccc, 32000, 0, 0.12, 0.25, 2);
+    const sun = new THREE.SpotLight(0xffeccc, 22000, 0, 0.12, 0.6, 2);
     sun.position.copy(middle).addScaledVector(towards, -40);
     sun.target.position.copy(middle).addScaledVector(towards, reach);
     sun.angle = Math.atan((Math.hypot(w.across, w.along) * 0.55) / (40 + reach));
     scene.add(sun, sun.target);
     // And the daylight that fills the room from the window: wide and soft, so the walls and the shelves catch it too.
-    const daylight = new THREE.SpotLight(0xe9eeff, 2600, 0, 1.15, 1, 2);
+    const daylight = new THREE.SpotLight(0xe9eeff, 1500, 0, 1.0, 1, 2);
     daylight.position.copy(middle).addScaledVector(towards, -8);
-    daylight.target.position.set(4, -2, -4);
+    daylight.target.position.set(9, -3, 0);
     scene.add(daylight, daylight.target);
   }
 
@@ -635,7 +669,9 @@ function buildWalls() {
     bulb.position.set(x, y - r * 0.25, z);
     const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 8, 6), cordMat);
     cord.position.set(x, y + 4.4, z);
-    pendants.add(lamp, bulb, cord);
+    const glowAround = halo(r * 5, 0xffb060, 0.35);
+    glowAround.position.set(x, y - r * 0.4, z);
+    pendants.add(lamp, bulb, cord, glowAround);
     // Each lamp lights the table and the room round it, warm. Out of the lamps' group, so it stays on (and the
     // room's shaders stay as they are) while the lamps themselves are put away at the bench.
     const warm = new THREE.PointLight(0xffb872, 110 * r, 22, 2);
@@ -1031,8 +1067,18 @@ function buildBackWall() {
   floorLamp.position.set(-half + 1.3, floor, 1.6);
   soft(floorLamp);
   swapIn("floor-lamp", floorLamp, { height: 10.4 }, settle);
+  // A dartboard cabinet on the left wall, nearer the door: a game on the wall, as games rooms have.
+  const darts = new THREE.Group();
+  darts.position.set(-half + 0.45, floor + 7.2, 6.4);
+  darts.rotation.y = Math.PI / 2;
+  soft(darts);
+  swapIn("dartboard", darts, { height: 4.2 }, settle);
+
+  const lampGlow = halo(5, 0xffb060, 0.3);
+  lampGlow.position.set(-half + 1.3, floor + 9.6, 1.6);
+  soft(lampGlow);
   // It lights the reading corner, warm.
-  const reading = new THREE.PointLight(0xffb470, 150, 16, 2);
+  const reading = new THREE.PointLight(0xffb470, 280, 20, 2);
   reading.position.set(-half + 1.6, floor + 9.2, 1.6);
   scene.add(reading);
 
