@@ -63,7 +63,7 @@ const rim = new THREE.DirectionalLight(0xff9a50, 0.9);
 rim.position.set(0, 5, -8);
 scene.add(rim);
 // A warm wash down the back wall, over the credenza and the hero shelf's case on it.
-const shelfLight = new THREE.SpotLight(0xffc890, 90, 0, 0.95, 1, 2);
+const shelfLight = new THREE.SpotLight(0xffc890, 50, 0, 0.95, 1, 2);
 shelfLight.position.set(0, 9, -2.5);
 shelfLight.target.position.set(0, -0.6, -9.6);
 scene.add(shelfLight, shelfLight.target);
@@ -713,7 +713,7 @@ function buildWalls() {
     const towards = new THREE.Vector3(SUN_ON_TABLE.x, 0, SUN_ON_TABLE.z).sub(middle).normalize();
     sunbeam = buildSunlight(corners, towards);
     scene.add(sunbeam);
-    const windowGlow = halo(13, 0xe6eeff, 0.13);
+    const windowGlow = halo(13, 0xe6eeff, 0.05);
     windowGlow.position.copy(middle).addScaledVector(towards, 1.5);
     soft(windowGlow);
     // The sunlight itself: from far off along the beam, just wide enough to light the patch where it lands.

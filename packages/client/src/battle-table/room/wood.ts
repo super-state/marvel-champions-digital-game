@@ -25,7 +25,7 @@ function grainPicture(): THREE.Texture {
     const amp = 0.4 + rand() * 1.6;
     const phase = rand() * TAU;
     g.strokeStyle =
-      rand() < 0.65 ? `rgba(52,36,22,${0.06 + rand() * 0.16})` : `rgba(190,156,118,${0.05 + rand() * 0.1})`;
+      rand() < 0.65 ? `rgba(40,24,12,${0.12 + rand() * 0.28})` : `rgba(200,160,115,${0.06 + rand() * 0.12})`;
     g.lineWidth = 0.6 + rand() * 2.2;
     g.beginPath();
     for (let x = 0; x <= size; x += 8) {
@@ -80,13 +80,21 @@ export function boardGeometry(w: number, h: number, d: number, radius = 0.025): 
   return geometry;
 }
 
-const made = new Map<number, THREE.MeshStandardMaterial>();
+const made = new Map<number, THREE.MeshPhysicalMaterial>();
 
 /** Matte oak with its grain; `shade` below 1 for the darker parts (backs, insides, plinths). */
-export function cabinetWood(shade = 1): THREE.MeshStandardMaterial {
+export function cabinetWood(shade = 1): THREE.MeshPhysicalMaterial {
   let m = made.get(shade);
   if (!m) {
-    m = new THREE.MeshStandardMaterial({ map: grainPicture(), roughness: 0.78, metalness: 0 });
+    // Finished like the games table (`room.ts` buildTable): a satin coat over the grain, so the light catches it in a
+    // sheen and the dark figure shows, rather than a flat matte board (Adam, 2026-12-03).
+    m = new THREE.MeshPhysicalMaterial({
+      map: grainPicture(),
+      roughness: 0.5,
+      metalness: 0,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.35,
+    });
     m.color.setScalar(shade);
     made.set(shade, m);
   }

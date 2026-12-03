@@ -7,7 +7,7 @@
 import * as THREE from "three";
 
 const shaftMaterial = new THREE.ShaderMaterial({
-  uniforms: { colour: { value: new THREE.Color(0xfff0d0) }, strength: { value: 0.5 } },
+  uniforms: { colour: { value: new THREE.Color(0xfff0d0) }, strength: { value: 0.35 } },
   vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   // Faint across each face's middle, gone at its edges and at the foot, strongest near the window.
   fragmentShader: `

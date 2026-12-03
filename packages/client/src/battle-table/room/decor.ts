@@ -2,7 +2,7 @@
  * The room's fitted shelving and what stands on it (Adam, 2026-12-02: "built into shelving ... fill bits on the shelf
  * with plants, ornaments, or other board game boxes as long as the look and feel is consistent"): a bookcase bay built
  * in to a wall, and the books, board game boxes of our own, plants and ornaments that fill its shelves. One look for all
- * of it: the room's dark walnut, warm strip lights under each shelf, muted cloth-bound books, matte game boxes.
+ * of it: the room's satin oak, deep shade inside each shelf, muted cloth-bound books, matte game boxes.
  *
  * Built in a bay's own frame: x along the wall (0 its middle), y up from the floor, z out from the wall (0 at the wall).
  * The books in a bay are two instanced meshes, so a full bookcase costs a handful of draws, not hundreds.
@@ -15,7 +15,6 @@ import { boardGeometry, cabinetWood } from "./wood.js";
 /** The fittings' materials, shared by every bay. */
 const walnut = cabinetWood(1);
 const back = cabinetWood(0.32);
-const strip = new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffc27a, emissiveIntensity: 0.9 });
 const brass = new THREE.MeshStandardMaterial({ color: 0xc9a45c, roughness: 0.3, metalness: 0.85 });
 
 let insideShadeMaterial: THREE.MeshBasicMaterial | null = null;
@@ -53,7 +52,7 @@ export interface Bay {
  * game objects"): a carcass of rounded boards with the grain along them, a face frame standing proud at the front, thick
  * shelves with a lipped front edge, a recessed plinth under a base moulding, a stepped crown moulding, a planked back,
  * and panelled cupboard doors below `cupboard` (a height above the floor; none when it is no higher than the plinth).
- * A shelf at each of `floors` (heights from the floor, lowest first), each opening shaded inside and lit by a warm strip.
+ * A shelf at each of `floors` (heights from the floor, lowest first), each opening shaded inside.
  */
 export function bay(width: number, height: number, depth: number, floors: readonly number[], cupboard = 0): Bay {
   const group = new THREE.Group();
@@ -136,9 +135,6 @@ export function bay(width: number, height: number, depth: number, floors: readon
     add(inner, board, depth - 0.1, walnut, 0, y - board / 2, (depth - 0.1) / 2 + 0.04, 0.02);
     add(inner, board + 0.1, 0.08, walnut, 0, y - (board + 0.1) / 2, depth - 0.02, 0.03);
     const ceiling = tops[i]! - (i < floors.length - 1 ? board + 0.1 : 0);
-    const light = new THREE.Mesh(new THREE.BoxGeometry(inner - 0.3, 0.035, 0.06), strip);
-    light.position.set(0, ceiling - 0.03, depth - 0.25);
-    group.add(light);
     openings.push({ x0: -inner / 2, x1: inner / 2, y, h: ceiling - y, d: depth - 0.12 });
     // Shade inside the opening: darkest under the shelf above and at the back, as the light falls off into it.
     const shade = new THREE.Mesh(new THREE.PlaneGeometry(inner, ceiling - y), insideShade());
