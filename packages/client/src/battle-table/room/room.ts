@@ -13,7 +13,7 @@ import { buildSunlight, stepSunlight } from "./sunlight.js";
 import { swapIn } from "./models.js";
 import "../design.css";
 import "./room.css";
-import { cabinetWood } from "./wood.js";
+import { boardGeometry, cabinetWood } from "./wood.js";
 
 export const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -202,7 +202,7 @@ function drawSoftUnseen(things: THREE.Object3D) {
 export const ROOM = {
   /** The side walls stand at x = -HALF_WIDTH and +HALF_WIDTH. */
   HALF_WIDTH: 19,
-  BACK: -9.9,
+  BACK: -11.4,
   /** The floor runs on past the doorway, so a phone's camera, standing further back, still sees floor. */
   FRONT: 46,
   FLOOR: -6.2,
@@ -222,7 +222,7 @@ export const ROOM = {
    * The radio (Settings): on a shelf of the bookcase right of the hero shelf, in the fitted wall (`buildBackWall`),
    * facing into the room (`turn` about the upright).
    */
-  RADIO: { x: 12.4, y: 1.6, z: -9.0, turn: 0 },
+  RADIO: { x: 12.4, y: 1.6, z: -10.5, turn: 0 },
 };
 
 /** The back wall (its planks are put on with the rest of the walls, `buildWalls`). */
@@ -270,7 +270,7 @@ function buildTable() {
     scene.add(copy);
   }
   const wall = new THREE.Mesh(new THREE.PlaneGeometry(60, 30), new THREE.MeshStandardMaterial({ roughness: 0.95 }));
-  wall.position.set(0, 4, -9.9);
+  wall.position.set(0, 4, ROOM.BACK);
   wall.layers.set(BACKDROP);
   scene.add(wall);
   backWall = wall;
@@ -502,7 +502,10 @@ function weavePrint(): HTMLCanvasElement {
  * room (z), how far up the slope its middle is from the slope's middle (`up`), and its size across the slope and along
  * the room. The first, over the table, lets the sunlight in.
  */
-const WINDOWS = [{ z: 2.2, up: 3.0, across: 8.4, along: 11.0 }] as const;
+const WINDOWS = [{ z: 2.2, up: 4.1, across: 8.4, along: 11.0 }] as const;
+/** Where the slope meets the flat ceiling, along the room's width (x): a beam runs there. */
+const BEAM_X = -2;
+
 /** Where the sunlight lands on the table top: a little right of its middle. */
 const SUN_ON_TABLE = { x: 1.5, z: 3.2 };
 let haloMaterial: THREE.SpriteMaterial | null = null;
@@ -604,66 +607,70 @@ function buildWalls() {
   backSkirt.position.set(0, floor + 0.35, back + 0.1);
   soft(backSkirt);
 
-  // The attic's ceiling: two plank slopes from the tops of the side walls up to a ridge over the middle of the room.
-  // One-sided, facing down into the room: a camera above them (the bench's, at the hero shelf's full size) sees through.
-  // Each slope is built in its own frame (its x up the slope, its y along the room, its z down into the room); the
-  // left-hand one has the loft windows cut out of it (`WINDOWS`).
+  // The attic's ceiling, as in Adam's picture (2026-12-03: "the room after the slant and beam should have a white
+  // ceiling and be flat"): one plank slope rising from the top of the left-hand wall to a beam, then a flat ceiling,
+  // painted white, over the rest of the room. One-sided, facing down into the room. The slope is built in its own frame
+  // (its x up the slope, its y along the room, its z down into the room), with the loft window cut out of it.
   const slope = Math.atan2(ridge - knee, half);
-  const span = Math.hypot(half, ridge - knee);
+  const flat = knee + (half + BEAM_X) * Math.tan(slope);
+  const span = (half + BEAM_X) / Math.cos(slope);
   const length = front - back;
   const middleZ = (front + back) / 2;
   const roofBoards = oak.clone();
-  roofBoards.repeat.set(2 / span, 6 / length);
+  roofBoards.repeat.set(2 / 20, 6 / length);
   roofBoards.rotation = Math.PI / 2;
   roofBoards.needsUpdate = true;
   const roof = new THREE.MeshStandardMaterial({ map: roofBoards, roughness: 0.78 });
   roof.color.setRGB(0.72, 0.66, 0.6);
-  const frames: THREE.Group[] = [];
-  for (const side of [-1, 1]) {
-    const frame = new THREE.Group();
-    frame.rotation.order = "ZYX";
-    frame.rotation.set(Math.PI / 2, 0, -side * slope);
-    frame.position.set((side * half) / 2, (knee + ridge) / 2, middleZ);
-    frame.updateMatrixWorld(true);
-    frames.push(frame);
-    const outline = new THREE.Shape();
-    outline.moveTo(-span / 2, -length / 2);
-    outline.lineTo(span / 2, -length / 2);
-    outline.lineTo(span / 2, length / 2);
-    outline.lineTo(-span / 2, length / 2);
-    outline.closePath();
-    if (side < 0)
-      for (const w of WINDOWS) {
-        const v = w.z - middleZ;
-        const hole = new THREE.Path();
-        hole.moveTo(w.up - w.across / 2, v - w.along / 2);
-        hole.lineTo(w.up - w.across / 2, v + w.along / 2);
-        hole.lineTo(w.up + w.across / 2, v + w.along / 2);
-        hole.lineTo(w.up + w.across / 2, v - w.along / 2);
-        hole.closePath();
-        outline.holes.push(hole);
-      }
-    frame.add(new THREE.Mesh(new THREE.ShapeGeometry(outline), roof));
-    soft(frame);
-    // A beam along the foot of each slope.
-    const purlin = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, length), skirting);
-    purlin.position.set(side * (half - 0.25), knee - 0.25, middleZ);
-    soft(purlin);
+  const left = new THREE.Group();
+  left.rotation.order = "ZYX";
+  left.rotation.set(Math.PI / 2, 0, slope);
+  left.position.set((-half + BEAM_X) / 2, (knee + flat) / 2, middleZ);
+  left.updateMatrixWorld(true);
+  const outline = new THREE.Shape();
+  outline.moveTo(-span / 2, -length / 2);
+  outline.lineTo(span / 2, -length / 2);
+  outline.lineTo(span / 2, length / 2);
+  outline.lineTo(-span / 2, length / 2);
+  outline.closePath();
+  for (const w of WINDOWS) {
+    const v = w.z - middleZ;
+    const hole = new THREE.Path();
+    hole.moveTo(w.up - w.across / 2, v - w.along / 2);
+    hole.lineTo(w.up - w.across / 2, v + w.along / 2);
+    hole.lineTo(w.up + w.across / 2, v + w.along / 2);
+    hole.lineTo(w.up + w.across / 2, v - w.along / 2);
+    hole.closePath();
+    outline.holes.push(hole);
   }
-  const ridgeBeam = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.6, length), skirting);
-  ridgeBeam.position.set(0, ridge - 0.3, middleZ);
-  soft(ridgeBeam);
+  left.add(new THREE.Mesh(new THREE.ShapeGeometry(outline), roof));
+  soft(left);
+  // The flat white ceiling over the rest.
+  const ceiling = new THREE.Mesh(
+    new THREE.PlaneGeometry(half - BEAM_X, length),
+    new THREE.MeshStandardMaterial({ color: 0xe9e4da, roughness: 0.95 }),
+  );
+  ceiling.rotation.x = Math.PI / 2;
+  ceiling.position.set((BEAM_X + half) / 2, flat, middleZ);
+  soft(ceiling);
+  // A beam where the slope meets the flat ceiling, and one along the foot of the slope.
+  const beam = new THREE.Mesh(boardGeometry(0.8, 0.7, length, 0.06), cabinetWood(0.55));
+  beam.position.set(BEAM_X, flat - 0.35, middleZ);
+  soft(beam);
+  const purlin = new THREE.Mesh(boardGeometry(0.5, 0.5, length, 0.05), cabinetWood(0.55));
+  purlin.position.set(-half + 0.25, knee - 0.25, middleZ);
+  soft(purlin);
 
   // The loft windows, in the left-hand slope: each a deep reveal of pale plaster running up through the roof to a
   // pane of sky, with a sash. Daylight comes in through the big one, over the table, and falls on the table top.
-  const plaster = new THREE.MeshStandardMaterial({ color: 0xe6d9c2, roughness: 0.9 });
+  // The reveal: a deep box of white plaster round the glass, catching the daylight (as in Adam's picture).
+  const plaster = new THREE.MeshStandardMaterial({ color: 0xf4f0e8, roughness: 0.92, emissive: 0x2a2622 });
   const sash = new THREE.MeshStandardMaterial({ color: 0xf0e6d2, roughness: 0.6 });
   const sky = new THREE.MeshBasicMaterial({ map: texture(skyPrint()) });
-  const left = frames[0]!;
   for (const [i, w] of WINDOWS.entries()) {
     const win = new THREE.Group();
     const v = w.z - middleZ;
-    const deep = 1.8;
+    const deep = 3.4;
     const wall = 0.16;
     for (const [sx, sy, wx, wy] of [
       [w.up - w.across / 2 - wall / 2, v, wall, w.along + 2 * wall],
@@ -734,34 +741,42 @@ function buildWalls() {
   // wood joins it is soft and shadowy"): the floor along the walls, the walls' own corners, the walls under the
   // slopes, the ridge and the gable. Light reaches less into a corner, so it darkens towards it.
   const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-  const slopeUp = (side: number) => v(-side * Math.cos(slope), Math.sin(slope), 0);
-  const slopeIn = (side: number) => v(-side * Math.sin(slope), -Math.cos(slope), 0);
+  const slopeUp = v(Math.cos(slope), Math.sin(slope), 0);
+  const slopeIn = v(Math.sin(slope), -Math.cos(slope), 0);
   const knee3 = knee - 0.02;
+  const flat3 = flat - 0.02;
   for (const side of [-1, 1]) {
     const x = side * half;
+    const top = side < 0 ? knee3 : flat3;
     // The right-hand wall is drawn sharp, so its corners are too; the rest stay with the soft back of the room.
     const sharp = side > 0;
     cornerShade(v(x, floor, back), v(x, floor, front), [
       { across: v(-side, 0, 0), normal: v(0, 1, 0), width: 2.6 },
       { across: v(0, 1, 0), normal: v(-side, 0, 0), width: 2.2, sharp },
     ]);
-    cornerShade(v(x, floor, back), v(x, knee3, back), [
+    cornerShade(v(x, floor, back), v(x, top, back), [
       { across: v(-side, 0, 0), normal: v(0, 0, 1), width: 2.4 },
       { across: v(0, 0, 1), normal: v(-side, 0, 0), width: 2.4, sharp },
     ]);
-    cornerShade(v(x, knee3, back), v(x, knee3, front), [
-      { across: v(0, -1, 0), normal: v(-side, 0, 0), width: 2.4, sharp },
-      { across: slopeUp(side), normal: slopeIn(side), width: 3 },
-    ]);
-    // The gable: where the back wall meets the slope.
-    cornerShade(v(x, knee3, back), v(0, ridge, back), [
-      { across: v(0, 0, 1), normal: slopeIn(side), width: 2.6 },
-      { across: v(slopeUp(side).y, -slopeUp(side).x, 0).multiplyScalar(-side), normal: v(0, 0, 1), width: 2.2 },
-    ]);
-    cornerShade(v(0, ridge, back), v(0, ridge, front), [
-      { across: slopeUp(side).negate(), normal: slopeIn(side), width: 2.4 },
-    ]);
   }
+  // Under the slope on the left wall, and under the flat ceiling on the right.
+  cornerShade(v(-half, knee3, back), v(-half, knee3, front), [
+    { across: v(0, -1, 0), normal: v(1, 0, 0), width: 2.4 },
+    { across: slopeUp, normal: slopeIn, width: 3 },
+  ]);
+  cornerShade(v(half, flat3, back), v(half, flat3, front), [
+    { across: v(0, -1, 0), normal: v(-1, 0, 0), width: 2.4, sharp: true },
+    { across: v(-1, 0, 0), normal: v(0, -1, 0), width: 3 },
+  ]);
+  // Where the back wall meets the slope, and the flat ceiling.
+  cornerShade(v(-half, knee3, back), v(BEAM_X, flat3, back), [
+    { across: v(0, 0, 1), normal: slopeIn, width: 2.6 },
+    { across: v(slopeUp.y, -slopeUp.x, 0), normal: v(0, 0, 1), width: 2.2 },
+  ]);
+  cornerShade(v(BEAM_X, flat3, back), v(half, flat3, back), [
+    { across: v(0, 0, 1), normal: v(0, -1, 0), width: 2.6 },
+    { across: v(0, -1, 0), normal: v(0, 0, 1), width: 2.2 },
+  ]);
   cornerShade(v(-half, floor, back), v(half, floor, back), [
     { across: v(0, 0, 1), normal: v(0, 1, 0), width: 2.6 },
     { across: v(0, 1, 0), normal: v(0, 0, 1), width: 2.2 },
