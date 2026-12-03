@@ -8,6 +8,7 @@ import { friendLocks, onTestSite, seeAsFriend, seeingAsFriend } from "../access.
 import { addRecordButton, lockReason, playerReady, recordHome, shelfDrawn, shelfStale } from "../test-site/player.js";
 import { offerPatchNotes } from "../patch-notes/patch-notes.js";
 import { takeNewVersion } from "../test-site/update-check.js";
+import { loadBoardPicture } from "../record/in-progress.js";
 import { arena, dockTitle, gameMenu } from "./dom.js";
 import { placeLabels } from "./place-labels.js";
 import {
@@ -169,6 +170,7 @@ export async function showShelf(at?: PlaceId) {
             line: `${heroName(hero)} vs. ${villainName(villain)} · ${kept.round > 1 ? `round ${kept.round}` : "just dealt"}`,
           };
         },
+        keptBoard: () => (keptGame() ? loadBoardPicture() : null),
         table: () => table ?? null,
         shown: () => {
           shelfUp = false;

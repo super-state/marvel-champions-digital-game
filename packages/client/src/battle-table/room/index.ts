@@ -22,6 +22,7 @@
  *
  * The room itself is `room.ts`, the camera `camera.ts`, and each place has its own file in `places/`.
  */
+import { showKeptBoard } from "./kept-board.js";
 import type { Fog } from "three";
 import { camera, closeTo, currentPose, fadeAmount, headTo, moving, newPose, stepCamera } from "./camera.js";
 import {
@@ -319,6 +320,8 @@ export async function openShelf(over: ShelfHost, start?: PlaceId): Promise<void>
   prefetchImages([...campaignPictures(), ...scenarioShelfPictures(), ...shelfPictures()]);
   await (built ??= Promise.resolve().then(buildShell));
   resize();
+  // The game left to continue lies on the table, as it was left.
+  showKeptBoard(over.keptBoard?.() ?? null);
   // Whatever place the room was left at (the boxes, after Play) lets go of the pointer and the keys.
   places[here].leave();
   resetCampaign();
