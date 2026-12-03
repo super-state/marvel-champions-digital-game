@@ -354,7 +354,7 @@ function checkPrint(): HTMLCanvasElement {
     for (let c = 0; c < n; c++) {
       const light = (r + c) % 2 === 0;
       const t = 0.9 + rand() * 0.14;
-      g.fillStyle = light ? `rgb(${176 * t},${158 * t},${128 * t})` : `rgb(${66 * t},${48 * t},${34 * t})`;
+      g.fillStyle = light ? `rgb(${190 * t},${172 * t},${140 * t})` : `rgb(${100 * t},${72 * t},${50 * t})`;
       g.fillRect(c * sq, r * sq, sq, sq);
     }
   // Wear: soft blotches and fine scratches, then the grout between the squares.
@@ -489,6 +489,20 @@ function buildWalls() {
   floorMesh.position.set(0, floor, (front + back) / 2);
   floorMesh.receiveShadow = true;
   soft(floorMesh);
+  // A big old Persian rug under the games table (a picture painted for the room with Meshy's image model).
+  const rugMaterial = new THREE.MeshStandardMaterial({ color: 0x6a3a2a, roughness: 0.95 });
+  new THREE.TextureLoader().load("/room-models/rug.jpg", (map) => {
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = 8;
+    rugMaterial.map = map;
+    rugMaterial.color.set(0xffffff);
+    rugMaterial.needsUpdate = true;
+  });
+  const rug = new THREE.Mesh(new THREE.PlaneGeometry(31, 22), rugMaterial);
+  rug.rotation.x = -Math.PI / 2;
+  rug.position.set(0, floor + 0.015, ROOM.TABLE_Z + 0.5);
+  rug.receiveShadow = true;
+  soft(rug);
 
   // Plank walls: the table's boards, run along the walls and a little paler.
   const planks = tableWood!.clone();
@@ -1083,7 +1097,7 @@ function buildBackWall() {
   scene.add(reading);
 
   // Soft pools of shade on the floor under everything that stands on it.
-  floorShadow(0, ROOM.TABLE_Z, ROOM.TABLE_WIDTH + 7, ROOM.TABLE_DEPTH + 7, 0, 0.9);
+  floorShadow(0, ROOM.TABLE_Z, ROOM.TABLE_WIDTH + 5, ROOM.TABLE_DEPTH + 5, 0, 0.55);
   floorShadow(0, back + 1.2, half * 2, 3.4, 0, 0.6);
   floorShadow(half - 1.15, -3.8, 3, 5.8, 0, 0.5);
   floorShadow(-half + 2.6, -1.2, 4.8, 4.4, 0.25, 0.65);
