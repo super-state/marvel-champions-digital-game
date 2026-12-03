@@ -77,3 +77,30 @@ export function swapIn(
       console.warn(`[room] ${name} model not loaded; the stand-in stays`, error);
     });
 }
+
+/**
+ * Fits the model `name` into a box `w` wide, `h` tall and `d` deep (stretched to fill it), its base at y = 0 and its
+ * back against z = 0, facing +z, and adds it to `into` once `ready` has built its shaders; then calls `done` (the
+ * caller hides its stand-in there). For furniture that fills a fitted space, such as the bookcases in the back wall.
+ */
+export function fitInto(
+  name: string,
+  into: THREE.Object3D,
+  size: { readonly w: number; readonly h: number; readonly d: number },
+  ready: (copy: THREE.Object3D) => Promise<void> | void,
+  done: () => void,
+): void {
+  model(name)
+    .then(async (held) => {
+      const copy = held.clone(true);
+      const s = held.userData.size as THREE.Vector3;
+      copy.scale.set(size.w / s.x, size.h / s.y, size.d / s.z);
+      copy.position.z = size.d / 2;
+      await ready(copy);
+      into.add(copy);
+      done();
+    })
+    .catch((error: unknown) => {
+      console.warn(`[room] ${name} model not loaded; the stand-in stays`, error);
+    });
+}

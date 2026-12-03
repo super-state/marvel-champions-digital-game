@@ -10,7 +10,7 @@ import { camera, FOG_FAR, FOG_NEAR } from "./camera.js";
 import { canvas, setAnisotropy, texture } from "./canvas.js";
 import { bay, fillBay } from "./decor.js";
 import { buildSunlight, stepSunlight } from "./sunlight.js";
-import { swapIn } from "./models.js";
+import { fitInto, swapIn } from "./models.js";
 import "../design.css";
 import "./room.css";
 import { boardGeometry, cabinetWood } from "./wood.js";
@@ -503,6 +503,15 @@ function weavePrint(): HTMLCanvasElement {
  * the room. The first, over the table, lets the sunlight in.
  */
 const WINDOWS = [{ z: 2.2, up: 4.1, across: 8.4, along: 11.0 }] as const;
+/**
+ * The modelled bookcase's shelves (`room-models/bookcase.glb`), as fractions of its height: the top of its cupboard,
+ * then four shelves; the underside of its top; and how far either side of its middle the inside reaches, as a fraction
+ * of its width (between the fluted pilasters).
+ */
+const BOOKCASE_SHELVES = [0.36, 0.49, 0.6, 0.71, 0.83] as const;
+const BOOKCASE_TOP = 0.92;
+const BOOKCASE_INSIDE = 0.31;
+
 /** Where the slope meets the flat ceiling, along the room's width (x): a beam runs there. */
 const BEAM_X = -2;
 
@@ -1115,25 +1124,55 @@ function buildBackWall() {
   soft(cred);
 
   // The bookcases: the middle one, the one with the radio, and the two low ones under the slopes.
-  const shelvesFrom = base - floor;
-  const bookcase = (
-    from: number,
-    to: number,
-    height: number,
-    floors: readonly number[],
-    seed: number,
-    keep = false,
-  ) => {
-    const unit = bay(to - from, height, depth, floors, shelvesFrom);
+  const bookcase = (from: number, to: number, height: number, seed: number, keep = false) => {
+    const width = to - from;
+    // Shelf heights to match the modelled bookcase's own (`room-models/bookcase.glb`, measured from the model as
+    // fractions of its height): its cupboard top, four shelves, and the underside of its top.
+    const shelves = BOOKCASE_SHELVES.map((f) => f * height);
+    const unit = bay(width, height, depth, shelves, shelves[0]);
+    // The stand-in's carcass, hidden once the model is in; what is on the shelves stays.
+    const carcass = [...unit.group.children];
+    // The model's shelves sit between its fluted pilasters, so its contents keep inside them.
+    unit.openings.forEach((o, i) => {
+      unit.openings[i] = {
+        ...o,
+        x0: -width * BOOKCASE_INSIDE,
+        x1: width * BOOKCASE_INSIDE,
+        h: (i < shelves.length - 1 ? shelves[i + 1]! - 0.2 : BOOKCASE_TOP * height) - o.y,
+      };
+    });
     const radioAt = ROOM.RADIO.x - (from + to) / 2;
     fillBay(unit, seed, keep ? [[1, radioAt - 1.25, radioAt + 1.25]] : []);
     unit.group.position.set((from + to) / 2, floor, back);
     soft(unit.group);
+    const toned = async (copy: THREE.Object3D) => {
+      // Meshy painted it a bright reddish wood; Adam wants the pictures' mid-dark warm brown, satin not shiny.
+      copy.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const m = (mesh.material as THREE.MeshStandardMaterial).clone();
+        m.color.setRGB(0.62, 0.55, 0.5);
+        m.roughness = Math.max(m.roughness, 0.55);
+        mesh.material = m;
+      });
+      await settle(copy);
+    };
+    fitInto("bookcase", unit.group, { w: width, h: height, d: depth }, toned, () => {
+      for (const part of carcass) {
+        // The shade inside each opening stays, brought forward clear of the model's back boards.
+        const shade = (part as THREE.Mesh).material as THREE.Material | undefined;
+        if (shade && shade.transparent) {
+          if (part.rotation.x === 0) part.position.z = depth * 0.2;
+          continue;
+        }
+        part.visible = false;
+      }
+    });
   };
-  bookcase(sections.left[0], sections.left[1], low, [shelvesFrom, 7.6, 9.8, 12.0], 101);
-  bookcase(sections.middle[0], sections.middle[1], tall, [shelvesFrom, 7.8, 10.1, 12.4, 14.4], 303);
-  bookcase(sections.radio[0], sections.radio[1], tall, [shelvesFrom, 7.8, 10.6, 12.8], 202, true);
-  bookcase(sections.right[0], sections.right[1], low, [shelvesFrom, 7.6, 9.8, 12.0], 404);
+  bookcase(sections.left[0], sections.left[1], low, 101);
+  bookcase(sections.middle[0], sections.middle[1], tall, 303);
+  bookcase(sections.radio[0], sections.radio[1], tall, 202, true);
+  bookcase(sections.right[0], sections.right[1], low, 404);
   // A shelf of books over the scenario cabinet, up to the cornice.
   const overScenarios = new THREE.Group();
   const runW = sections.scenarios[1] - sections.scenarios[0] - 0.24;

@@ -380,7 +380,41 @@ function candlesticks(h: number): THREE.Group {
 }
 
 /** What may fill a stretch of shelf: books, or one of the others. */
-type Piece = "books" | "flat-games" | "standing-game" | "plant" | "globe" | "vase" | "candles";
+type Piece =
+  | "books"
+  | "flat-books"
+  | "flat-games"
+  | "standing-game"
+  | "plant"
+  | "globe"
+  | "vase"
+  | "candles"
+  | "gap"
+  | "ornament";
+
+/** Cloth bindings for books lying flat, spine out: oxblood, bottle green, navy, tan, cream, plum. */
+const LYING = [0x6e2a22, 0x2f4a36, 0x263a5c, 0x8a6a42, 0xcdbf9e, 0x4d2f45];
+const lyingMaterials = new Map<number, THREE.Material[]>();
+/** A book lying flat: its spine to the front, with gilt bands; cloth all round, pale page edges at the other three. */
+function lyingBook(pick: number): THREE.Material[] {
+  const colour = LYING[pick % LYING.length]!;
+  let mats = lyingMaterials.get(colour);
+  if (!mats) {
+    const [cv, g] = canvas(128, 16);
+    g.fillStyle = "#ffffff";
+    g.fillRect(0, 0, 128, 16);
+    g.fillStyle = "#e8c97a";
+    for (const x of [10, 14, 110, 114]) g.fillRect(x, 0, 2, 16);
+    g.fillRect(40, 6, 48, 4);
+    const spine = new THREE.MeshStandardMaterial({ map: texture(cv), color: colour, roughness: 0.8 });
+    const cloth = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.85 });
+    const pages = new THREE.MeshStandardMaterial({ color: 0xe2d6bc, roughness: 0.9 });
+    // +x, -x, +y, -y, +z (the spine, to the front), -z.
+    mats = [pages, pages, cloth, cloth, spine, pages];
+    lyingMaterials.set(colour, mats);
+  }
+  return mats;
+}
 
 /**
  * Fills a bay's openings, left to right, shelf by shelf: mostly runs of books, with game boxes, plants and ornaments
@@ -392,37 +426,37 @@ export function fillBay(target: Bay, seed: number, keep: readonly [number, numbe
   const rand = () => (s = (s * 16807) % 2147483647) / 2147483647;
   const runs: { x: number; y: number; w: number; h: number; d: number; look: number; from: number }[] = [];
   const group = target.group;
-  const pick = (): Piece => {
-    const r = rand();
-    if (r < 0.52) return "books";
-    if (r < 0.66) return "flat-games";
-    if (r < 0.74) return "standing-game";
-    if (r < 0.84) return "plant";
-    if (r < 0.89) return "globe";
-    if (r < 0.95) return "vase";
-    return "candles";
-  };
+  // Each shelf is laid out as a small arrangement, not filled edge to edge (Adam, 2026-12-03: "some neatness of
+  // stacking but too much can look too cluttered ... balanced out with different segments and types of items and
+  // orientations"): a run of books standing, a little stack lying flat, a box or an ornament, and room left between.
+  const PATTERNS: readonly (Piece | number)[][] = [
+    [0.45, "flat-books", "ornament"],
+    ["flat-games", 0.5],
+    [0.35, "ornament", "gap", 0.25],
+    ["flat-books", "gap", 0.45],
+    ["ornament", 0.5, "flat-books"],
+    [0.3, "standing-game", "gap", "ornament"],
+  ];
+  const ORNAMENTS: readonly Piece[] = ["plant", "globe", "vase", "candles"];
   target.openings.forEach((o, index) => {
-    let x = o.x0 + 0.08;
-    let last: Piece | null = null;
-    while (x < o.x1 - 0.3) {
+    const pattern = PATTERNS[(seed + index * 5) % PATTERNS.length]!;
+    let x = o.x0 + 0.12;
+    for (const step of pattern) {
       const kept = keep.find(([i, a, b]) => i === index && x >= a - 0.01 && x < b);
-      if (kept) {
-        x = kept[2];
-        continue;
-      }
-      const stop = Math.min(o.x1 - 0.06, ...keep.filter(([i, a]) => i === index && a > x).map(([, a]) => a));
-      let piece = pick();
-      if (piece !== "books" && piece === last) piece = "books";
-      last = piece;
+      if (kept) x = kept[2] + 0.1;
+      const stop = Math.min(o.x1 - 0.08, ...keep.filter(([i, a]) => i === index && a > x).map(([, a]) => a));
+      if (x > stop - 0.3) break;
+      const piece: Piece =
+        typeof step === "number" ? "books" : step === "ornament" ? ORNAMENTS[Math.floor(rand() * 4)]! : step;
       const room = stop - x;
       const zMid = o.d * 0.5 + 0.05;
+      if (piece === "gap") {
+        x += 0.6 + rand() * 0.6;
+        continue;
+      }
       if (piece === "books") {
-        const w = Math.min(room, 1.4 + rand() * 2.6);
-        if (w < 0.5) {
-          x = stop;
-          continue;
-        }
+        const w = Math.min(room, Math.max(1, (o.x1 - o.x0) * (step as number)));
+        if (w < 0.5) continue;
         runs.push({
           x,
           y: o.y,
@@ -433,6 +467,26 @@ export function fillBay(target: Bay, seed: number, keep: readonly [number, numbe
           from: rand(),
         });
         x += w + 0.1;
+        continue;
+      }
+      if (piece === "flat-books") {
+        const w = Math.min(room, 1.2 + rand() * 0.3);
+        if (w < 1) continue;
+        let y = o.y;
+        const n = 3 + Math.floor(rand() * 3);
+        for (let i = 0; i < n; i++) {
+          const t = 0.16 + rand() * 0.1;
+          if (y + t > o.y + o.h - 0.2) break;
+          const book = new THREE.Mesh(
+            new THREE.BoxGeometry(w - rand() * 0.15, t, Math.min(o.d - 0.15, 0.95)),
+            lyingBook(Math.floor(rand() * 99)),
+          );
+          book.position.set(x + w / 2 + (rand() - 0.5) * 0.06, y + t / 2, zMid);
+          book.rotation.y = (rand() - 0.5) * 0.08;
+          group.add(book);
+          y += t;
+        }
+        x += w + 0.25;
         continue;
       }
       if (piece === "flat-games") {
@@ -475,7 +529,7 @@ export function fillBay(target: Bay, seed: number, keep: readonly [number, numbe
               : candlesticks(h * 0.8);
       thing.position.set(x + w / 2, o.y, zMid);
       group.add(thing);
-      x += w + 0.18;
+      x += w + 0.25;
     }
   });
   if (runs.length) group.add(...bookRuns(runs));
