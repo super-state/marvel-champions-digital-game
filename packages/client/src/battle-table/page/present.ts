@@ -971,10 +971,11 @@ export async function present(beats: Snapshot["beats"]) {
           { fade: fading },
         );
         placeLabels();
-        // The villain phase's own threat step is stamped like the encounter step, so each step reads as one; once
-        // only, so after a question about it (Great Responsibility, passed) the threat just lands.
+        // The villain phase's own threat step gets a longer moment than other threat, so each step reads as one; once
+        // only, so after a question about it (Great Responsibility, passed) the threat just lands. No "Threat" stamp:
+        // the "+1 threat" coming off the scheme already says it (Adam, 2026-12-04: "i dont think we need to say threat
+        // every time twice").
         const step = beat.activity === "Place threat" && threatStepCalled !== scheme;
-        if (step) stampCard(scheme, "Threat");
         setThreatStepCalled(null);
         await sleep((reducedMotion() ? 260 : step ? 900 : 620) + (fading ? SPOT_FADE_MS * 0.6 : 0));
         setSpot({ glow: [{ id: scheme, tone: "threat" }], cutouts: [scheme] });
