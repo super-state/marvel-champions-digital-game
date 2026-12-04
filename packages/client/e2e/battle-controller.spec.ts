@@ -119,6 +119,33 @@ test.describe("battle table: controller mode", () => {
     await expect(page.locator("#turn-status")).toHaveText(/Hero phase/i);
   });
 
+  test("holding LT shows the focused card big, following the focus, and letting go puts it away", async ({ page }) => {
+    // A handheld's size (a ROG Xbox Ally, 1280 x 720 at 150%), where Four asked for it (2026-12-04).
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await openTable(page);
+    await keepHand(page);
+    const zoom = page.locator("#pad-zoom");
+    await expect(zoom).toBeHidden();
+    const handCard = (await focused(page)).replace(/^(Play|Inspect) /, "").replace(/,.*$/, "");
+    await padHold(page, PAD.lt);
+    await expect(zoom).toBeVisible();
+    await expect(zoom.locator("img")).toHaveAttribute("alt", handCard);
+    // Big enough to read: most of the table's height.
+    expect((await zoom.locator("img").boundingBox())!.height).toBeGreaterThan(720 * 0.6);
+    // The LT sheet stays readable beside it.
+    await expect(page.locator(".pad-sheet")).toBeVisible();
+    const sheet = (await page.locator(".pad-sheet").boundingBox())!;
+    expect((await zoom.boundingBox())!.x).toBeGreaterThanOrEqual(sheet.x + sheet.width);
+    // Still held, the D-pad moves the focus to the next card in the hand (LB / RB would undo or end the turn): the
+    // zoom follows it.
+    await nudge(page, PAD.right);
+    const next = (await focused(page)).replace(/^(Play|Inspect) /, "").replace(/,.*$/, "");
+    expect(next).not.toBe(handCard);
+    await expect(zoom.locator("img")).toHaveAttribute("alt", next);
+    await padRelease(page, PAD.lt);
+    await expect(zoom).toBeHidden();
+  });
+
   test("a card is played and paid for with the pad alone", async ({ page }) => {
     await openTable(page);
     await keepHand(page);

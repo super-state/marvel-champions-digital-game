@@ -95,6 +95,7 @@ import {
 import { revealFocus } from "./page/reveal-steps.js";
 import { presenting } from "./page/present.js";
 import { centerDecisionInViewport } from "./page/place-labels.js";
+import { zoomCard } from "./page/zoom.js";
 import { inspect, inspectedId, setDiscardOpen, showHovered, viewingEncounterDiscard } from "./page/reading.js";
 import {
   layoutHand,
@@ -444,6 +445,7 @@ const pad = startController({
         )
       : [],
   useAction: useCardAction,
+  zoom: zoomCard,
 });
 // The page's areas reach the controller through `page/state.ts`: nothing imports this file.
 setPad(pad);
