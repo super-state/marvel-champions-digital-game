@@ -14,19 +14,19 @@ pure pad modules, following the button decisions in `docs/controller-support.md`
 | `controller.ts` | The page side: the loop, scopes, focus, presses, button pictures, rumble. Wired up by `main.ts`. |
 | `pad.css`       | Every ring and hint, keyed on `:root[data-input="pad"]`.                                         |
 
-| Button             | On the 3D table                                                                                   |
-| ------------------ | ------------------------------------------------------------------------------------------------- |
-| D-pad / left stick | Move the focus to the nearest card or button that way; held, it repeats                           |
-| A                  | Press it: play a card, spend it, pick it, open or close a card's actions, answer the bar          |
-| B                  | Back, as Escape: unpin, close a card's actions, cancel a payment or pick, close a pile; else Menu |
-| Y                  | Pin the focused card full size beside the table (again: unpin)                                    |
-| LB / RB            | Jump between the hand, your side, the villain's side and the turn controls                        |
-| Menu / Start / +   | Press the bar's gold button while it is ready (Continue, Play, Keep hand, Defend…); else Menu     |
-| View / Select / −  | Show or hide the card panel                                                                       |
-| L3 / R3            | Your discard pile / the encounter discard pile                                                    |
-| LT (hold)          | A Attack, X Thwart, Y Recover, B Change form, LB Undo, RB End Turn                                |
-| RT (hold)          | A / X / Y / B use your other cards' powers and abilities in table order; LB / RB page             |
-| Right stick        | Scroll the table (a phone's) or the log                                                           |
+| Button             | On the 3D table                                                                                           |
+| ------------------ | --------------------------------------------------------------------------------------------------------- |
+| D-pad / left stick | Move the focus to the nearest card or button that way; held, it repeats                                   |
+| A                  | Press it: play a card, spend it, pick it, open or close a card's actions, answer the bar                  |
+| B                  | Back, as Escape: unpin, close a card's actions, cancel a payment or pick, close a pile; else Menu         |
+| Y                  | Pin the focused card full size beside the table (again: unpin)                                            |
+| LB / RB            | Jump between the hand, your side, the villain's side and the turn controls                                |
+| Menu / Start / +   | Press the bar's gold button while it is ready (Continue, Play, Keep hand, Defend…); else Menu             |
+| View / Select / −  | Show or hide the card panel                                                                               |
+| L3 / R3            | Your discard pile / the encounter discard pile                                                            |
+| LT (hold)          | The focused card big, to read; with it A Attack, X Thwart, Y Recover, B Change form, LB Undo, RB End Turn |
+| RT (hold)          | A / X / Y / B use your other cards' powers and abilities in table order; LB / RB page                     |
+| Right stick        | Scroll the table (a phone's) or the log                                                                   |
 
 - **End Turn is never a stray press.** It is LT + RB, or the End Turn button reached on purpose with a fresh D-pad
   press. The focus never lands on it by itself, a bumper jump never lands on it, a held direction stops short of it
@@ -49,6 +49,11 @@ pure pad modules, following the button decisions in `docs/controller-support.md`
   While LT or RT is held, a sheet lists what each face button does now. Pictures follow the pad's family (Xbox,
   PlayStation, Switch) and the classic game's Settings ▸ Controls (`mc-settings`: button labels, Use Nintendo Switch
   layout, button hints on/off).
+- **Holding LT shows the focused card big** (Four, 2026-12-04, on a ROG Xbox Ally): most of the table's height, its
+  live numbers and statuses under it, right of the LT sheet (`page/zoom.ts`). It shows with the card panel open or
+  folded, for a card on the table, in the hand, offered in the bar or with its actions open, follows the focus while LT
+  stays held, and goes when LT is let go. The mouse's hover picture needs the panel folded and leaves hand cards to grow
+  in place, which a 7-inch screen can't read.
 - The pad rumbles briefly as a hit lands on your side (the hero or an ally), where the browser and the pad can.
 - Tests: the `*.test.ts` files here (in `pnpm battle:test`) and `packages/client/e2e/battle-controller.spec.ts` (a
   fake Xbox pad; the push check runs it). Real controllers are still to be tried by hand.
