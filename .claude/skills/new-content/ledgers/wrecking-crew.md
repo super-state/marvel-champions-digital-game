@@ -71,6 +71,31 @@ cards' text.
 | A villain with **Retaliate**                                               | Piledriver                                                                                        | **Shown as** the Retaliate pill and stamp (Ultron ledger, Concussion Blasters).                                                                  |
 | **No modular set**                                                         | Breakout                                                                                          | **Open.** The table's deal assumes one recommended module (`VILLAINS.module`) and the Free Play tray a module slot.                              |
 
+## Test plays (2026-12-04)
+
+- 15 whole driven games (`BREAKOUT_FUZZ_GAMES=15`, all five heroes, every third on Expert): no crash, no stuck
+  question. All lost, as the same bots lose every Green Goblin game too.
+- One game played by hand as Spider-Man, rounds 1-3, Piledriver beaten with Nick Fury; and the end played through from
+  `?scene=breakoutlate` (every villain on 2 HP): Wrecker, Thunderball, Piledriver and Bulldozer beaten in turn, won on
+  the last ("allVillainsDefeated").
+- Rules seen right: Buddy System revealing from the villain with the least threat, Distracting Taunts (+3 HP, only
+  Piledriver can be attacked), Retaliate on an event attack, I've Been Waiting For This!, Clear the Road's Charge! at
+  10 threat, a defeated villain's side scheme leaving the game, the active counter moving to the most threat, the win
+  only after all four.
+- Fixed: "nothing to do" stamped on every side scheme each time threat landed (PR 349); the other villains jumping
+  places when one was beaten (a beaten villain now leaves his place empty).
+- Waiting on Adam: the threat step saying "Threat" and then "+1 threat" (branch `claude/threat-said-once`).
+- New, not yet on the list above:
+  - With Distracting Taunts out (or one villain left), an attack goes to Piledriver with no question and no reason:
+    the "can't attack other villains" rule is invisible (failure pattern 3, the game chose for the player).
+  - The victory screen says "Spider-Man vs. Bulldozer / You defeated Bulldozer": it should name the scenario and all
+    four.
+  - Great Responsibility is offered five times every villain phase (the main scheme and each side scheme): right by the
+    rules, but a lot of questions.
+  - Late in the game the beaten villains' empty places leave a gap in the 2 by 2 block (for Adam to judge).
+  - Seen once, to check: after the page reloaded mid-game (a code change), the restored game had paid for Mockingbird
+    with Nick Fury instead of The Power of Justice.
+
 ## Open
 
 Everything above. The order that makes sense: the four-villain layout (sketched in a debug scene and shown to Adam
