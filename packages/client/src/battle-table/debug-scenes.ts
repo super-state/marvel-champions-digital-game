@@ -26,6 +26,8 @@ interface Scene {
   /** `lastStage`: the stage the villain is on is his last, so defeating it wins the game (a scene's shortcut). */
   /** `stage`: the villain's stage, counted from 1 (Ultron (III) is 3, whatever the difficulty dealt). */
   villain?: { damage?: number; statuses?: Record<string, number>; lastStage?: boolean; stage?: number };
+  /** Damage on each other villain in play (Breakout's three besides Wrecker), in the scenario's order. */
+  otherVillains?: { damage?: number }[];
   /** Dealt for whichever hero the address or the bench chose, not Spider-Man: it uses none of his cards. */
   anyHero?: true;
   /** Goes on the record like a real game when the address also says `&record=1` (the driven win's browser test). */
@@ -946,6 +948,16 @@ const SCENES: Record<string, Scene> = {
     scenario: "breakout",
     hero: { form: "hero" },
   },
+  /**
+   * Breakout near its end: every villain a hit or two from defeat, so the defeats and the win (all four beaten) can be
+   * played through.
+   */
+  breakoutlate: {
+    scenario: "breakout",
+    hero: { form: "hero" },
+    villain: { damage: 12 },
+    otherVillains: [{ damage: 11 }, { damage: 9 }, { damage: 10 }],
+  },
   /** Breakout with two minions engaged as well: the other villains share the enemies' row with them. */
   breakoutminions: {
     scenario: "breakout",
@@ -1084,6 +1096,12 @@ function arrange(state: GameState, scene: Scene): GameState {
     statuses: { ...instances[villain]!.statuses, ...scene.villain?.statuses },
     attachments: [...instances[villain]!.attachments, ...attached],
   };
+  state.villains
+    .filter((v) => v.instanceId !== villain)
+    .forEach((v, i) => {
+      const damage = scene.otherVillains?.[i]?.damage;
+      if (damage !== undefined) instances[v.instanceId] = { ...instances[v.instanceId]!, damage };
+    });
   instances[hero] = {
     ...instances[hero]!,
     damage: scene.hero?.damage ?? 0,
