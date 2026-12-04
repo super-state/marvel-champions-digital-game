@@ -938,6 +938,20 @@ const SCENES: Record<string, Scene> = {
     hero: { form: "hero" },
     hand: ["01084", "01088", "01089", "01090", "01087"],
   },
+  /**
+   * The Wrecking Crew's Breakout as dealt: four villains, the active one (Wrecker) in the middle, the other three in
+   * the enemies' row, and the four side schemes with the main scheme (the four-villain sketch, 2026-12-04).
+   */
+  breakout: {
+    scenario: "breakout",
+    hero: { form: "hero" },
+  },
+  /** Breakout with two minions engaged as well: the other villains share the enemies' row with them. */
+  breakoutminions: {
+    scenario: "breakout",
+    hero: { form: "hero" },
+    minions: [{ code: "07008" }, { code: "07009", damage: 1 }],
+  },
 };
 
 export function sceneNames(): string[] {

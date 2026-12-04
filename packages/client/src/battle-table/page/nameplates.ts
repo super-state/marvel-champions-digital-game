@@ -66,6 +66,19 @@ function retaliatePill(amount: number, by: string | undefined): HTMLElement {
   return pill;
 }
 
+/**
+ * The active villain among several (The Wrecking Crew's active counter): only he activates in the villain phase, and
+ * "the villain" on a card means him.
+ */
+function activePill(): HTMLElement {
+  const pill = make("span", "stat-pill");
+  pill.dataset.kind = "active";
+  pill.title = "Active villain: only he schemes and attacks in the villain phase";
+  pill.setAttribute("aria-label", pill.title);
+  pill.append(icon("villain"), make("b", "", "Active"));
+  return pill;
+}
+
 /** A lock on the plate of a card a rule holds down (`BattleCard.held`): pointing at it says what and which card. */
 function heldPill(held: string): HTMLElement {
   const pill = make("span", "stat-pill");
@@ -385,6 +398,7 @@ export function synchronizeLabels() {
         label.append(make("span", "plate-name", card.name));
       if (!discardOpen && hp !== undefined) label.append(hpPill(hp));
       if (!discardOpen && card.guard) label.append(guardPill());
+      if (!discardOpen && !inHand && enemy && state.villainGroup) label.append(activePill());
       if (!discardOpen && !inHand && card.held) label.append(heldPill(card.held));
       if (!discardOpen && !inHand && card.retaliate)
         label.append(retaliatePill(card.retaliate.amount, card.retaliate.by));

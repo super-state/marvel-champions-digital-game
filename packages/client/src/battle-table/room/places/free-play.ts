@@ -27,6 +27,7 @@ import {
   moduleName,
   PACK_MODULES,
   recommendedModule,
+  recommendedModules,
   VILLAINS,
   type Difficulty,
   type HeroId,
@@ -144,7 +145,7 @@ const deckName = (hero: HeroId) => `${aspectOf(hero).name} starter deck`;
 const SAVED = "battle-free-play-tray";
 let built: Built = {
   villain: "rhino",
-  modules: [recommendedModule("rhino")],
+  modules: recommendedModules("rhino"),
   difficulty: "standard",
   hero: "spider-man",
 };
@@ -495,7 +496,7 @@ const isIn = (slot: Slot, value: string): boolean =>
 function choose(slot: Slot, value: string) {
   if (slot === "villain") {
     built.villain = value as VillainId;
-    if (!modulePicked) built.modules = [recommendedModule(built.villain)];
+    if (!modulePicked) built.modules = recommendedModules(built.villain);
   } else if (slot === "module") {
     // Each module is a toggle: in, or out again; a game keeps at least one.
     const module = value as ModuleId;
@@ -668,7 +669,7 @@ export function mountFreePlay() {
       const open = openVillains();
       if (!open.some((v) => v.id === built.villain) && open[0]) {
         built.villain = open[0].id;
-        if (!modulePicked) built.modules = [recommendedModule(built.villain)];
+        if (!modulePicked) built.modules = recommendedModules(built.villain);
         paintPiece("villain");
         paintPiece("module");
       }

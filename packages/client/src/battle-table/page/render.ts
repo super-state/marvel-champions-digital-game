@@ -219,6 +219,7 @@ function renderNow() {
     menuCard,
     hero: state.hero,
     villain: state.villain,
+    ...(state.villainGroup ? { villainGroup: state.villainGroup } : {}),
     inPlay: state.inPlay,
     enemyCards: state.enemyCards,
     under: state.under,

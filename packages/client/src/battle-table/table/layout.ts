@@ -14,6 +14,7 @@ import {
   SUNK_SHOWS,
   TAB,
   type TableCard,
+  GROUP_VILLAIN,
   UPRIGHT_AMONG_SCHEMES,
   WAITING_X,
   waitingCardWidth,
@@ -240,7 +241,17 @@ export function layout(this: BattleTable): void {
       z1: center.z + halfZ + scale * 0.3,
     });
   };
-  const enemies = state.enemyCards.filter((c) => !c.attachedTo);
+  // Several villains in play at once (The Wrecking Crew's four) stand side by side in the villain's place, in the
+  // scenario's order and all one size, bigger than a minion and smaller than a lone villain (Adam, 2026-12-04: "why
+  // is one bigger?"). They never change places: the active one is marked where he stands.
+  const groupIds = new Set(state.villainGroup ?? []);
+  const villainGroup =
+    groupIds.size > 1
+      ? [...groupIds].flatMap((id) =>
+          id === state.villain.id ? [state.villain] : state.enemyCards.filter((c) => c.id === id),
+        )
+      : [];
+  const enemies = state.enemyCards.filter((c) => !c.attachedTo && !groupIds.has(c.id));
   const enemyPoses = new Map<string, { x: number; y: number; width: number }>();
   const poseEnemy = (host: TableCard, x: number, y: number, width: number) => {
     enemyPoses.set(host.id, { x, y, width });
@@ -258,12 +269,29 @@ export function layout(this: BattleTable): void {
     rest(resting.center, resting.scale, host.landscape);
   };
   const villainTabs = state.enemyCards.filter((c) => c.attachedTo === state.villain.id).length;
-  this._villainShadow.visible = villainTabs > 0;
+  this._villainShadow.visible = villainTabs > 0 && !villainGroup.length;
   // Under the whole stack, not just the host: drawn above the cards tucked beneath, it darkened their bottom edges
   // as if they sank into the mat (Adam, 2026-11-22).
   this._villainShadow.position.z = -0.006 * villainTabs - 0.004;
-  const villainWidth = Math.min(boardWidth, (w * 0.3) / (1 + 2 * TAB * villainTabs));
-  poseEnemy(state.villain, w * 0.5, h * 0.237, villainWidth);
+  const enemyCardWidth = Math.min(w * 0.117, h * 0.145);
+  // One gap between neighbours in the villain's row, schemes and minions alike, upright or sideways (Adam,
+  // 2026-11-23: "every card, when placed on a row, has the same gap regardless of what it is").
+  const rowGap = enemyCardWidth * 0.25;
+  const groupWidth = enemyCardWidth * GROUP_VILLAIN;
+  const groupTabsOf = (card: TableCard) => state.enemyCards.filter((c) => c.attachedTo === card.id).length;
+  const groupAcross = villainGroup.reduce((total, card) => total + groupWidth * (1 + TAB * groupTabsOf(card)), 0);
+  const groupLeft = w * 0.5 - (groupAcross + rowGap * (villainGroup.length - 1)) / 2;
+  const villainWidth = villainGroup.length ? groupWidth : Math.min(boardWidth, (w * 0.3) / (1 + 2 * TAB * villainTabs));
+  if (villainGroup.length) {
+    // Each card's tabs (attachments) stick out on its left, inside its own slot.
+    let cursor = groupLeft;
+    for (const card of villainGroup) {
+      const tabs = groupTabsOf(card);
+      const across = groupWidth * (1 + TAB * tabs);
+      poseEnemy(card, cursor + across - groupWidth / 2, h * 0.237, groupWidth);
+      cursor += across + rowGap;
+    }
+  } else poseEnemy(state.villain, w * 0.5, h * 0.237, villainWidth);
   const isScheme = (card: TableCard) => card.type === "main_scheme" || card.type === "side_scheme";
   // An environment (Ultron Drones) is no minion: it stands with the schemes on the villain's other side, after
   // them, with anything attached to it tucked under it (Upgraded Drones), so the block beside the villain is the
@@ -273,13 +301,10 @@ export function layout(this: BattleTable): void {
   const schemes = [...enemies.filter(isScheme), ...enemies.filter(isScenarioCard)];
   const otherEnemies = enemies.filter((card) => !isScheme(card) && !isScenarioCard(card));
   const enemyRow = h * 0.242;
-  const enemyCardWidth = Math.min(w * 0.117, h * 0.145);
   // The schemes stand a set gap left of the villain (and any cards under it), however wide the screen.
-  const villainLeft = w * 0.5 - villainWidth * (0.5 + TAB * villainTabs);
-  // One gap between neighbours in the villain's row, schemes and minions alike, upright or sideways (Adam,
-  // 2026-11-23: "every card, when placed on a row, has the same gap regardless of what it is").
-  const rowGap = enemyCardWidth * 0.25;
-  const schemeX = Math.max(w * 0.255, villainLeft - rowGap - (enemyCardWidth * HEIGHT) / 2);
+  const villainLeft = villainGroup.length ? groupLeft : w * 0.5 - villainWidth * (0.5 + TAB * villainTabs);
+  // Beside a group of villains the schemes go as far left as the group needs: the floor would stand them under it.
+  const schemeX = Math.max(villainGroup.length ? 0 : w * 0.255, villainLeft - rowGap - (enemyCardWidth * HEIGHT) / 2);
   const schemeElevation = 0.05;
   const schemeOrigin = this._point(schemeX, enemyRow, schemeElevation);
   const schemeScale = this._point(schemeX + enemyCardWidth, enemyRow, schemeElevation).x - schemeOrigin.x;
@@ -375,7 +400,9 @@ export function layout(this: BattleTable): void {
     ).length;
     const boostWidth = boostCardWidth(villainWidth, w, h);
     const left =
-      bounds(state.villain, w * 0.5, h * 0.237, villainWidth, villainTabs).right +
+      (villainGroup.length
+        ? w - groupLeft
+        : bounds(state.villain, w * 0.5, h * 0.237, villainWidth, villainTabs).right) +
       (villainBoosts ? boostWidth * (0.7 + (villainBoosts - 1) * 0.3) : 0);
     const minionStep = schemeScale * (HEIGHT + 0.36);
     // The row ends at the encounter piles' edge, taken as far back as a pile or a second row of minions stands: the
@@ -539,7 +566,7 @@ export function layout(this: BattleTable): void {
     (card) => card.id !== this._revealing && !this._parked.has(card.id) && !card.boostFor,
   ).length;
   const waitingWidth = waitingCardWidth(w, h);
-  const standing = [state.villain, ...schemes, ...rowEnemies].flatMap((card) => {
+  const standing = [state.villain, ...villainGroup, ...schemes, ...rowEnemies].flatMap((card) => {
     const pose = enemyPoses.get(card.id);
     if (!pose) return [];
     const across = pose.width * (card.landscape ? HEIGHT : 1);
