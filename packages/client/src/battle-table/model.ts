@@ -724,10 +724,11 @@ export interface BattleSnapshot {
   hero: BattleCard;
   villain: BattleCard;
   /**
-   * Every villain in play, in the scenario's order, when there is more than one (The Wrecking Crew's four): they stand
-   * side by side, one size, and `villain` is the active one among them. The others are in `enemyCards` too.
+   * Every villain of a scenario with more than one (The Wrecking Crew's four), in its order, `null` where one is
+   * defeated: they stand two by two in places that never move, and `villain` is the active one among them. The others
+   * still in play are in `enemyCards` too.
    */
-  villainGroup?: readonly string[];
+  villainGroup?: readonly (string | null)[];
   /** The hero's powers and its own Action abilities (an ability says whether it exhausts the hero). */
   heroActions: { kind: string; label: string; exhausts?: boolean }[];
   heroHp: number;
@@ -3446,7 +3447,9 @@ export class BattleModel {
         (getInstance(state, enemy)?.boostCards ?? []).map((id) => ({ id, enemy })),
       ),
       enemyCards: [...enemyIds].map((id) => this.#card(id)),
-      ...(inPlay.length > 1 ? { villainGroup: inPlay.map((v) => v.instanceId) } : {}),
+      ...(state.villains.length > 1
+        ? { villainGroup: state.villains.map((v) => (inPlay.includes(v) ? v.instanceId : null)) }
+        : {}),
       under: [...enemyIds].flatMap((host) =>
         (getInstance(state, host)?.tucked ?? []).map((id) => ({
           ...this.#card(id),

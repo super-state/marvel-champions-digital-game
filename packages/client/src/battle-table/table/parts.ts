@@ -36,8 +36,11 @@ export interface TableCards {
   readonly hand: readonly TableCard[];
   readonly hero: TableCard;
   readonly villain: TableCard;
-  /** Every villain in play, in order, when there is more than one: one row of one size, `villain` the active one. */
-  readonly villainGroup?: readonly string[];
+  /**
+   * Every villain of a scenario with several (The Wrecking Crew's four), in its order, `null` where one is defeated:
+   * a block of places that never move, `villain` the active one.
+   */
+  readonly villainGroup?: readonly (string | null)[];
   readonly enemyCards: readonly TableCard[];
   readonly inPlay: readonly TableCard[];
   /** In engine order, ending with the visible top card. */

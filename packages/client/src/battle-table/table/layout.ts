@@ -243,13 +243,12 @@ export function layout(this: BattleTable): void {
   // Several villains in play at once (The Wrecking Crew's four) stand in the villain's place as a block of two by two,
   // in the scenario's order, each the size of any other enemy card (Adam, 2026-12-04: "regular sized and ... in 2 by
   // 2 formation"). They never change places: the active one is marked where he stands.
-  const groupIds = new Set(state.villainGroup ?? []);
-  const villainGroup =
-    groupIds.size > 1
-      ? [...groupIds].flatMap((id) =>
-          id === state.villain.id ? [state.villain] : state.enemyCards.filter((c) => c.id === id),
-        )
-      : [];
+  // A defeated villain leaves his place empty (`null`), so the others stay where they were.
+  const groupIds = new Set((state.villainGroup ?? []).filter((id): id is string => id !== null));
+  const groupSlots: (TableCard | null)[] = (state.villainGroup ?? []).map((id) =>
+    id === null ? null : id === state.villain.id ? state.villain : (state.enemyCards.find((c) => c.id === id) ?? null),
+  );
+  const villainGroup = groupSlots.filter((card): card is TableCard => card !== null);
   const enemies = state.enemyCards.filter((c) => !c.attachedTo && !groupIds.has(c.id));
   const enemyPoses = new Map<string, { x: number; y: number; width: number }>();
   const poseEnemy = (host: TableCard, x: number, y: number, width: number) => {
@@ -279,13 +278,13 @@ export function layout(this: BattleTable): void {
   const groupWidth = enemyCardWidth;
   const groupTabsOf = (card: TableCard) => state.enemyCards.filter((c) => c.attachedTo === card.id).length;
   // Two columns: each as wide as its widest card with the tabs (attachments) sticking out on its left.
-  const groupColumns = villainGroup.length > 1 ? 2 : 1;
+  const groupColumns = groupSlots.length > 1 ? 2 : 1;
   const columnAcross = (column: number) =>
     Math.max(
       0,
-      ...villainGroup
+      ...groupSlots
         .filter((_, i) => i % groupColumns === column)
-        .map((card) => groupWidth * (1 + TAB * groupTabsOf(card))),
+        .map((card) => groupWidth * (1 + TAB * (card ? groupTabsOf(card) : 0))),
     );
   const groupSpan = columnAcross(0) + (groupColumns > 1 ? rowGap + columnAcross(1) : 0);
   const groupLeft = w * 0.5 - groupSpan / 2;
@@ -296,9 +295,10 @@ export function layout(this: BattleTable): void {
     const middle = this._point(w * 0.5, h * 0.237, 0.05);
     const across = this._point(w * 0.5 + groupWidth, h * 0.237, 0.05).x - middle.x;
     const step = across * (HEIGHT + 0.42);
-    const rows = Math.ceil(villainGroup.length / groupColumns);
+    const rows = Math.ceil(groupSlots.length / groupColumns);
     const perPixel = across / groupWidth;
-    villainGroup.forEach((card, i) => {
+    groupSlots.forEach((card, i) => {
+      if (!card) return;
       const column = i % groupColumns;
       const row = Math.floor(i / groupColumns);
       const slotLeft = groupLeft + (column ? columnAcross(0) + rowGap : 0);
