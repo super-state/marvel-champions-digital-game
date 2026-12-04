@@ -270,8 +270,6 @@ export function attachmentFanOffset(x: number, y: number, fan: number): [number,
 /** Where the first encounter card dealt and waiting to be revealed lies, across the screen (the rest fan right). */
 /** An upright card standing among the schemes, as a share of a scheme's short side. */
 export const UPRIGHT_AMONG_SCHEMES = 0.8;
-/** A villain among several standing side by side (The Wrecking Crew's four): as a share of a minion's width. */
-export const GROUP_VILLAIN = 1.15;
 export const WAITING_X = 0.67;
 
 /** An encounter card dealt and waiting to be revealed, lying facedown in the villain's row. */

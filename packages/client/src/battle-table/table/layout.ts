@@ -14,7 +14,6 @@ import {
   SUNK_SHOWS,
   TAB,
   type TableCard,
-  GROUP_VILLAIN,
   UPRIGHT_AMONG_SCHEMES,
   WAITING_X,
   waitingCardWidth,
@@ -241,9 +240,9 @@ export function layout(this: BattleTable): void {
       z1: center.z + halfZ + scale * 0.3,
     });
   };
-  // Several villains in play at once (The Wrecking Crew's four) stand side by side in the villain's place, in the
-  // scenario's order and all one size, bigger than a minion and smaller than a lone villain (Adam, 2026-12-04: "why
-  // is one bigger?"). They never change places: the active one is marked where he stands.
+  // Several villains in play at once (The Wrecking Crew's four) stand in the villain's place as a block of two by two,
+  // in the scenario's order, each the size of any other enemy card (Adam, 2026-12-04: "regular sized and ... in 2 by
+  // 2 formation"). They never change places: the active one is marked where he stands.
   const groupIds = new Set(state.villainGroup ?? []);
   const villainGroup =
     groupIds.size > 1
@@ -277,20 +276,41 @@ export function layout(this: BattleTable): void {
   // One gap between neighbours in the villain's row, schemes and minions alike, upright or sideways (Adam,
   // 2026-11-23: "every card, when placed on a row, has the same gap regardless of what it is").
   const rowGap = enemyCardWidth * 0.25;
-  const groupWidth = enemyCardWidth * GROUP_VILLAIN;
+  const groupWidth = enemyCardWidth;
   const groupTabsOf = (card: TableCard) => state.enemyCards.filter((c) => c.attachedTo === card.id).length;
-  const groupAcross = villainGroup.reduce((total, card) => total + groupWidth * (1 + TAB * groupTabsOf(card)), 0);
-  const groupLeft = w * 0.5 - (groupAcross + rowGap * (villainGroup.length - 1)) / 2;
+  // Two columns: each as wide as its widest card with the tabs (attachments) sticking out on its left.
+  const groupColumns = villainGroup.length > 1 ? 2 : 1;
+  const columnAcross = (column: number) =>
+    Math.max(
+      0,
+      ...villainGroup
+        .filter((_, i) => i % groupColumns === column)
+        .map((card) => groupWidth * (1 + TAB * groupTabsOf(card))),
+    );
+  const groupSpan = columnAcross(0) + (groupColumns > 1 ? rowGap + columnAcross(1) : 0);
+  const groupLeft = w * 0.5 - groupSpan / 2;
   const villainWidth = villainGroup.length ? groupWidth : Math.min(boardWidth, (w * 0.3) / (1 + 2 * TAB * villainTabs));
   if (villainGroup.length) {
-    // Each card's tabs (attachments) stick out on its left, inside its own slot.
-    let cursor = groupLeft;
-    for (const card of villainGroup) {
-      const tabs = groupTabsOf(card);
-      const across = groupWidth * (1 + TAB * tabs);
-      poseEnemy(card, cursor + across - groupWidth / 2, h * 0.237, groupWidth);
-      cursor += across + rowGap;
-    }
+    // A block of two rows centred on the villain's place, laid out on the table so the back row stands in line with
+    // the front one (as a block of schemes does): a card's depth apart, with room under each for its health.
+    const middle = this._point(w * 0.5, h * 0.237, 0.05);
+    const across = this._point(w * 0.5 + groupWidth, h * 0.237, 0.05).x - middle.x;
+    const step = across * (HEIGHT + 0.42);
+    const rows = Math.ceil(villainGroup.length / groupColumns);
+    const perPixel = across / groupWidth;
+    villainGroup.forEach((card, i) => {
+      const column = i % groupColumns;
+      const row = Math.floor(i / groupColumns);
+      const slotLeft = groupLeft + (column ? columnAcross(0) + rowGap : 0);
+      const slotRight = slotLeft + (column ? columnAcross(1) : columnAcross(0));
+      const centerX = middle.x + (slotRight - groupWidth / 2 - w * 0.5) * perPixel;
+      const z = middle.z + ((rows - 1) * step) / 2 - row * step;
+      const at = this._scratch.set(centerX, 0.05, z).project(this._camera);
+      const x = (at.x + 1) * w * 0.5;
+      const y = (1 - at.y) * this._canvasHeight * 0.5 - this._extension;
+      const right = (this._scratch.set(centerX + across, 0.05, z).project(this._camera).x + 1) * w * 0.5;
+      poseEnemy(card, x, y, right - x);
+    });
   } else poseEnemy(state.villain, w * 0.5, h * 0.237, villainWidth);
   const isScheme = (card: TableCard) => card.type === "main_scheme" || card.type === "side_scheme";
   // An environment (Ultron Drones) is no minion: it stands with the schemes on the villain's other side, after
