@@ -69,6 +69,8 @@ export const dockMeter = element("dock-meter");
 export const dockNeed = element("dock-need");
 export const dockPrimary = element<HTMLButtonElement>("dock-primary");
 export const dockSecondary = element<HTMLButtonElement>("dock-secondary");
+/** A third, quieter answer, for the rare question that has one ("Not this phase" on a reaction asked again). */
+export const dockTertiary = element<HTMLButtonElement>("dock-tertiary");
 export const dockActions = dock.querySelector<HTMLElement>(".dock-actions")!;
 export const arena = document.querySelector<HTMLElement>(".arena")!;
 export const playfield = document.querySelector<HTMLElement>(".playfield")!;

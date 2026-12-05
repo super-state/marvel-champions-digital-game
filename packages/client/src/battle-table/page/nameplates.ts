@@ -115,7 +115,7 @@ export function showGuardHint(villain: string, held = false) {
     const now = performance.now();
     if (now - guardHintAt < 1500) return;
     setGuardHintAt(now);
-    stampCard(villain, "Can't be hurt", "status");
+    stampCard(villain, guard.forbidden ? "Can't be attacked" : "Can't be hurt", "status");
     return;
   }
   if (!held) {

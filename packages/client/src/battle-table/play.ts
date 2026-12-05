@@ -35,6 +35,7 @@ export interface PlayDock {
   meter?: { paid: number; required: number } | null;
   primary?: PlayButton | null;
   secondary?: PlayButton | null;
+  tertiary?: PlayButton | null;
 }
 
 /** What the hook reads and presses on the table (`main.ts`). */
@@ -333,7 +334,7 @@ export function createPlayer(hooks: PlayHooks): Player {
           });
     }
 
-    for (const button of [dock.primary, dock.secondary])
+    for (const button of [dock.primary, dock.secondary, dock.tertiary])
       if (button && !button.disabled) out.push({ label: button.label, run: button.onClick });
 
     return out.map((move, i) => ({ ...move, n: i + 1 }));

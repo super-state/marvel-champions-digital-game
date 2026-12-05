@@ -19,7 +19,8 @@ import {
   tryAgain,
 } from "./dom.js";
 import { discardOpen, engineBefore, labels, model, state, storyFrom } from "./state.js";
-import { encounterNote, gameSaved, heroDealt, heroName } from "./deal.js";
+import { encounterNote, gameSaved, heroDealt, heroName, villainDealt } from "./deal.js";
+import { foesOf } from "../model.js";
 import { story } from "./dock.js";
 import { captureMoment } from "./menu.js";
 import { shelfUp } from "./shelf.js";
@@ -31,7 +32,9 @@ export function showOutcome(outcome: Snapshot["outcome"]) {
     return;
   }
   const won = outcome.result === "win";
-  let detail = won ? `You defeated ${state.villain.name}.` : "The battle has ended.";
+  // Several villains (The Wrecking Crew): the panel names them together, never only the last one beaten.
+  const foes = state.villainGroup ? foesOf(villainDealt, state.villain.name) : state.villain.name;
+  let detail = won ? `You defeated ${foes}.` : "The battle has ended.";
   if (outcome.reason === "mainSchemeCompleted") {
     const scheme = state.enemyCards.find((card) => card.type === "main_scheme");
     detail =
@@ -59,8 +62,7 @@ export function showOutcome(outcome: Snapshot["outcome"]) {
         : "Defeat";
   // The hero's name, not the face showing ("Captain Marvel vs. Rhino", lost as Carol Danvers or not).
   const note = encounterNote();
-  element("game-over-kicker").textContent =
-    `${heroName(heroDealt)} vs. ${state.villain.name}${note ? ` · ${note}` : ""}`;
+  element("game-over-kicker").textContent = `${heroName(heroDealt)} vs. ${foes}${note ? ` · ${note}` : ""}`;
   // The record keeps this ending, once (test-site/player.ts, record/): the hero, deck and facts read from the game.
   if (gameSaved)
     void finishGame(gameSaved, {

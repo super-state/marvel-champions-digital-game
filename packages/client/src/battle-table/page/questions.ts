@@ -51,6 +51,27 @@ export function defenseQuestionDecline(choice: TriggerChoice | null) {
 export let offerIndex = 0;
 let acceptedOffers: string[] = [];
 
+/**
+ * Reactions the player said not to be asked about again this phase: the same card offered over and over in one phase
+ * (Great Responsibility for the main scheme and each of The Wrecking Crew's four side schemes, every villain phase:
+ * five questions; Wrecking Crew test plays, 2026-12-04). From its second ask in a phase the offer carries "Not this
+ * phase"; pressed, it passes now and passes that card's later offers until the phase changes. The engine still asks
+ * each time: the table answers for the player only what they told it to.
+ */
+let quietPhase = "";
+const quietCards = new Set<string>();
+const offeredThisPhase = new Map<string, number>();
+const countedOffers = new WeakMap<TriggerChoice, Set<number>>();
+const phaseKey = () => `${state.round}|${state.turn}`;
+function samePhase() {
+  if (quietPhase === phaseKey()) return;
+  quietPhase = phaseKey();
+  quietCards.clear();
+  offeredThisPhase.clear();
+}
+/** The card's name: what "the same card" means here (two copies of Great Responsibility are one question). */
+const quietName = (cardId: string) => nameOf(cardId);
+
 function syncOffer(choice: TriggerChoice) {
   if (triggerChoice === choice) return;
   setTriggerChoice(choice);
@@ -58,10 +79,14 @@ function syncOffer(choice: TriggerChoice) {
   acceptedOffers = [];
 }
 
-function answerOffer(yes: boolean) {
+function answerOffer(yes: boolean, quiet = false) {
   const choice = triggerChoice;
   if (!choice?.offers || discarding || presenting) return;
   const offer = choice.offers[offerIndex]!;
+  if (quiet) {
+    samePhase();
+    quietCards.add(quietName(offer.cardId));
+  }
   if (yes) acceptedOffers.push(offer.id);
   if (yes && choice.event?.subject)
     setReacting({
@@ -100,7 +125,26 @@ function choiceView(choice: Choice): DockView {
   const tone = state.turn === "enemy" ? "villain" : "hero";
   if (choice.offers?.length) {
     syncOffer(choice);
+    samePhase();
+    // An offer of a card the player said not to ask about again this phase is passed for them.
+    if (quietCards.has(quietName(choice.offers[offerIndex]!.cardId))) {
+      const passing = offerIndex;
+      queueMicrotask(() => {
+        if (triggerChoice === choice && offerIndex === passing) answerOffer(false);
+      });
+      return { tone, asking: false, title: choice.prompt };
+    }
     const offer = choice.offers[offerIndex]!;
+    // The second ask of the same card in one phase, and after: "Not this phase" joins Pass. Each offer is counted once,
+    // however often the bar is painted while it waits.
+    const name = quietName(offer.cardId);
+    const counted = countedOffers.get(choice) ?? new Set<number>();
+    countedOffers.set(choice, counted);
+    if (!counted.has(offerIndex)) {
+      counted.add(offerIndex);
+      offeredThisPhase.set(name, (offeredThisPhase.get(name) ?? 0) + 1);
+    }
+    const repeated = (offeredThisPhase.get(name) ?? 0) > 1;
     const card = nameOf(offer.cardId);
     const interrupt = /^interrupt/i.test(offer.question);
     // "Interrupt with Spider-Sense?": the button names the ability, the eyebrow says what kind of reaction it is.
@@ -117,6 +161,7 @@ function choiceView(choice: Choice): DockView {
       },
       title: offer.effect ? capitalize(offerDoes(offer.effect)) + "?" : offer.question,
       secondary: { label: "Pass", onClick: () => answerOffer(false) },
+      ...(repeated ? { tertiary: { label: "Not this phase", onClick: () => answerOffer(false, true) } } : {}),
       primary: {
         label: ability ? `Use ${ability}` : "Use it",
         icon: interrupt ? "energy" : "response",
