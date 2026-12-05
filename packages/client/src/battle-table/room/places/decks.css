@@ -257,3 +257,332 @@
     gap: 8px;
   }
 }
+
+/* Heroes & Decks: the hero's decks to manage, as tall as the box beside it (decks.ts `manageDecks`, `placeCard`). */
+/* Room to breathe (Adam, 2026-12-01): more padding round the panel and between its parts and its rows. */
+.room-panel .bench-card.bench-manage {
+  width: min(660px, calc(100% - 32px));
+  max-height: none;
+  overflow: hidden;
+  gap: 16px;
+  padding: 32px 34px;
+}
+.room-panel .bench-manage .bench-decks-head {
+  margin-top: 12px;
+}
+.room-panel .bench-manage .bench-decks {
+  gap: 10px;
+  min-height: 136px;
+}
+.room-panel .bench-manage .bench-deck-row {
+  min-height: 62px;
+}
+.room-panel .bench-manage .bench-deck {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+/* New deck: always the list's first row, a dotted outline rather than a main button (Adam, 2026-12-02). */
+.room-panel .bench-new-row {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 62px;
+  padding: 0 14px;
+  border-radius: var(--r-md);
+  border: 2px dashed rgba(255, 255, 255, 0.28);
+  background: transparent;
+  color: var(--text);
+  font: 700 15px var(--font-ui);
+  text-align: left;
+  cursor: var(--cursor-hand, pointer);
+}
+.room-panel .bench-new-row:hover,
+.room-panel .bench-new-row:focus-visible,
+:root[data-input="pad"] .room-panel .bench-new-row:focus {
+  border-color: var(--gold);
+  background: rgba(255, 255, 255, 0.06);
+  outline: none;
+}
+.bench-new-plus {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--gold);
+  font: 800 17px var(--font-ui);
+}
+/* The saved decks sit in the same list as New deck and the starter deck. */
+.bench-decks-mine {
+  display: contents;
+}
+.bench-decks-head {
+  margin: 8px 0 0;
+  color: var(--text-2);
+  font: 800 12px var(--font-ui);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.bench-decks-bar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+}
+.bench-decks-order {
+  display: flex;
+  gap: 2px;
+}
+.room-panel .bench-decks-order .bench-chip {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+.room-panel .bench-deck-search {
+  width: 100%;
+  flex: none;
+}
+/* The list scrolls inside the panel: 2 decks or 50, the panel stays the box's height. */
+.bench-decks {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  margin-right: -8px;
+  padding-right: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+.bench-decks-empty {
+  margin: 4px 0;
+  color: var(--text-2);
+  font: 600 14px / 1.4 var(--font-ui);
+}
+.bench-deck-row {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 52px;
+  padding: 0 6px 0 0;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.05);
+}
+.bench-deck-row:has(.bench-deck:hover),
+.bench-deck-row:has(.bench-deck:focus-visible),
+:root[data-input="pad"] .bench-deck-row:has(:focus) {
+  border-color: var(--gold);
+  background: rgba(255, 255, 255, 0.09);
+}
+.bench-deck-row:not(:has(.bench-deck:hover)) {
+  transition: none;
+}
+.bench-deck-asking {
+  padding-left: 12px;
+  border-color: #e2453c;
+}
+.room-panel .bench-deck {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  align-self: stretch;
+  padding: 8px 6px 8px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: 700 15px var(--font-ui);
+  text-align: left;
+  cursor: var(--cursor-hand, pointer);
+  outline: none;
+}
+.bench-aspect {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #9aa5ae;
+  color: #fff;
+  box-shadow:
+    inset 0 -2px 0 rgba(0, 0, 0, 0.25),
+    0 2px 6px rgba(0, 0, 0, 0.35);
+}
+.bench-aspect svg {
+  width: 16px;
+  height: 16px;
+}
+.bench-aspect[data-aspect="aggression"] {
+  background: #e2453c;
+}
+.bench-aspect[data-aspect="justice"] {
+  background: #f2c230;
+  color: #3a2a00;
+}
+.bench-aspect[data-aspect="leadership"] {
+  background: #4d8ff0;
+}
+.bench-aspect[data-aspect="protection"] {
+  background: #3fbf6a;
+}
+.bench-deck-words {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.bench-deck-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bench-deck-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+  font: 600 12px var(--font-ui);
+}
+.bench-deck-tag {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  color: var(--text-2);
+  font: 800 10px var(--font-ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.room-panel .bench-row-btn {
+  flex: none;
+  min-height: 34px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+.bench-deck-warn {
+  color: #ff9a6a;
+}
+.room-panel .bench-row-delete:hover {
+  color: #ff7a70;
+}
+.room-panel .bench-danger {
+  border-color: #e2453c;
+  color: #ff8a80;
+}
+.room-panel .bench-rename {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border-radius: var(--r-sm, 6px);
+  border: 1px solid var(--gold);
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--text);
+  font: 700 15px var(--font-ui);
+}
+/* The builder laid over the room sits above the room's own layer. */
+.decks[data-mode="room"] {
+  z-index: 1100;
+}
+/* A saved deck's grip (drag into your own order) and its "⋯" menu: Rename, Duplicate, Delete (Adam, 2026-12-01). */
+.bench-deck-row {
+  position: relative;
+}
+.bench-grip {
+  flex: none;
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  margin-left: 4px;
+  color: var(--text-2);
+  font: 800 13px var(--font-ui);
+  letter-spacing: -0.2em;
+  cursor: grab;
+  touch-action: none;
+  opacity: 0.55;
+}
+.bench-grip:hover {
+  opacity: 1;
+}
+.bench-deck-row:has(.bench-grip) .bench-deck {
+  padding-left: 4px;
+}
+.bench-dragging {
+  z-index: 3;
+  border-color: var(--gold);
+  background: rgba(30, 34, 44, 0.96);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5);
+}
+.bench-dragging .bench-grip {
+  cursor: grabbing;
+}
+.room-panel .bench-more {
+  width: 36px;
+  padding: 0;
+  font-size: 18px;
+  letter-spacing: 0.05em;
+}
+.bench-menu {
+  position: fixed;
+  z-index: 40;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  display: flex;
+  flex-direction: column;
+  min-width: 150px;
+  padding: 4px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line-strong);
+  background: rgba(22, 26, 36, 0.98);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+}
+.room-panel .bench-menu-item {
+  padding: 9px 12px;
+  border: 0;
+  border-radius: var(--r-sm, 6px);
+  background: transparent;
+  color: var(--text);
+  font: 700 14px var(--font-ui);
+  text-align: left;
+  cursor: var(--cursor-hand, pointer);
+  outline: none;
+}
+.room-panel .bench-menu-item:hover,
+.room-panel .bench-menu-item:focus-visible {
+  background: rgba(255, 255, 255, 0.1);
+}
+.room-panel .bench-menu-danger {
+  color: #ff8a80;
+}
+/* Nothing to say: no empty pill over the shelf. */
+.bench-hint:empty {
+  display: none;
+}
+/* Campaign: the deck picked in the list, and Edit / Continue at the panel's foot (Adam, 2026-12-01). */
+.bench-deck-row.bench-deck-picked {
+  border-color: var(--gold);
+  background: rgba(242, 194, 48, 0.12);
+  box-shadow: inset 3px 0 0 var(--gold);
+}
+.bench-pick-actions {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.room-panel .bench-pick-actions .bench-continue {
+  min-width: 180px;
+}

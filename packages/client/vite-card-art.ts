@@ -51,11 +51,27 @@ import {
   type CardLanguage,
 } from "./src/battle-table/inherited/art/card-language.js";
 import { normalScansFor } from "./src/battle-table/inherited/art/balanced-fallback.js";
+import { artRootFor } from "./src/battle-table/inherited/art/art-root.js";
 
 export { CARD_ART_ROUTE };
 
-/** Repo-root `assets/card-art/`. */
-const ART_ROOT = path.resolve(import.meta.dirname, "../../assets/card-art");
+function commonGitDir(cwd: string): string | null {
+  try {
+    return execSync("git rev-parse --git-common-dir", {
+      cwd,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return null;
+  }
+}
+
+const CHECKOUT_ROOT = path.resolve(import.meta.dirname, "../..");
+/** Repo-root `assets/card-art/` (or the main checkout's, in a worktree without scans: `artRootFor`). */
+const ART_ROOT = artRootFor(CHECKOUT_ROOT, commonGitDir(CHECKOUT_ROOT));
+if (!existsSync(path.join(ART_ROOT, "bundles/cards/01001a.png")))
+  console.warn(`card art: no scans in ${ART_ROOT}; cards and hero boxes show placeholder prints`);
 
 /** Repo-root `assets/card-art-locales/`: a folder per language other than English, laid out like `ART_ROOT`. */
 const LOCALES_ROOT = path.resolve(import.meta.dirname, "../../assets/card-art-locales");

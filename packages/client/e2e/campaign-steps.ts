@@ -10,7 +10,7 @@ export async function arrivedAt(page: Page, place: string): Promise<void> {
 
 /**
  * Campaign's first two steps, from the keyboard: on the scenario shelf (`room/places/scenario-shelf.ts`), the Core Set's
- * box up close and one of its scenarios; then at the hero shelf, asked for a hero, a hero's box up close and Play as
+ * box up close and one of its scenarios; then at the hero shelf, asked for a hero, a hero's box up close and Continue
  * (`hero` by its id, else the hero already chosen), which takes the camera to the table where the scenario's villain
  * box opens. Starts from the scenario shelf, or with the Core Set already up close.
  */
@@ -30,7 +30,7 @@ export async function pickCoreScenario(page: Page, villain: "Rhino" | "Klaw" | "
   await pickHeroForCampaign(page, villain, hero);
 }
 
-/** At the hero shelf, asked for a hero for `villain`: a hero's box up close, then Play as. */
+/** At the hero shelf, asked for a hero for `villain`: a hero's box up close, then Continue with the deck picked (the deck panel, 2026-12-01). */
 export async function pickHeroForCampaign(page: Page, villain: string, hero?: string): Promise<void> {
   await arrivedAt(page, "decks");
   const bench = room(page).locator('[data-for="decks"]');
@@ -41,7 +41,7 @@ export async function pickHeroForCampaign(page: Page, villain: string, hero?: st
     : bench.locator('.bench-hero[data-bench^="hero:"][aria-pressed="true"]');
   await box.focus();
   await page.keyboard.press("Enter");
-  const play = bench.locator('[data-bench="choose"]');
+  const play = bench.locator('[data-bench="continue"]');
   await expect(play).toBeVisible({ timeout: 30_000 });
   await play.focus();
   await page.keyboard.press("Enter");
