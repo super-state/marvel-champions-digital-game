@@ -2345,3 +2345,9 @@ body:has(#read-reveal:focus-visible) #reveal-hint {
   height: 14px;
   filter: drop-shadow(0 0 6px currentColor);
 }
+
+/* Out of sight through the mulligan and the heroes' setup; render.ts fades it in as the first turn starts (Adam,
+   2026-12-02). */
+#end-turn[data-before-play] {
+  visibility: hidden;
+}

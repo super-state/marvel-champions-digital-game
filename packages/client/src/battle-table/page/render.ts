@@ -14,12 +14,14 @@ import {
   deckCount,
   discardFan,
   element,
+  endTurnButton,
   encounterPile,
   focusBlur,
   make,
   pile,
   pileCount,
   plural,
+  reducedMotion,
   restart,
   reticle,
   turnStatus,
@@ -98,6 +100,9 @@ export function letGoOfEncounter(id: string, upcoming: readonly Beat[]) {
 export function render() {
   perfTime("main.render", renderNow);
 }
+
+/** The last render was the mulligan or the heroes' setup, before the first turn. */
+let wasBeforePlay = false;
 
 function renderNow() {
   if (presenting) return;
@@ -305,6 +310,13 @@ function renderNow() {
             ? "ending"
             : "hero",
     );
+  // End Turn stays out of sight through the mulligan and the heroes' setup, and fades in as the first turn starts
+  // (Adam, 2026-12-02). A game resumed mid-turn shows it at once.
+  const beforePlay = !state.outcome && !!(state.choice?.mulligan || state.setup);
+  if (wasBeforePlay && !beforePlay && !reducedMotion())
+    endTurnButton.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 420, easing: "ease-out" });
+  wasBeforePlay = beforePlay;
+  endTurnButton.toggleAttribute("data-before-play", beforePlay);
   // A question answered only with the dock's buttons softens the table behind it, so it reads as the game waiting on
   // that answer; the card asking it (or the encounter card held up with it) stays sharp.
   // An either-or's spend step lets the whole table be reached: the hand and the cards in play that can pay.
