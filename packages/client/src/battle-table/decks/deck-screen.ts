@@ -32,6 +32,7 @@ import type { PadLayer } from "../pad/buttons.js";
 import { GAMEPAD_BUTTON } from "../pad/buttons.js";
 import { spatialPick, type FocusDirection } from "../pad/spatial.js";
 import { icon } from "../icons.js";
+import { sfx } from "../sound.js";
 import { aspectIcon } from "./aspect-icon.js";
 import rooftop from "../inherited/art/tabletop/rooftop.webp?url";
 import { cardArtUrl, PLAYER_BACK_URL } from "./card-art.js";
@@ -88,6 +89,11 @@ export interface DeckScreenOptions {
   readonly backLabel?: string;
   /** In the room: the builder has been left (Back, or the deck deleted), with the deck it last saved, if any. */
   readonly onExit?: (savedId: string | null) => void;
+  /**
+   * In the room: true while a deck is being picked for a game (Campaign's deck choice). Save then reads "Save and
+   * continue" and hands back to the deck choice with the deck saved (Adam, 2026-12-02); Deck Building keeps Save.
+   */
+  readonly picking?: () => boolean;
 }
 
 export interface DeckScreen {
@@ -99,13 +105,14 @@ export interface DeckScreen {
   back(): boolean;
   /** Whether the builder is open. */
   isOpen(): boolean;
+  /** Decodes the pictures a new deck for this hero first shows, ahead of time, so it opens without a hitch. */
+  warm(identityCardId: string): void;
 }
 
 const TEMPLATE = `
 <section class="decks-heroes" id="view-heroes" aria-labelledby="heroes-title">
   <header class="decks-head">
-    <h1 id="heroes-title">Deck customization</h1>
-    <p class="decks-sub">Pick a hero, then a deck to play or build.</p>
+    <h1 id="heroes-title">Deck Building</h1>
   </header>
   <div class="hero-boxes" id="hero-boxes"></div>
   <section class="deck-choice" id="deck-choice" aria-labelledby="deck-choice-title" hidden>
@@ -141,7 +148,7 @@ const TEMPLATE = `
       <div class="preview-card"><img id="preview-img" alt="" /></div>
       <h2 class="preview-name" id="preview-name"></h2>
       <p class="preview-count" id="preview-count"></p>
-      <section class="deck-curve" id="deck-curve" aria-label="The deck's costs and resources"></section>
+      <section class="deck-curve" id="deck-curve" aria-label="Deck analysis"></section>
     </aside>
 
     <aside class="tray" id="tray" aria-label="Your deck">
@@ -219,14 +226,11 @@ const TEMPLATE = `
 </dialog>
 
 <dialog class="aspect-dialog" id="aspect-dialog" aria-labelledby="aspect-dialog-title">
-  <div class="dialog-head">
-    <button type="button" class="btn btn-ghost dialog-back" id="aspect-back" aria-label="Back">‹ Back</button>
-    <h2 id="aspect-dialog-title">Aspect</h2>
-  </div>
+  <!-- Choose your aspect is the whole of it: no Back (it read as back to the heroes) and no Cancel, just a round X
+       in the corner, and a press outside closes it too (Adam, 2026-12-01). -->
+  <button type="button" class="dialog-x" id="aspect-close" aria-label="Close" title="Close (Esc)">✕</button>
+  <h2 id="aspect-dialog-title">Choose your aspect</h2>
   <div class="aspect-tiles" id="aspect-tiles"></div>
-  <div class="confirm-actions">
-    <button type="button" class="btn btn-secondary" id="aspect-cancel">Cancel</button>
-  </div>
 </dialog>
 
 <dialog class="confirm" id="confirm" aria-labelledby="confirm-text">
@@ -498,6 +502,9 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   /** One picture element per card and place, kept across redraws so adding a copy never makes the binder flicker. */
   const pictures = new Map<string, HTMLImageElement>();
 
+  /** The heroes whose first pictures have been decoded ahead (`warm`). */
+  const warmed = new Set<string>();
+
   function cardPicture(card: AnyCard, className: string): HTMLImageElement {
     const key = `${className}:${card.id}`;
     const kept = pictures.get(key);
@@ -709,6 +716,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       }),
     );
     tile.addEventListener("click", () => add(entry.cardId));
+    takeOutOnRightClick(tile, entry.cardId);
     if (entry.canAdd) {
       dragFrom(tile, "pool", entry.cardId);
     }
@@ -761,6 +769,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       h("span", { class: "row-count", "data-zero": entry.inDeck === 0, text: `${entry.inDeck}/${limit}` }),
     );
     main.addEventListener("click", () => add(entry.cardId));
+    takeOutOnRightClick(main, entry.cardId);
     if (entry.canAdd) {
       dragFrom(main, "pool", entry.cardId);
     }
@@ -789,6 +798,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     while (quantityOf(draft, cardId) > n && canRemove(draft, cardId)) draft = removeCopy(draft, cardId);
     while (quantityOf(draft, cardId) < n && copiesLeft(draft, cardId) > 0) draft = addCopy(draft, cardId);
     if (draft === builder.draft) return;
+    sfx.play(quantityOf(draft, cardId) > quantityOf(builder.draft, cardId) ? "place" : "discard");
     change(draft);
     notice("");
     renderBuilder();
@@ -911,14 +921,30 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       ...(["physical", "mental", "energy", "wild"] as const).map((kind) =>
         h(
           "span",
-          { class: "curve-resource", "data-resource": kind, title: `${kind} resources` },
+          { class: "curve-resource", "data-resource": kind },
           icon(kind),
-          h("span", { text: String(chart.resources[kind]) }),
-          h("span", { class: "visually-hidden", text: ` ${kind}` }),
+          h("b", { text: String(chart.resources[kind]) }),
+          h("small", { text: kind[0]!.toUpperCase() + kind.slice(1) }),
         ),
       ),
     );
-    $("deck-curve").replaceChildren(h("h3", { text: "Cost" }), bars, resources);
+    // Deck analysis (Adam, 2026-12-01: "two separate sections really with what they are", a heading above both): what
+    // the cards cost, with a key for the two shades, then the resources the cards give when spent, each named.
+    const section = (title: string, line: string, ...body: (HTMLElement | null)[]) =>
+      h("section", { class: "analysis-part" }, h("h4", {}, title, h("span", { text: line })), ...body);
+    const key = h(
+      "p",
+      { class: "curve-key" },
+      h("i", { class: "curve-yours" }),
+      "Your picks",
+      h("i", { class: "curve-hero" }),
+      `${heroName(builder.draft.identityCardId)}'s own`,
+    );
+    $("deck-curve").replaceChildren(
+      h("h3", { text: "Deck analysis" }),
+      section("Cost", "cards at each cost", bars, key),
+      section("Resources", "what the cards pay when spent", resources),
+    );
   }
 
   /** Where each card of the deck sits now, by its place key, so a redraw can slide them to their new places. */
@@ -997,6 +1023,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     button.dataset.refused = "";
     button.addEventListener("animationend", () => delete button.dataset.refused, { once: true });
     notice(`${heroName(builder!.draft.identityCardId)}'s own cards stay in the deck.`);
+    sfx.play("error");
   }
 
   // ── Dragging cards between the deck and the card pool (Adam, 2026-12-01) ─────────────────────────────────────────
@@ -1035,6 +1062,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   function liftCard(h0: Held, x: number, y: number): void {
     const card = cardById(h0.cardId);
     if (!card) return;
+    sfx.play("draw");
     const rect = (h0.origin.querySelector("img") ?? h0.origin).getBoundingClientRect();
     const width = h0.origin.querySelector("img") ? rect.width : 150;
     const ghost = h("img", { class: "held-card", alt: "", draggable: "false" });
@@ -1096,6 +1124,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     if (!dropped || builder?.draft === before) {
       // Back where it came from; the outline goes as it lands.
       const home = h0.origin.isConnected ? (h0.origin.querySelector("img") ?? h0.origin).getBoundingClientRect() : null;
+      if (!dropped) sfx.play("whoosh");
       landHeld(ghost, home, () => delete h0.origin.dataset.lifted);
       return;
     }
@@ -1327,6 +1356,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       if (!sure || !builder) return;
     }
     if (result.draft !== builder.draft) change(result.draft);
+    sfx.play("confirm");
     // The old aspect's chip would show nothing now.
     if (builder.filter.source === "aspect") builder.filter = { ...builder.filter, source: null };
     const dialog = $<HTMLDialogElement>("aspect-dialog");
@@ -1340,6 +1370,38 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     focusFirstCard();
   }
 
+  /** In the card pool, left click puts a copy in and right click takes one out (Adam, 2026-12-01). */
+  function takeOutOnRightClick(target: HTMLElement, cardId: string): void {
+    target.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      if (builder && quantityOf(builder.draft, cardId) > 0) remove(cardId);
+    });
+  }
+
+  /**
+   * The copy just put in, scrolled into sight in the deck if it landed below (or above) what the deck shows (Adam,
+   * 2026-12-01: "it should automatically scroll the deck window down so you can see"). Straight there, not smoothly,
+   * so a dragged card's landing is measured where the card now is.
+   */
+  function revealInDeck(cardId: string): void {
+    const copies = host.querySelectorAll<HTMLElement>(
+      `#tray-groups .deck-card[data-deck-card="${CSS.escape(cardId)}"]`,
+    );
+    const card = copies[copies.length - 1];
+    if (!card) return;
+    let box: HTMLElement | null = card.parentElement;
+    while (box && box !== host) {
+      const style = getComputedStyle(box);
+      if (/(auto|scroll)/.test(style.overflowY) && box.scrollHeight > box.clientHeight) break;
+      box = box.parentElement;
+    }
+    if (!box || box === host) return;
+    const view = box.getBoundingClientRect();
+    const at = card.getBoundingClientRect();
+    if (at.bottom > view.bottom) box.scrollTop += at.bottom - view.bottom + 12;
+    else if (at.top < view.top) box.scrollTop -= view.top - at.top + 12;
+  }
+
   function add(cardId: string): void {
     if (!builder || locked()) return;
     const next = addCopy(builder.draft, cardId);
@@ -1347,11 +1409,14 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       const card = cardById(cardId);
       if (card && isOwnCard(builder.draft, card)) notice("The hero's own cards are fixed.");
       else notice("No more copies of that card can go in.");
+      sfx.play("error");
       return;
     }
     change(next);
+    sfx.play("place");
     notice("");
     renderBuilder();
+    revealInDeck(cardId);
     if (!$("zoom").hasAttribute("open")) return;
     renderZoom(cardId);
   }
@@ -1361,9 +1426,11 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     if (!canRemove(builder.draft, cardId)) {
       const card = cardById(cardId);
       if (card && isOwnCard(builder.draft, card)) notice("The hero's own cards are fixed.");
+      sfx.play("error");
       return;
     }
     change(removeCopy(builder.draft, cardId));
+    sfx.play("discard");
     notice("");
     renderBuilder();
     if ($("zoom").hasAttribute("open")) renderZoom(cardId);
@@ -1373,6 +1440,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   function locked(): boolean {
     if (!builder?.readOnly) return false;
     notice("The starter deck can't be edited. Duplicate it to make your own.");
+    sfx.play("error");
     return true;
   }
 
@@ -1389,6 +1457,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     const last = builder.undo.pop();
     if (!last) return;
     builder.draft = last;
+    sfx.play("draw");
     notice("Undone.");
     renderBuilder();
   }
@@ -1410,7 +1479,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       : duplicateButton.disabled
         ? "Save the deck first"
         : "Save a copy under a new name";
-    $("deck-save").textContent = readOnly ? "Exit" : "Save";
+    $("deck-save").textContent = readOnly ? "Exit" : options.picking?.() ? "Save and continue" : "Save";
     $("deck-delete").hidden = readOnly;
     $("deck-undo").hidden = readOnly;
     $<HTMLInputElement>("deck-name").readOnly = readOnly;
@@ -1453,6 +1522,9 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     $<HTMLInputElement>("deck-name").value = name;
     const legal = legalityOf(builder.draft).legal;
     notice(`${renamed ? "Renamed and saved" : "Saved"} as “${name}”${legal ? "." : " (not legal yet)."}`);
+    sfx.play("confirm");
+    // Picking a deck for a game: saved, back to the deck choice with this deck picked.
+    if (inRoom && options.picking?.()) goToHeroes();
   }
 
   function duplicate(): void {
@@ -1507,15 +1579,39 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     goToHeroes();
   }
 
+  /**
+   * The builder over the room shows once the pictures in sight have decoded (at most a third of a second), then fades
+   * and settles in; a press meanwhile still lands, as the builder is already there underneath.
+   */
+  async function revealWhenDrawn(): Promise<void> {
+    await new Promise((done) => requestAnimationFrame(() => done(null)));
+    const view = host.getBoundingClientRect();
+    const inSight = [...host.querySelectorAll<HTMLImageElement>("#view-builder img")]
+      .filter((img) => {
+        const r = img.getBoundingClientRect();
+        return r.width > 0 && r.bottom > 0 && r.top < view.bottom;
+      })
+      .slice(0, 40);
+    await Promise.race([
+      Promise.allSettled(inSight.map((img) => (img.complete ? Promise.resolve() : img.decode()))),
+      new Promise((done) => setTimeout(done, 320)),
+    ]);
+    delete host.dataset.entering;
+  }
+
   function goToHeroes(): void {
     if (inRoom) {
-      // In the room the heroes are the bench's own deck boxes: hand back to it.
+      // In the room the heroes are the bench's own deck boxes: hand back to it, the builder fading out over them.
       const savedId = builder?.savedId ?? null;
       builder = null;
       hidePanel();
       closeZoom();
-      host.hidden = true;
+      host.dataset.leaving = "";
       options.onExit?.(savedId && store.get(savedId) ? savedId : null);
+      setTimeout(() => {
+        delete host.dataset.leaving;
+        if (!builder) host.hidden = true;
+      }, 220);
       return;
     }
     const hero = builder?.draft.identityCardId ?? chosenHero;
@@ -1900,6 +1996,18 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   }
   if (!inRoom) document.addEventListener("keydown", (event) => void handleKey(event));
 
+  // A soft click for every other button here (filters, sorts, views, dialogs); the cards, the copies picker, Save,
+  // Undo and an aspect play their own (Adam, 2026-12-01: "add some sound ... clicking on stuff").
+  host.addEventListener(
+    "click",
+    (event) => {
+      const button = (event.target as HTMLElement | null)?.closest?.("button");
+      if (!button || button.disabled || button.getAttribute("aria-disabled") === "true") return;
+      if (button.closest("[data-deck-card], .row-qty, .aspect-tile, #deck-save, #deck-undo")) return;
+      sfx.play("select");
+    },
+    { capture: true },
+  );
   $("builder-back").addEventListener("click", () => void back());
   $("deck-save").addEventListener("click", () => void save());
   $("deck-undo").addEventListener("click", undo);
@@ -1907,7 +2015,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   $("deck-hide-hero").addEventListener("click", toggleHideHero);
   $("deck-sort-cost").addEventListener("click", () => setDeckSort("cost"));
   $("deck-sort-name").addEventListener("click", () => setDeckSort("name"));
-  $("aspect-back").addEventListener("click", () => $<HTMLDialogElement>("aspect-dialog").close());
+  $("aspect-close").addEventListener("click", () => $<HTMLDialogElement>("aspect-dialog").close());
   // A press outside a dialog's box closes it, as everywhere on the table (Adam, 2026-12-01); for a question, that is
   // the answer No.
   for (const id of ["aspect-dialog", "confirm", "zoom"]) {
@@ -1929,7 +2037,6 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   $("deck-aspect").addEventListener("click", openAspectChoice);
   $("view-cards").addEventListener("click", () => setView("cards"));
   $("view-list").addEventListener("click", () => setView("list"));
-  $("aspect-cancel").addEventListener("click", () => $<HTMLDialogElement>("aspect-dialog").close());
   $("aspect-dialog").addEventListener("close", () => {
     // The browser hands the focus back to what had it before (nothing, for a new deck): the pool's first card instead,
     // once the browser is done.
@@ -2045,6 +2152,9 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   return {
     open(identityCardId, deck) {
       const hero = heroOf(identityCardId);
+      // Over the room it fades in once its first cards have their pictures, rather than cutting in half drawn
+      // (Adam, 2026-12-01: "a bit of a stutter ... a smoother transition ... more premium").
+      if (inRoom) host.dataset.entering = "";
       host.hidden = false;
       if (deck === "starter")
         openBuilder(starterDraft(identityCardId), null, `${hero.name} ${ASPECT_NAMES[hero.starterAspect]}`, true);
@@ -2061,6 +2171,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
         const saved = store.get(deck);
         if (saved) openSaved(saved);
       }
+      if (inRoom) void revealWhenDrawn();
     },
     key: handleKey,
     back() {
@@ -2075,5 +2186,23 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       return true;
     },
     isOpen: () => builder !== null,
+    warm(identityCardId) {
+      if (warmed.has(identityCardId)) return;
+      warmed.add(identityCardId);
+      const draft = ownCardsDraft(identityCardId);
+      const pictures: HTMLImageElement[] = [];
+      for (const line of draft.cards) {
+        const card = cardById(line.cardId as string);
+        if (card)
+          for (let copy = 0; copy < line.quantity; copy++)
+            pictures.push(cardPicture(card, `deck-card-art copy-${copy}`));
+      }
+      for (const entry of poolPage(draft)) pictures.push(cardPicture(entry.card, "binder-card-art"));
+      // One at a time, so the room keeps its frame rate while they decode.
+      void pictures.reduce<Promise<unknown>>(
+        (before, img) => before.then(() => img.decode().catch(() => {})),
+        Promise.resolve(),
+      );
+    },
   };
 }

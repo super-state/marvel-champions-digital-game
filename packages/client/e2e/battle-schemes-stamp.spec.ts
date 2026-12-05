@@ -2,7 +2,9 @@ import { expect, test } from "./battle-test";
 
 /**
  * The villain scheming is called out on its card, like threat placed and an encounter card dealt: in alter-ego form
- * (scene `flipupgrade`) Rhino schemes when the turn ends, and "Schemes" is stamped between "Threat" and "Encounter".
+ * (scene `flipupgrade`) Rhino schemes when the turn ends, and "Schemes" is stamped before "Encounter". The threat step
+ * has no stamp of its own: its "+1 threat" says it (Adam, 2026-12-04: "i dont think we need to say threat every time
+ * twice").
  */
 
 test("Rhino scheming is stamped Schemes", async ({ page }) => {
@@ -30,8 +32,8 @@ test("Rhino scheming is stamped Schemes", async ({ page }) => {
   }).toPass({ timeout: 20_000 });
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { __stamps: string[] }).__stamps), { timeout: 30_000 })
-    .toEqual(expect.arrayContaining(["Threat", "Schemes", "Encounter"]));
+    .toEqual(expect.arrayContaining(["Schemes", "Encounter"]));
   const stamps = await page.evaluate(() => (window as unknown as { __stamps: string[] }).__stamps);
-  expect(stamps.indexOf("Schemes")).toBeGreaterThan(stamps.indexOf("Threat"));
+  expect(stamps).not.toContain("Threat");
   expect(stamps.indexOf("Schemes")).toBeLessThan(stamps.indexOf("Encounter"));
 });

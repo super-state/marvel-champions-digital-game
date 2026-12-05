@@ -452,6 +452,8 @@ test("02020 Hysteria: when Green Goblin attacks he is given 1 additional boost c
   p.form();
   villainPhase(p);
   expect(p.beats.filter((b) => b.boostFor === p.snap.villain.id)).toHaveLength(2);
+  // Its extra boost card is dealt later in the attack, outside its own frame: never stamped "Nothing to do".
+  expect(p.beats.filter((b) => !!b.idle)).toEqual([]);
   at(p, "All Tied Up turned up", boostOf("All Tied Up"));
   at(p, "Advance turned up", boostOf("Advance"));
   expect(discardNames(p)).toEqual(expect.arrayContaining(["All Tied Up", "Advance"]));
@@ -1210,6 +1212,8 @@ test("02035 Intimidation: as a boost card it gives Green Goblin 1 additional boo
   villainPhase(p);
   at(p, "Intimidation turned up with 1 icon", boostIcons("Intimidation", 1));
   expect(p.beats.filter((b) => b.boostFor === p.snap.villain.id)).toHaveLength(2);
+  // Its extra boost card is dealt later in the attack, outside its own frame: never stamped "Nothing to do".
+  expect(p.beats.filter((b) => !!b.idle)).toEqual([]);
   at(p, "All Tied Up turned up", boostOf("All Tied Up"));
   // ATK 2 + Intimidation's 1 icon + All Tied Up's 0.
   at(p, "Green Goblin hits for 3", hitOn(p, 3));

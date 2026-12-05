@@ -192,6 +192,9 @@ export class BattleTable {
   /** Extra room (layout pixels) under the encounter deck and discard pile for their counts, and whether that pass runs. */
   _pileRoom = { deck: 0, discard: 0 };
   _roomingPiles = false;
+  /** How far (layout pixels) the hero's row and the player's piles step down below a third row of schemes (#layout). */
+  _heroDrop = 0;
+  _droppingHero = false;
   readonly _villainLight = { value: 0 };
   _phaseTarget = 0;
 

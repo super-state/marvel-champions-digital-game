@@ -36,7 +36,7 @@ async function padTo(page: Page, direction: number, name: RegExp, max = 8): Prom
   expect(await focused(page)).toMatch(name);
 }
 
-test.describe("battle table: Deck customization at the bench", () => {
+test.describe("battle table: Deck Building at the bench", () => {
   test("by keyboard: bring Captain Marvel up close, open her decks, and go back", async ({ page }) => {
     test.setTimeout(180_000);
     await page.goto("/battle/?unlock");
@@ -44,7 +44,7 @@ test.describe("battle table: Deck customization at the bench", () => {
     await page.keyboard.press("x");
     await expect(page.getByRole("navigation", { name: "Main menu" })).toBeVisible();
     await page.waitForTimeout(400);
-    await keyTo(page, "ArrowDown", /^Deck customization/);
+    await keyTo(page, "ArrowDown", /^Deck Building/);
     expect(await focused(page)).not.toMatch(/Coming soon/);
     await page.keyboard.press("Enter");
     await at(page, "decks");
@@ -61,18 +61,17 @@ test.describe("battle table: Deck customization at the bench", () => {
     await page.keyboard.press("ArrowRight");
     await expect.poll(() => focused(page)).toBe("Captain Marvel");
 
-    // Picked: up close, once landed, her decks to manage (Adam, 2026-12-01): New deck as the main button, her starter
-    // deck (it can't be edited), and her own decks, none yet. No Play as, favourites or "Playing" in Heroes & Decks.
+    // Picked: up close, once landed, her decks to manage (Adam, 2026-12-02): one Decks list, New deck its dotted first
+    // row, then her starter deck (it can't be edited), then her own decks, none yet. No Play as, favourites or "Playing" in Heroes & Decks.
     await page.keyboard.press("Enter");
     await expect(bench.locator(".bench-card")).toBeVisible();
     await expect(bench.locator(".bench-card .bench-who")).toHaveText("Carol Danvers");
-    await expect.poll(() => focused(page)).toBe("＋ New deck");
+    await expect.poll(() => focused(page)).toBe("New deck");
     await expect(bench.getByRole("button", { name: /^Play as/ })).toHaveCount(0);
     await expect(bench.getByRole("button", { name: "Favourite", exact: true })).toHaveCount(0);
-    await expect(bench.locator(".bench-decks-head")).toHaveText(["Starter deck", "Your decks"]);
-    await expect(bench.locator(".bench-decks-empty")).toHaveText(
-      "None yet. New deck starts from Captain Marvel's own 15 cards.",
-    );
+    await expect(bench.locator(".bench-decks-head")).toHaveText(["Decks · 1"]);
+    await expect(bench.locator(".bench-decks > *").first()).toHaveAttribute("data-bench", "deck:new");
+    await expect(bench.locator(".bench-new-row")).not.toHaveClass(/btn-primary/);
     const decks = bench.locator('[data-bench="deck:starter"]');
     await expect(decks).toContainText("Captain Marvel Leadership");
     await expect(decks).toContainText("Can't be edited");
@@ -96,11 +95,11 @@ test.describe("battle table: Deck customization at the bench", () => {
     await expect(page.locator("#view-builder")).toBeHidden();
     await expect(bench.locator(".bench-card")).toBeVisible();
     // New deck opens her own 15 cards.
-    await bench.getByRole("button", { name: "＋ New deck" }).click();
+    await bench.getByRole("button", { name: "New deck", exact: true }).click();
     await expect(page.locator("#view-builder")).toBeVisible();
     // A new deck asks for its aspect first; its back arrow leaves the choice for later.
     await expect(page.locator("#aspect-dialog")).toHaveAttribute("open", "");
-    await page.locator("#aspect-back").click();
+    await page.locator("#aspect-close").click();
     await expect(page.locator("#aspect-dialog")).not.toHaveAttribute("open", "");
     await page.locator("#builder-back").click();
     await expect(page.locator("#view-builder")).toBeHidden();
@@ -127,9 +126,9 @@ test.describe("battle table: Deck customization at the bench", () => {
     await expect(mine).toContainText("Binary Blast");
     await expect(mine).toContainText("Edited just now");
     await expect(mine).toContainText("Not legal yet");
-    // Its "⋯" menu: Rename, Duplicate, Delete (Adam, 2026-12-01).
+    // Its "⋯" menu: Edit, Rename, Duplicate, Delete (Adam, 2026-12-01; Edit 2026-12-02).
     await bench.getByRole("button", { name: "More for Binary Blast" }).click();
-    await expect(bench.getByRole("menuitem")).toHaveText(["Rename", "Duplicate", "Delete"]);
+    await expect(bench.getByRole("menuitem")).toHaveText(["Edit", "Rename", "Duplicate", "Delete"]);
     await bench.getByRole("menuitem", { name: "Rename" }).click();
     await page.keyboard.press("Control+A");
     await page.keyboard.type("Higher Further Faster");
@@ -142,7 +141,7 @@ test.describe("battle table: Deck customization at the bench", () => {
 
     // Custom: the decks dragged into her own order, kept.
     await bench.locator('[data-bench="order:custom"]').click();
-    const rows = bench.locator(".bench-decks .bench-deck-row");
+    const rows = bench.locator(".bench-decks-mine .bench-deck-row");
     const firstName = await rows.nth(0).locator(".bench-deck-name").textContent();
     const grip = rows.nth(0).locator(".bench-grip");
     const target = await rows.nth(1).boundingBox();
@@ -219,7 +218,7 @@ test.describe("battle table: Deck customization at the bench", () => {
     await nudge(page, PAD.a);
     await expect(page.getByRole("navigation", { name: "Main menu" })).toBeVisible();
     await page.waitForTimeout(400);
-    await padTo(page, PAD.down, /^Deck customization/);
+    await padTo(page, PAD.down, /^Deck Building/);
     await nudge(page, PAD.a);
     await at(page, "decks");
     await expect.poll(() => focused(page)).toBe("Spider-Man");
@@ -230,7 +229,7 @@ test.describe("battle table: Deck customization at the bench", () => {
     const bench = room(page).locator('[data-for="decks"]');
     await nudge(page, PAD.a);
     await expect(bench.locator(".bench-card")).toBeVisible();
-    await expect.poll(() => focused(page)).toBe("＋ New deck");
+    await expect.poll(() => focused(page)).toBe("New deck");
     // B puts it back, the focus on her box; B again, back to the doorway.
     await nudge(page, PAD.b);
     await expect(bench.locator(".bench-card")).toBeHidden();

@@ -17,7 +17,7 @@
  */
 import * as THREE from "three";
 import { HEROES, type HeroId } from "../../model.js";
-import { STARTER, chosenDeck } from "../../decks/chosen-deck.js";
+import { STARTER, chooseDeck, chosenDeck } from "../../decks/chosen-deck.js";
 import type { CoreAspect } from "@mc/content";
 import { aspectIcon } from "../../decks/aspect-icon.js";
 import {
@@ -41,6 +41,7 @@ import { SHELF_RELEASES } from "./hero-catalogue.js";
 import { CASE, SHELF_LOOK, buildBoxes, buildCase, type ShelfBox } from "./hero-shelf.js";
 import { BOARD, SHELF_SORTS, orderHeroes, shelfFrame, shelfOf, spotOf, type ShelfSort } from "./hero-shelf-layout.js";
 import { furniturePlace } from "./place.js";
+import { sfx } from "../../sound.js";
 import { HERO_SEAT, seatPoint, seatPose, unseatPoint } from "./seats.js";
 import "./decks.css";
 
@@ -134,7 +135,7 @@ export const decks = furniturePlace({
   // Drawn backed onto the left wall, stood on the back wall behind the games table (`seats.ts`).
   seat: HERO_SEAT,
   backdrop: true,
-  label: "Deck customization",
+  label: "Deck Building",
   promise: "a deck box for each hero, and the card binder to build decks with.",
   view(out, aspect) {
     // Square on to the shelf, near enough that it fills the screen's width (clear of the title in the top corner). A
@@ -325,9 +326,11 @@ export function askForHero(ask: HeroRequest | null) {
 let heading: HTMLElement | null = null;
 let eyebrow: HTMLElement | null = null;
 function showAsk() {
-  if (heading) heading.textContent = request ? "Pick your hero" : "Deck customization";
+  if (heading) heading.textContent = request ? "Pick your hero" : "Deck Building";
   if (eyebrow) eyebrow.textContent = request ? `Campaign · ${request.forName}` : "Marvel Champions";
-  if (hint) hint.textContent = shownCount ? (request ? "Pick a hero, then Play as" : "Pick a hero") : "No heroes match";
+  // No "Pick a hero" over the shelf: players know (Adam, 2026-12-01). Only Campaign's question and an empty search say
+  // anything here.
+  if (hint) hint.textContent = shownCount ? "" : "No heroes match";
 }
 
 const PREFS = "mc-hero-shelf";
@@ -572,21 +575,11 @@ function paint(focusKey?: string) {
   };
 
   const parts: HTMLElement[] = [head];
-  // Heroes & Decks is deck management, not choosing who to play (Adam, 2026-12-01): no Play as, no favourites, no
-  // "Playing" here. Campaign asking for a hero keeps its card as it was.
-  card.classList.toggle("bench-manage", !!bench && !request);
-  if (bench && !request) {
+  // One deck panel for Deck Building and Campaign (Adam, 2026-12-01: "a unified menu"): Campaign picks a deck
+  // from the same list and carries on with Continue, or edits it first; no Play as.
+  card.classList.toggle("bench-manage", !!bench);
+  if (bench) {
     parts.push(...manageDecks(bench));
-  } else if (bench) {
-    // Campaign asking for a hero: Play as carries on to the table.
-    const choose = el("button", "btn btn-primary bench-choose", `Play as ${bench.name}`);
-    choose.type = "button";
-    choose.dataset.bench = "choose";
-    choose.onclick = () => {
-      chooseHero(bench);
-      request?.picked(bench.id);
-    };
-    parts.push(choose, star);
   } else {
     const release = SHELF_RELEASES.find((each) => each.id === hero.release)?.name;
     parts.push(el("p", "bench-line", `Not on the table yet${release ? `: from ${release}` : ""}.`));
@@ -598,9 +591,19 @@ function paint(focusKey?: string) {
   if (picks) picks.inert = true;
   if (backBar) backBar.hidden = false;
   if (hint) hint.hidden = true;
-  focusWanted = focusKey ?? (bench ? (request ? "choose" : "deck:new") : request ? "favourite" : "");
+  focusWanted = focusKey ?? (bench ? (request ? "continue" : "deck:new") : request ? "favourite" : "");
   // The card and Back wait until the box has landed, rather than riding along with it off the shelf (Adam, 2026-11-28).
   showCard(box.fly >= 1);
+  if (bench) {
+    const idle = (globalThis as { requestIdleCallback?: (run: () => void, o?: { timeout: number }) => void })
+      .requestIdleCallback;
+    const ahead = () => {
+      ensureBuilder();
+      builder?.warm(bench.card.identityCardId);
+    };
+    if (idle) idle(ahead, { timeout: 1500 });
+    else setTimeout(ahead, 400);
+  }
 }
 
 /** The bench button to focus once the card shows. */
@@ -638,6 +641,21 @@ let building: BenchHero | null = null;
 /** A hero's decks, the most recently saved first. */
 const decksOf = (hero: BenchHero): SavedDeck[] =>
   store.list().filter((deck) => deck.identityCardId === hero.card.identityCardId);
+
+/** Campaign: the deck picked in the list for each hero (table hero id to deck id or STARTER), before Continue. */
+const pickedDecks = new Map<string, string>();
+function pickedDeck(hero: BenchHero): string {
+  const kept = pickedDecks.get(hero.id) ?? chosenDeck(hero.id);
+  return kept !== STARTER && store.get(kept)?.identityCardId === hero.card.identityCardId ? kept : STARTER;
+}
+/** A row pressed: Campaign picks that deck; Deck Building opens it. */
+function rowAction(hero: BenchHero, key: string): () => void {
+  return () => {
+    if (!request) return openDeck(hero, key);
+    pickedDecks.set(hero.id, key);
+    paint(`deck:${key}`);
+  };
+}
 
 /** How the saved decks are listed: last edited first (the default), by name, or in the player's own order. */
 type DeckOrder = "recent" | "name" | "custom";
@@ -707,17 +725,20 @@ function aspectMark(aspect: CoreAspect | undefined): HTMLElement {
 }
 
 /**
- * The hero's decks, to manage (Adam, 2026-12-01): New deck, the starter deck everyone has (opened as a copy: it can't
- * be edited), then every deck made for them, last edited first, each with its aspect's mark, how many cards, when it
- * was last edited, and Rename and Delete. The list scrolls inside the panel, so 2 decks or 50 read the same way.
+ * The hero's decks, to manage (Adam, 2026-12-01; one list, 2026-12-02: "simplifying it a bit"): one Decks list with
+ * "+ New deck" always at its top as a dotted row, then the starter deck everyone has (it can't be edited), then every
+ * deck made for them, each with its aspect's mark, how many cards, when it was last edited, and a "⋯" menu (Edit,
+ * Rename, Duplicate, Delete). The list scrolls inside the panel, so 2 decks or 50 read the same way. In Campaign,
+ * Continue is the panel's one main button.
  */
 function manageDecks(hero: BenchHero): HTMLElement[] {
-  const fresh = el("button", "btn btn-primary bench-choose bench-new", "＋ New deck");
+  const fresh = el("button", "bench-new-row");
   fresh.type = "button";
   fresh.dataset.bench = "deck:new";
+  fresh.append(el("span", "bench-new-plus", "＋"), el("span", "bench-deck-name", "New deck"));
+  fresh.setAttribute("aria-label", "New deck");
   fresh.onclick = () => openDeck(hero, "new");
 
-  const starterHead = el("h4", "bench-decks-head", "Starter deck");
   const starter = starterDraft(hero.card.identityCardId);
   const starterRow = deckRow({
     key: STARTER,
@@ -725,12 +746,13 @@ function manageDecks(hero: BenchHero): HTMLElement[] {
     aspect: hero.card.starterAspect,
     line: `${ASPECT_NAMES[hero.card.starterAspect]} · ${cardCount(starter)} cards · as printed`,
     tag: "Can't be edited",
-    open: () => openDeck(hero, STARTER),
+    open: rowAction(hero, STARTER),
+    view: () => openDeck(hero, STARTER),
   });
 
   const saved = decksOf(hero);
-  const yoursHead = el("div", "bench-decks-bar");
-  yoursHead.append(el("h4", "bench-decks-head", saved.length ? `Your decks · ${saved.length}` : "Your decks"));
+  const head = el("div", "bench-decks-bar");
+  head.append(el("h4", "bench-decks-head", `Decks · ${saved.length + 1}`));
   if (saved.length > 1) {
     const order = el("div", "bench-decks-order");
     order.setAttribute("role", "group");
@@ -752,10 +774,11 @@ function manageDecks(hero: BenchHero): HTMLElement[] {
       };
       order.append(button);
     }
-    yoursHead.append(order);
+    head.append(order);
   }
 
-  const parts: HTMLElement[] = [fresh, starterHead, starterRow, yoursHead];
+  const parts: HTMLElement[] = [head];
+  const mine = el("div", "bench-decks-mine");
   if (saved.length >= SEARCH_FROM) {
     const find = el("input", "bench-search bench-deck-search");
     find.type = "search";
@@ -765,23 +788,42 @@ function manageDecks(hero: BenchHero): HTMLElement[] {
     find.value = deckSearch;
     find.oninput = () => {
       deckSearch = find.value;
-      fillList(list, hero, saved);
+      fillList(mine, hero, saved);
     };
     parts.push(find);
   }
   const list = el("div", "bench-decks");
   list.setAttribute("role", "group");
-  list.setAttribute("aria-label", "Your decks");
-  fillList(list, hero, saved);
+  list.setAttribute("aria-label", "Decks");
+  fillList(mine, hero, saved);
+  list.append(fresh, starterRow, mine);
   parts.push(list);
+  if (request) parts.push(campaignActions(hero));
   return parts;
+}
+
+/** Campaign's foot of the panel: Continue to the table with the deck picked (editing is in each deck's "⋯"). */
+function campaignActions(hero: BenchHero): HTMLElement {
+  const picked = pickedDeck(hero);
+  const bar = el("div", "bench-pick-actions");
+  const go = el("button", "btn btn-primary bench-continue", "Continue");
+  go.type = "button";
+  go.dataset.bench = "continue";
+  go.onclick = () => {
+    chooseDeck(hero.id, picked);
+    pickedDecks.delete(hero.id);
+    chooseHero(hero);
+    request?.picked(hero.id);
+  };
+  bar.append(go);
+  return bar;
 }
 
 function fillList(list: HTMLElement, hero: BenchHero, saved: readonly SavedDeck[]) {
   const words = deckSearch.trim().toLowerCase();
   const shown = ordered(hero, saved).filter((deck) => !words || deck.name.toLowerCase().includes(words));
   if (!saved.length) {
-    list.replaceChildren(el("p", "bench-decks-empty", `None yet. New deck starts from ${hero.name}'s own 15 cards.`));
+    list.replaceChildren();
     return;
   }
   if (!shown.length) {
@@ -809,7 +851,8 @@ function fillList(list: HTMLElement, hero: BenchHero, saved: readonly SavedDeck[
         line,
         tag: null,
         warn: legal ? null : "Not legal yet",
-        open: () => openDeck(hero, deck.id),
+        open: rowAction(hero, deck.id),
+        edit: () => openDeck(hero, deck.id),
         deck,
         drag: canDrag ? { list, hero } : undefined,
       });
@@ -873,6 +916,9 @@ interface RowSpec {
   /** A word of warning after the line ("Not legal yet"). */
   readonly warn?: string | null;
   open(): void;
+  /** The "⋯" menu's Edit (a saved deck) or View (the starter deck): opens it in the builder. */
+  readonly edit?: () => void;
+  readonly view?: () => void;
   /** A saved deck: it can be renamed, duplicated and deleted. */
   readonly deck?: SavedDeck;
   /** The list it sits in, when its decks can be dragged into an order. */
@@ -946,7 +992,32 @@ function deckRow(spec: RowSpec): HTMLElement {
   open.append(aspectMark(spec.aspect), words);
   if (spec.tag) open.append(el("span", "bench-deck-tag", spec.tag));
   open.onclick = spec.open;
+  if (request && opened?.id) {
+    const bench = heroes.find((each) => each.id === opened!.id);
+    if (bench && pickedDeck(bench) === spec.key) {
+      row.classList.add("bench-deck-picked");
+      open.setAttribute("aria-pressed", "true");
+    } else open.setAttribute("aria-pressed", "false");
+  }
   row.append(open);
+  if (spec.view) {
+    const key = spec.key;
+    const view = spec.view;
+    const more = el("button", "btn btn-ghost bench-row-btn bench-more", "⋯");
+    more.type = "button";
+    more.dataset.bench = `more:${key}`;
+    more.setAttribute("aria-label", `More for ${spec.name}`);
+    more.setAttribute("aria-haspopup", "menu");
+    more.setAttribute("aria-expanded", String(menuFor === key));
+    more.onclick = (event) => {
+      event.stopPropagation();
+      menuFor = menuFor === key ? null : key;
+      renaming = deleting = null;
+      paint(menuFor ? `menu:view:${key}` : `more:${key}`);
+    };
+    row.append(more);
+    if (menuFor === key) row.append(rowMenu(key, spec.name, [{ key: "view", label: "View", act: view }]));
+  }
   if (deck) {
     if (spec.drag) row.prepend(dragGrip(row, deck, spec.drag.list, spec.drag.hero));
     const more = el("button", "btn btn-ghost bench-row-btn bench-more", "⋯");
@@ -959,55 +1030,71 @@ function deckRow(spec: RowSpec): HTMLElement {
       event.stopPropagation();
       menuFor = menuFor === deck.id ? null : deck.id;
       renaming = deleting = null;
-      paint(menuFor ? `menu:rename:${deck.id}` : `more:${deck.id}`);
+      paint(menuFor ? `menu:${spec.edit ? "edit" : "rename"}:${deck.id}` : `more:${deck.id}`);
     };
     row.append(more);
-    if (menuFor === deck.id) row.append(deckMenu(deck));
+    if (menuFor === deck.id) row.append(deckMenu(deck, spec.edit));
   }
   return row;
 }
 
-/** The "⋯" menu of a saved deck: Rename, Duplicate, Delete. Escape or a click anywhere else closes it. */
-function deckMenu(deck: SavedDeck): HTMLElement {
-  const menu = el("div", "bench-menu");
-  menu.setAttribute("role", "menu");
-  menu.setAttribute("aria-label", deck.name);
-  const item = (key: string, label: string, act: () => void, danger = false) => {
-    const button = el("button", `bench-menu-item${danger ? " bench-menu-danger" : ""}`, label);
-    button.type = "button";
-    button.setAttribute("role", "menuitem");
-    button.dataset.bench = `menu:${key}:${deck.id}`;
-    button.onclick = (event) => {
-      event.stopPropagation();
-      menuFor = null;
-      act();
-    };
-    return button;
-  };
-  menu.append(
-    item("rename", "Rename", () => {
-      renaming = deck.id;
-      deleting = null;
-      paint();
-    }),
-    item("duplicate", "Duplicate", () => duplicateDeck(deck)),
-    item(
-      "delete",
-      "Delete",
-      () => {
+interface MenuItem {
+  readonly key: string;
+  readonly label: string;
+  act(): void;
+  readonly danger?: boolean;
+}
+
+/** The "⋯" menu of a saved deck: Edit, Rename, Duplicate, Delete (Adam, 2026-12-02: "just have edit in the dots"). */
+function deckMenu(deck: SavedDeck, edit?: () => void): HTMLElement {
+  return rowMenu(deck.id, deck.name, [
+    ...(edit ? [{ key: "edit", label: "Edit", act: edit }] : []),
+    {
+      key: "rename",
+      label: "Rename",
+      act: () => {
+        renaming = deck.id;
+        deleting = null;
+        paint();
+      },
+    },
+    { key: "duplicate", label: "Duplicate", act: () => duplicateDeck(deck) },
+    {
+      key: "delete",
+      label: "Delete",
+      act: () => {
         deleting = deck.id;
         renaming = null;
         paint();
       },
-      true,
-    ),
-  );
+      danger: true,
+    },
+  ]);
+}
+
+/** A row's "⋯" menu. Escape or a click anywhere else closes it. */
+function rowMenu(id: string, name: string, items: readonly MenuItem[]): HTMLElement {
+  const menu = el("div", "bench-menu");
+  menu.setAttribute("role", "menu");
+  menu.setAttribute("aria-label", name);
+  for (const each of items) {
+    const button = el("button", `bench-menu-item${each.danger ? " bench-menu-danger" : ""}`, each.label);
+    button.type = "button";
+    button.setAttribute("role", "menuitem");
+    button.dataset.bench = `menu:${each.key}:${id}`;
+    button.onclick = (event) => {
+      event.stopPropagation();
+      menuFor = null;
+      each.act();
+    };
+    menu.append(button);
+  }
   menu.onkeydown = (event) => {
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
       menuFor = null;
-      paint(`more:${deck.id}`);
+      paint(`more:${id}`);
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       event.stopPropagation();
@@ -1016,17 +1103,23 @@ function deckMenu(deck: SavedDeck): HTMLElement {
       items[(i + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
     }
   };
-  // Opens upward when the list would cut it off at the foot.
+  // Laid over everything, under its "⋯" (above it when the window would cut it off), so the list's own scrolling
+  // never clips it.
   requestAnimationFrame(() => {
-    const list = menu.closest(".bench-decks");
-    if (list && menu.getBoundingClientRect().bottom > list.getBoundingClientRect().bottom)
-      menu.classList.add("bench-menu-up");
+    const more = menu.parentElement?.querySelector<HTMLElement>(".bench-more");
+    if (!more) return;
+    const at = more.getBoundingClientRect();
+    const tall = menu.offsetHeight;
+    const below = at.bottom + 6 + tall <= innerHeight - 8;
+    menu.style.top = `${below ? at.bottom + 6 : Math.max(8, at.top - 6 - tall)}px`;
+    menu.style.left = `${Math.max(8, at.right - menu.offsetWidth)}px`;
+    menu.style.visibility = "visible";
   });
   setTimeout(() =>
     document.addEventListener(
       "pointerdown",
       (event) => {
-        if (menuFor !== deck.id || menu.contains(event.target as Node)) return;
+        if (menuFor !== id || menu.contains(event.target as Node)) return;
         menuFor = null;
         paint();
       },
@@ -1074,6 +1167,16 @@ function finishRename(name: string | null) {
 
 /** Opens a deck (or a new one) in the builder, over the room; Back there comes back to the hero's card. */
 function openDeck(hero: BenchHero, deck: string) {
+  ensureBuilder();
+  building = hero;
+  builder!.open(hero.card.identityCardId, deck);
+}
+
+/**
+ * The builder, made the first time it is wanted, or ahead of time once a deck panel is up and the page is idle, so
+ * the first New deck doesn't wait for it to be built (Adam, 2026-12-01: "a bit of a stutter between it loading").
+ */
+function ensureBuilder() {
   if (!builder) {
     const host = el("div");
     document.body.append(host);
@@ -1082,18 +1185,18 @@ function openDeck(hero: BenchHero, deck: string) {
       heroes: heroes.map((each) => each.card.identityCardId),
       aspects: TABLE_ASPECTS,
       store,
-      backLabel: `‹ ${heading?.textContent ?? "Deck customization"}`,
-      onExit: () => {
+      backLabel: `‹ ${heading?.textContent ?? "Deck Building"}`,
+      picking: () => request !== null,
+      onExit: (savedId) => {
         const was = building;
         building = null;
         if (!active || !was) return;
+        if (request && savedId) pickedDecks.set(was.id, savedId);
         // Back at the hero's card, its list fresh (a deck saved, duplicated or deleted), the focus on that deck.
         paint();
       },
     });
   }
-  building = hero;
-  builder.open(hero.card.identityCardId, deck);
 }
 
 /** Puts the card away and the box back on its shelf; the focus goes back to the box. */
@@ -1236,8 +1339,11 @@ function placeTag() {
 function pairLeft(): number | undefined {
   if (!card?.classList.contains("bench-manage") || innerWidth <= 600) return undefined;
   const panel = card.offsetWidth || Math.min(640, innerWidth - 32);
-  return Math.min(0.42, (32 + panel) / innerWidth);
+  return Math.min(0.42, (pairGap() + panel) / innerWidth);
 }
+
+/** The space between the box up close and its panel: wider for deck management (Adam, 2026-12-01: "more space"). */
+const pairGap = () => (card?.classList.contains("bench-manage") ? 72 : 32);
 
 function placeCard() {
   if (!card || !cardOpen() || innerWidth <= 600) return;
@@ -1247,15 +1353,18 @@ function placeCard() {
   // Managing decks: as tall as the box beside it, so the two read as one even pair (Adam, 2026-12-01: "the height of
   // the box ... rather than this off to the left and this kind of center but small").
   if (card.classList.contains("bench-manage")) {
-    const tall = Math.max(420, Math.min(innerHeight - 88, r.bottom - r.top));
+    // Campaign's Edit / Continue take a row of their own: the panel grows by it, so the list keeps its room.
+    const extra = request ? 150 : 0;
+    const tall = Math.max(420, Math.min(innerHeight - 88, r.bottom - r.top + extra));
     const want = `${Math.round(tall)}px`;
     if (card.style.height !== want) card.style.height = want;
   } else if (card.style.height) card.style.height = "";
   const width = card.offsetWidth;
   const height = card.offsetHeight;
-  const right = r.right + 32 + width <= innerWidth - 16;
+  const gap = pairGap();
+  const right = r.right + gap + width <= innerWidth - 16;
   const left = right
-    ? r.right + 32
+    ? r.right + gap
     : Math.min(innerWidth - width - 16, Math.max(16, (r.left + r.right) / 2 - width / 2));
   const top = right ? (r.top + r.bottom) / 2 - height / 2 : r.bottom + 14;
   const cardTop = Math.min(innerHeight - height - 16, Math.max(72, top));
@@ -1357,10 +1466,19 @@ export function mountBench(source?: { games(): Promise<readonly FinishedGame[] |
       picks.setAttribute("aria-label", "Heroes");
       card = el("section", "bench-card");
       card.setAttribute("aria-label", "Decks");
+      // The deck panel's buttons click like the deck builder's (Adam, 2026-12-01).
+      card.addEventListener(
+        "click",
+        (event) => {
+          const button = (event.target as HTMLElement | null)?.closest?.("button");
+          if (button && !button.disabled) sfx.play("select");
+        },
+        { capture: true },
+      );
       card.hidden = true;
       tag = el("p", "bench-tag");
       tag.hidden = true;
-      hint = el("p", "bench-hint", "Pick a hero");
+      hint = el("p", "bench-hint", "");
       const head = panel.closest(".room-panel")?.querySelector(".room-place-head");
       heading = head?.querySelector<HTMLElement>("h2") ?? null;
       eyebrow = head?.querySelector<HTMLElement>(".eyebrow") ?? null;

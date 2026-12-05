@@ -77,6 +77,30 @@ body.decks-page {
   padding: 24px var(--gutter) 0;
 }
 /* Laid over the room at the bench: the whole screen, over the room's picture, which shows dimly behind. */
+/* Over the room the builder fades and settles in, and fades out as it hands back (deck-screen.ts `revealWhenDrawn`). */
+.decks[data-mode="room"]:not([hidden]) {
+  transition:
+    opacity 0.26s ease,
+    transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.decks[data-mode="room"][data-entering] {
+  opacity: 0;
+  transform: scale(0.985);
+  transition: none;
+}
+.decks[data-mode="room"][data-leaving] {
+  opacity: 0;
+  transform: scale(0.99);
+  pointer-events: none;
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .decks[data-mode="room"]:not([hidden]) {
+    transition: none;
+  }
+}
 .decks[data-mode="room"] {
   position: fixed;
   inset: 0;
@@ -353,11 +377,50 @@ body.decks-page {
   background: #0d151dee;
 }
 .decks .deck-curve h3 {
-  margin: 0 0 10px;
-  color: var(--text-2);
-  font: 900 12px/1 var(--font-ui);
+  margin: 0 0 12px;
+  color: var(--text);
+  font: 900 13px/1 var(--font-ui);
   letter-spacing: 0.1em;
   text-transform: uppercase;
+}
+/* Deck analysis: two labelled parts, Cost and Resources, each with a line saying what it shows. */
+.decks .analysis-part + .analysis-part {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.decks .analysis-part h4 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 10px;
+  color: var(--gold);
+  font: 900 11px/1 var(--font-ui);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.decks .analysis-part h4 span {
+  color: var(--text-3);
+  font: 600 11px/1 var(--font-ui);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.decks .curve-key {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 0;
+  color: var(--text-3);
+  font: 600 11px/1 var(--font-ui);
+}
+.decks .curve-key i {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+.decks .curve-key i + i,
+.decks .curve-key i:not(:first-child) {
+  margin-left: 8px;
 }
 .decks .curve-bars {
   display: grid;
@@ -399,17 +462,26 @@ body.decks-page {
   font: 800 12px/1 var(--font-ui);
 }
 .decks .curve-resources {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
 }
 .decks .curve-resource {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 6px;
-  font: 900 15px/1 var(--font-ui);
+  gap: 4px;
+  padding: 8px 2px 7px;
+  border-radius: var(--r-md);
+  background: rgba(255, 255, 255, 0.05);
+}
+.decks .curve-resource b {
+  font: 900 16px/1 var(--font-ui);
+}
+.decks .curve-resource small {
+  color: var(--text-3);
+  font: 700 10px/1 var(--font-ui);
+  letter-spacing: 0.04em;
 }
 .decks .curve-resource svg {
   width: 20px;
@@ -791,27 +863,43 @@ body.decks-page {
 
 /* The aspect choice: a tile per aspect, its symbol, name and the way it plays; nothing more (Adam, 2026-12-01). */
 .decks .aspect-dialog[open] {
+  position: fixed;
   width: min(1000px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
-  padding: 32px 32px 26px;
+  padding: 36px 32px 30px;
   box-sizing: border-box;
   overflow: auto;
 }
-.decks .dialog-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 0 0 24px;
-}
-.decks .dialog-back {
-  min-width: 0;
-  padding: 0 12px;
-}
 .decks .aspect-dialog h2 {
-  margin: 0;
-  font: 900 24px/1.1 var(--font-ui);
+  margin: 0 48px 28px;
+  font: 900 30px/1.1 var(--font-ui);
   letter-spacing: 0.04em;
+  text-align: center;
   text-transform: uppercase;
+}
+/* The round X in the corner: the one way out besides a press outside or Esc. */
+.decks .dialog-x {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-2);
+  font: 700 16px/1 var(--font-ui);
+  cursor: var(--cursor-hand, pointer);
+}
+.decks .dialog-x:hover,
+.decks .dialog-x:focus-visible {
+  border-color: var(--gold);
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.12);
+  outline: none;
 }
 .decks .aspect-tiles {
   display: grid;

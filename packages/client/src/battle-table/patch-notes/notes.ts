@@ -25,6 +25,32 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "0.3.5",
+    title: "Read any card from the controller",
+    changes: [
+      {
+        // Four, 2026-12-04, playing on a ROG Xbox Ally.
+        kind: "new",
+        text: "On a controller, hold LT to see the card you are on big enough to read, with its health, threat and counters under it. Move around while you hold it to read the next card; let go and it is gone. LT with A, X, Y or B still attacks, thwarts, recovers or changes form.",
+      },
+      {
+        // PR 337.
+        kind: "fixed",
+        text: "While Iron Man flies, Powered Gauntlets and Mark V Helmet say what they really do; a scheme with a crisis icon is marked as clearly as a guard minion; and Other side in the card panel works for Norman Osborn and Criminal Enterprise.",
+      },
+      {
+        // PRs 338 to 340.
+        kind: "better",
+        text: "Building a deck is easier: the hero's own cards sit apart, one pool of cards with quick filters, a list to scan, and a sample hand at your hero's hand size.",
+      },
+      {
+        // PR 341.
+        kind: "fixed",
+        text: "On a crowded table your piles stay in line and two rows of minions line up neatly; Green Goblin's two rows of schemes fit, and Hysteria no longer says there is nothing to do when there is.",
+      },
+    ],
+  },
+  {
     version: "0.3.4",
     title: "Pick up where you left off",
     changes: [

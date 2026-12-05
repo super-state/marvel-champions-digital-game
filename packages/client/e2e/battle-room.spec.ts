@@ -82,7 +82,7 @@ test.describe("battle table: the room", () => {
     // Held back for release (Adam, 2026-11-28): Free Play, Heroes & Decks and Trophies & Stats stay on the menu as
     // "Coming soon", and choosing one goes nowhere. Campaign and Settings are the only ways in.
     await expect(menu.locator('[aria-disabled="true"]')).toHaveCount(3);
-    for (const name of [/^Free Play/, /^Deck customization/, /^Trophies & Stats/])
+    for (const name of [/^Free Play/, /^Deck Building/, /^Trophies & Stats/])
       await expect(menu.getByRole("button", { name })).toContainText("Coming soon");
     await page.keyboard.press("ArrowUp");
     await expect.poll(() => focused(page)).toMatch(/^Trophies & Stats/);
@@ -91,8 +91,8 @@ test.describe("battle table: the room", () => {
     await expect(room(page)).toHaveAttribute("data-place", "title");
     await expect(menu).toBeVisible();
 
-    // Campaign: the scenario shelf. The Core Set up close, Rhino; the hero shelf asks for a hero, and Play as goes on to
-    // the table. Escape goes back one step at a time: to the heroes, to the Core Set up close, to the shelf, to the
+    // Campaign: the scenario shelf. The Core Set up close, Rhino; the hero shelf asks for a hero, the same deck panel as
+    // Deck Building opens with her starter deck picked, and Continue goes on to the table. Escape goes back one step at a time: to the heroes, to the Core Set up close, to the shelf, to the
     // doorway.
     for (let i = 0; i < 5 && !(await focused(page)).startsWith("Campaign"); i++) await page.keyboard.press("ArrowUp");
     await expect.poll(() => focused(page)).toMatch(/^Campaign/);
@@ -107,7 +107,12 @@ test.describe("battle table: the room", () => {
     await expect(room(page).locator('[data-for="decks"] .room-place-head h2')).toHaveText("Pick your hero");
     await expect.poll(() => focused(page)).toBe("Spider-Man");
     await page.keyboard.press("Enter");
-    await expect.poll(() => focused(page)).toBe("Play as Spider-Man");
+    await expect.poll(() => focused(page)).toBe("Continue");
+    await expect(room(page).locator(".bench-deck-picked")).toContainText("Spider-Man Justice");
+    // Continue is the one main button; editing or viewing a deck is in its "⋯" (Adam, 2026-12-02).
+    await expect(room(page).getByRole("button", { name: "View this deck" })).toHaveCount(0);
+    await expect(room(page).getByRole("button", { name: "More for Spider-Man Justice" })).toBeVisible();
+    await expect(room(page).getByRole("button", { name: /^Play as/ })).toHaveCount(0);
     await page.keyboard.press("Enter");
     await at(page, "campaign");
     await expect(page.locator("#shelf-play")).toHaveText("Play vs Rhino", { timeout: 30_000 });
@@ -288,7 +293,7 @@ test.describe("battle table: the room", () => {
       await at(page, "decks");
       await expect.poll(() => focused(page)).toBe("Spider-Man");
       await nudge(page, PAD.a);
-      await expect.poll(() => focused(page)).toBe("Play as Spider-Man");
+      await expect.poll(() => focused(page)).toBe("Continue");
       await nudge(page, PAD.a);
       await at(page, "campaign");
       await expect(page.locator("#shelf-play")).toHaveText("Play vs Rhino", { timeout: 30_000 });

@@ -297,7 +297,7 @@ test("the list view sets copies straight", async ({ page }) => {
 
 test("save, rename, duplicate and delete a deck", async ({ page }) => {
   await page.goto("/battle/decks.html?hero=01001a&deck=new");
-  await page.locator("#aspect-cancel").click();
+  await page.locator("#aspect-close").click();
   const name = page.getByLabel("Deck name");
   const notice = page.locator("#builder-notice");
   // Duplicate copies a saved deck, so it waits for the first save.
@@ -351,7 +351,7 @@ test.describe("at phone width", () => {
 
   test("a card opens full size from its magnifier, with add and take out", async ({ page }) => {
     await page.goto("/battle/decks.html?hero=01001a&deck=new");
-    await page.locator("#aspect-cancel").tap();
+    await page.locator("#aspect-close").tap();
     await page.locator(".zoom-btn").first().tap();
     await expect(page.locator("#zoom")).toHaveAttribute("open", "");
     await page.locator("#zoom-add").tap();
@@ -365,7 +365,7 @@ test.describe("at phone width", () => {
 
   test("a swipe through the binder that ends over a card or its magnifier presses nothing", async ({ page }) => {
     await page.goto("/battle/decks.html?hero=01001a&deck=new");
-    await page.locator("#aspect-cancel").tap();
+    await page.locator("#aspect-close").tap();
     const scroller = page.locator("#binder-cards");
     await expect(page.locator(".binder-card")).toHaveCount(11);
     const zoom = (await page.locator(".zoom-btn").nth(1).boundingBox())!;
@@ -465,4 +465,35 @@ test("the screen is shared between the deck and the card pool, and the deck show
     .first()
     .dragTo(page.locator("#binder-cards"));
   await expect(page.locator("#tray-groups .deck-card")).toHaveCount(40);
+});
+
+test("in the card pool left click puts a copy in, right click takes one out, and the deck scrolls to show a new copy", async ({
+  page,
+}) => {
+  await page.goto("/battle/decks.html?hero=01001a&deck=new");
+  await page.locator("#aspect-close").click();
+  const pool = page.locator(".binder-card:not([aria-disabled='true'])");
+  // Mockingbird is unique: in, her tile is full (1/1), and a right click still takes her out.
+  const first = page.locator(`.binder-card[data-deck-card="${await pool.first().getAttribute("data-deck-card")}"]`);
+  await first.click();
+  await expect(total(page)).toHaveText("16 cards");
+  await first.click({ button: "right", force: true }); // a full tile is aria-disabled for adding
+  await expect(total(page)).toHaveText("15 cards");
+  // Each is heard: a card put in, a card taken out (Adam, 2026-12-01: "add some sound").
+  const heard = () =>
+    page.evaluate(() => (window as { __battleSounds?: { name: string }[] }).__battleSounds?.map((s) => s.name) ?? []);
+  await expect.poll(heard).toEqual(expect.arrayContaining(["place", "discard"]));
+  // A right click on a card that isn't in the deck does nothing.
+  await first.click({ button: "right", force: true }); // a full tile is aria-disabled for adding
+  await expect(total(page)).toHaveText("15 cards");
+
+  // Enough copies that the deck runs off its window: the last one put in is in sight each time.
+  for (let i = 0; i < 12; i++) {
+    const card = pool.nth(i % 6);
+    const id = await card.getAttribute("data-deck-card");
+    if ((await card.getAttribute("aria-disabled")) === "true") continue;
+    await card.click();
+    const copies = page.locator(`#tray-groups .deck-card[data-deck-card="${id}"]`);
+    await expect(copies.last()).toBeInViewport({ ratio: 0.5 });
+  }
 });
