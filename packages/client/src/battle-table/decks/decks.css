@@ -9,8 +9,11 @@
   --leadership: #4d8ff0;
   --protection: #3fbf6a;
   --basic: #9aa5ae;
-  --own-stripes: repeating-linear-gradient(135deg, var(--hero) 0 4px, #3c86c7 4px 8px);
   --card-ratio: 63 / 88;
+  /* One card size on the whole builder screen, the card pool and the deck alike (Adam, 2026-12-01). */
+  --card-w: 150px;
+  /* A printed card's corner (about 3 mm on 63 mm), no rounder (Adam: rounder looked "chibi"). */
+  --card-radius: 4.6% / 3.3%;
 }
 
 html:has(body.decks-page),
@@ -36,7 +39,8 @@ body.decks-page {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
-.decks button {
+/* Zero weight, so the table's own buttons (.btn: Save's dark text on gold) and every rule below keep their say. */
+:where(.decks button:not(.btn)) {
   font: inherit;
   color: inherit;
 }
@@ -68,9 +72,35 @@ body.decks-page {
   min-height: 100vh;
   min-height: 100dvh;
   box-sizing: border-box;
-  padding: 24px clamp(16px, 3vw, 40px) 0;
+  /* One gutter for the outer edges and between every panel (Adam, 2026-12-01). */
+  --gutter: clamp(16px, 3vw, 40px);
+  padding: 24px var(--gutter) 0;
 }
 /* Laid over the room at the bench: the whole screen, over the room's picture, which shows dimly behind. */
+/* Over the room the builder fades and settles in, and fades out as it hands back (deck-screen.ts `revealWhenDrawn`). */
+.decks[data-mode="room"]:not([hidden]) {
+  transition:
+    opacity 0.26s ease,
+    transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.decks[data-mode="room"][data-entering] {
+  opacity: 0;
+  transform: scale(0.985);
+  transition: none;
+}
+.decks[data-mode="room"][data-leaving] {
+  opacity: 0;
+  transform: scale(0.99);
+  pointer-events: none;
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .decks[data-mode="room"]:not([hidden]) {
+    transition: none;
+  }
+}
 .decks[data-mode="room"] {
   position: fixed;
   inset: 0;
@@ -198,7 +228,26 @@ body.decks-page {
   flex-direction: column;
   height: 100vh;
   height: 100dvh;
-  padding-top: 12px;
+  padding-top: 20px;
+  isolation: isolate;
+}
+/* Behind the panels, the table's night-city rooftop, blurred and darkened, so the screen is a place rather than a
+   black window (Adam, 2026-12-01). The panels themselves stay plain, so the cards read as on the table. */
+.decks[data-view="builder"]::before {
+  content: "";
+  position: fixed;
+  inset: -24px;
+  z-index: -1;
+  background:
+    linear-gradient(180deg, rgba(6, 16, 29, 0.55), rgba(6, 16, 29, 0.82)),
+    var(--backdrop, none) center / cover no-repeat,
+    #0a1018;
+  filter: blur(7px) saturate(1.1);
+  pointer-events: none;
+}
+.decks[data-view="builder"] .tray,
+.decks[data-view="builder"] .binder {
+  background-color: #0d151dee;
 }
 .decks .decks-builder {
   display: flex;
@@ -210,8 +259,8 @@ body.decks-page {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  padding-bottom: 10px;
+  gap: 12px;
+  padding: 0 0 20px;
 }
 .decks .deck-name input {
   width: min(320px, 50vw);
@@ -227,6 +276,7 @@ body.decks-page {
 .decks .builder-actions {
   display: flex;
   gap: 8px;
+  margin-left: auto;
 }
 .decks .builder-notice {
   flex: 1 1 200px;
@@ -234,12 +284,222 @@ body.decks-page {
   font-size: 14px;
 }
 
+/* The deck on the left, the cards to add on the right; the button guide at the foot shares the screen between them
+   (Adam, 2026-12-01): half and half, the deck big, or the cards big with the deck a slim list. */
 .decks .builder-body {
+  --preview-w: clamp(240px, 19vw, 340px);
   display: grid;
   flex: 1;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
-  gap: 14px;
+  /* The preview's track carries the gutter after it, and the line that is dragged is a gutter wide, so every gap on
+     the screen is the same as the edges'. */
+  grid-template-columns:
+    calc(var(--preview-w) + var(--gutter)) minmax(250px, var(--deck-fr, 1fr)) var(--gutter)
+    minmax(300px, var(--pool-fr, 1fr));
+  gap: 14px 0;
   min-height: 0;
+  transition: grid-template-columns 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.decks[data-resizing] .builder-body {
+  transition: none;
+  cursor: col-resize;
+  user-select: none;
+}
+/* The line between the deck and the card pool: drag it to share the screen. */
+.decks .col-resize {
+  display: grid;
+  place-items: center;
+  cursor: col-resize;
+  touch-action: none;
+  border-radius: var(--r-sm);
+}
+.decks .col-resize i {
+  width: 4px;
+  height: 64px;
+  border-radius: 2px;
+  background: var(--line-strong);
+  transition:
+    background 120ms,
+    height 120ms;
+}
+.decks .col-resize:hover i,
+.decks .col-resize:focus-visible i,
+.decks[data-resizing] .col-resize i {
+  height: 120px;
+  background: var(--gold);
+}
+.decks .binder-title,
+.decks .tray-head h2 {
+  margin: 0;
+  font: 900 20px/1.1 var(--font-ui);
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+.decks .binder-title {
+  padding: 14px 14px 0;
+}
+
+/* The preview: one fixed place for the card pointed at, full size (Adam, 2026-12-01: never floating over the screen). */
+.decks .preview {
+  padding-right: var(--gutter);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+.decks .preview-card {
+  border-radius: var(--card-radius);
+  overflow: hidden;
+  aspect-ratio: var(--card-ratio);
+  background: var(--bg-2);
+  box-shadow: 0 18px 40px #000b;
+}
+.decks .preview-card img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.decks .preview-name {
+  margin: 4px 0 0;
+  font: 800 18px/1.2 var(--font-ui);
+}
+.decks .preview-count {
+  margin: 0;
+  color: var(--text-2);
+  font: 600 14px/1.35 var(--font-ui);
+}
+/* The deck's costs and resources, at the foot of the preview column. */
+.decks .deck-curve {
+  margin-top: auto;
+  padding: 14px 16px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: #0d151dee;
+}
+.decks .deck-curve h3 {
+  margin: 0 0 12px;
+  color: var(--text);
+  font: 900 13px/1 var(--font-ui);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+/* Deck analysis: two labelled parts, Cost and Resources, each with a line saying what it shows. */
+.decks .analysis-part + .analysis-part {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.decks .analysis-part h4 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 10px;
+  color: var(--gold);
+  font: 900 11px/1 var(--font-ui);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.decks .analysis-part h4 span {
+  color: var(--text-3);
+  font: 600 11px/1 var(--font-ui);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.decks .curve-key {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 0;
+  color: var(--text-3);
+  font: 600 11px/1 var(--font-ui);
+}
+.decks .curve-key i {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+.decks .curve-key i + i,
+.decks .curve-key i:not(:first-child) {
+  margin-left: 8px;
+}
+.decks .curve-bars {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  align-items: end;
+  gap: 8px;
+  height: 104px;
+}
+.decks .curve-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  height: 100%;
+}
+.decks .curve-bar b {
+  font: 900 13px/1 var(--font-ui);
+}
+.decks .curve-stack {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 3px;
+  border-radius: 4px 4px 2px 2px;
+  overflow: hidden;
+}
+.decks .curve-stack i {
+  min-height: 0;
+}
+.decks .curve-yours {
+  background: linear-gradient(180deg, var(--gold-hi, #ffd77a), var(--gold));
+}
+.decks .curve-hero {
+  background: color-mix(in srgb, var(--text) 35%, transparent);
+}
+.decks .curve-bar small {
+  color: var(--text-3);
+  font: 800 12px/1 var(--font-ui);
+}
+.decks .curve-resources {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.decks .curve-resource {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 2px 7px;
+  border-radius: var(--r-md);
+  background: rgba(255, 255, 255, 0.05);
+}
+.decks .curve-resource b {
+  font: 900 16px/1 var(--font-ui);
+}
+.decks .curve-resource small {
+  color: var(--text-3);
+  font: 700 10px/1 var(--font-ui);
+  letter-spacing: 0.04em;
+}
+.decks .curve-resource svg {
+  width: 20px;
+  height: 20px;
+  color: #fff;
+}
+/* The payment colours of the table's resource symbols (table/parts.ts SPEND_SYMBOL_COLOR). */
+.decks .curve-resource[data-resource="physical"] svg {
+  filter: drop-shadow(0 0 3px #ef4a3c);
+}
+.decks .curve-resource[data-resource="mental"] svg {
+  filter: drop-shadow(0 0 3px #4a93ff);
+}
+.decks .curve-resource[data-resource="energy"] svg {
+  filter: drop-shadow(0 0 3px #ffc935);
+}
+.decks .curve-resource[data-resource="wild"] svg {
+  filter: drop-shadow(0 0 3px #34d08b);
 }
 
 .decks .binder {
@@ -435,8 +695,7 @@ body.decks-page {
   display: flex;
   gap: 3px;
 }
-.decks .row-res i,
-.decks .resource-chip i {
+.decks .row-res i {
   width: 12px;
   height: 12px;
   border-radius: 50%;
@@ -602,81 +861,134 @@ body.decks-page {
   border-color: var(--tint);
 }
 
-/* The aspect choice: a tile per aspect, what it does, and what changing to it would take out. */
+/* The aspect choice: a tile per aspect, its symbol, name and the way it plays; nothing more (Adam, 2026-12-01). */
 .decks .aspect-dialog[open] {
-  width: min(880px, calc(100vw - 32px));
+  position: fixed;
+  width: min(1000px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
-  padding: 20px;
+  padding: 36px 32px 30px;
   box-sizing: border-box;
   overflow: auto;
 }
 .decks .aspect-dialog h2 {
-  margin: 0;
-  font: 800 22px/1.2 var(--font-ui);
+  margin: 0 48px 28px;
+  font: 900 30px/1.1 var(--font-ui);
+  letter-spacing: 0.04em;
+  text-align: center;
+  text-transform: uppercase;
 }
-.decks .aspect-dialog-sub {
-  margin: 6px 0 16px;
+/* The round X in the corner: the one way out besides a press outside or Esc. */
+.decks .dialog-x {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
   color: var(--text-2);
+  font: 700 16px/1 var(--font-ui);
+  cursor: var(--cursor-hand, pointer);
+}
+.decks .dialog-x:hover,
+.decks .dialog-x:focus-visible {
+  border-color: var(--gold);
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.12);
+  outline: none;
 }
 .decks .aspect-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 18px;
 }
 .decks .aspect-tile {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  min-height: 170px;
-  padding: 16px;
+  align-items: center;
+  gap: 12px;
+  min-height: 300px;
+  padding: 40px 18px 28px;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-lg);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--tint) 24%, var(--bg-1)), var(--bg-1) 70%);
-  text-align: left;
+  background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--tint) 22%, var(--bg-1)), var(--bg-1) 70%);
+  color: var(--text);
+  text-align: center;
   cursor: var(--cursor-hand, pointer);
+  transition:
+    transform 120ms,
+    border-color 120ms;
 }
-.decks .aspect-tile:hover {
+.decks .aspect-tile:hover,
+.decks .aspect-tile:focus-visible {
   border-color: var(--tint);
+  transform: translateY(-3px);
 }
 .decks .aspect-tile[aria-pressed="true"] {
   border: 2px solid var(--tint);
   box-shadow: 0 0 22px color-mix(in srgb, var(--tint) 35%, transparent);
 }
-.decks .aspect-tile strong {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font: 800 18px/1.2 var(--font-ui);
-}
-.decks .aspect-tile strong i {
-  width: 14px;
-  height: 14px;
+.decks .aspect-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
   border-radius: 50%;
   background: var(--tint);
+  color: #fff;
+}
+.decks .aspect-tile .aspect-mark {
+  width: 88px;
+  height: 88px;
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--tint) 35%, transparent),
+    0 4px 14px #0008;
+}
+.decks .aspect-tile .aspect-mark svg {
+  width: 30px;
+  height: 30px;
+}
+.decks .aspect-tile strong {
+  margin-top: 22px;
+  font: 900 21px/1.1 var(--font-ui);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
 }
 .decks .aspect-tile-line {
   color: var(--text-2);
-  font-size: 14px;
+  font-size: 15px;
+  line-height: 1.35;
 }
-.decks .aspect-tile small {
-  margin-top: auto;
-  color: var(--text-3);
-  font-size: 12px;
-}
-.decks .aspect-tile-note {
-  min-height: 1.3em;
-  color: var(--text);
-  font-size: 13px;
+.decks .aspect-tile-now {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--tint);
+  color: #fff;
+  font: 800 10px/1 var(--font-ui);
   font-style: normal;
-  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
-.decks .aspect-tile-note[data-warn] {
-  color: var(--threat);
+.decks .aspect-badge .aspect-mark {
+  width: 26px;
+  height: 26px;
+}
+.decks .aspect-badge .aspect-mark svg {
+  width: 12px;
+  height: 12px;
 }
 .decks .binder-cards {
   display: grid;
   flex: 1;
-  grid-template-columns: repeat(auto-fill, minmax(clamp(110px, 12vw, 160px), 1fr));
+  grid-template-columns: repeat(auto-fill, var(--card-w));
+  justify-content: start;
   align-content: start;
   gap: 14px;
   min-height: 0;
@@ -693,7 +1005,7 @@ body.decks-page {
   width: 100%;
   padding: 0;
   border: none;
-  border-radius: 6%/4.3%;
+  border-radius: var(--card-radius);
   background: var(--bg-2);
   aspect-ratio: var(--card-ratio);
   box-shadow: var(--shadow-1);
@@ -757,7 +1069,13 @@ body.decks-page {
   font-size: 15px;
   cursor: var(--cursor-hand, pointer);
 }
-/* With a mouse the card panel shows a card full size on hover; the button is for touch, and stays out of the way. */
+/* Beside the preview (a wide screen with a mouse) there is no magnifier at all: the preview shows the card full size
+   (Adam, 2026-12-01). On a narrower screen there is no preview, so it stays, out of the way until hovered. */
+@media (hover: hover) and (pointer: fine) and (min-width: 900px) {
+  .decks .zoom-btn {
+    display: none;
+  }
+}
 @media (hover: hover) and (pointer: fine) {
   .decks .zoom-btn {
     opacity: 0;
@@ -781,6 +1099,7 @@ body.decks-page {
 }
 .decks .tray-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
@@ -799,18 +1118,13 @@ body.decks-page {
 .decks .tray-total[data-range="wrong"] {
   color: var(--threat);
 }
-/* The deck's size, split: the hero's own cards (striped, which every deck of theirs starts with), then the player's. */
-.decks .tray-split {
-  margin: 2px 0 0;
-  color: var(--text-2);
-  font-size: 13px;
-}
+/* The deck's size: a plain thin bar, the hero's cards then the player's, with the legal size marked by two ticks. */
 .decks .split-bar {
   position: relative;
-  height: 10px;
-  margin: 8px 0 4px;
-  border-radius: 5px;
-  background: var(--bg-3);
+  height: 6px;
+  margin: 10px 0 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
 }
 .decks .split-bar i {
   position: absolute;
@@ -820,8 +1134,8 @@ body.decks-page {
 .decks .split-hero {
   left: 0;
   width: var(--hero-w, 0);
-  border-radius: 5px 0 0 5px;
-  background: var(--own-stripes);
+  border-radius: 3px 0 0 3px;
+  background: color-mix(in srgb, var(--text) 45%, transparent);
 }
 .decks .split-yours {
   left: var(--hero-w, 0);
@@ -831,89 +1145,11 @@ body.decks-page {
 .decks .split-range {
   left: var(--range-from, 80%);
   width: var(--range-w, 20%);
-  top: -4px !important;
-  bottom: -4px !important;
-  border: 1.5px dashed var(--heal);
-  border-radius: 4px;
+  top: -3px !important;
+  bottom: -3px !important;
+  border-left: 2px solid var(--text-2);
+  border-right: 2px solid var(--text-2);
   box-sizing: border-box;
-}
-.decks .tray-chart {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  grid-template-rows: auto 1fr;
-  gap: 4px 12px;
-  margin: 10px 0;
-}
-.decks .chart-title {
-  margin: 0;
-  color: var(--text-3);
-  font: 700 11px/1 var(--font-ui);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.decks .cost-bars {
-  display: grid;
-  grid-column: 1;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 4px;
-  height: 74px;
-}
-.decks .cost-bar {
-  display: grid;
-  grid-template-rows: auto 1fr auto;
-  align-items: end;
-  justify-items: center;
-  font-size: 11px;
-}
-.decks .cost-bar b {
-  color: var(--text-2);
-}
-.decks .cost-stack {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  min-height: 2px;
-  overflow: hidden;
-  border-radius: 3px 3px 0 0;
-}
-.decks .cost-stack i {
-  flex-basis: 0;
-}
-.decks .cost-yours {
-  background: linear-gradient(180deg, var(--gold-hi), var(--gold-lo));
-}
-.decks .cost-hero {
-  background: var(--own-stripes);
-}
-.decks .chart-key {
-  margin-left: 6px;
-  padding-left: 16px;
-  background: var(--own-stripes) left center / 11px 9px no-repeat;
-  letter-spacing: 0.04em;
-  text-transform: none;
-}
-.decks .cost-bar small {
-  color: var(--text-3);
-}
-.decks .resource-chips {
-  display: grid;
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  grid-template-columns: repeat(2, auto);
-  align-content: center;
-  gap: 6px 10px;
-}
-.decks .resource-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-weight: 800;
-}
-.decks .resource-chip i {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--res);
 }
 .decks [data-resource="physical"] {
   --res: var(--physical);
@@ -927,48 +1163,11 @@ body.decks-page {
 .decks [data-resource="wild"] {
   --res: var(--wild);
 }
-.decks .resource-chip[data-resource="physical"] {
-  --res: var(--physical);
-}
-.decks .resource-chip[data-resource="mental"] {
-  --res: var(--mental);
-}
-.decks .resource-chip[data-resource="energy"] {
-  --res: var(--energy);
-}
-.decks .resource-chip[data-resource="wild"] {
-  --res: var(--wild);
-}
 .decks .tray-scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-}
-/* The hero's own cards: apart from the player's picks, locked, in the hero's blue. */
-.decks .hero-band {
-  padding: 8px 10px 10px;
-  border: 1px solid color-mix(in srgb, var(--hero) 40%, transparent);
-  border-radius: var(--r-md);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--hero-deep) 75%, transparent), transparent);
-}
-.decks .hero-band-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  margin: 0 0 8px;
-  font: 800 13px/1.2 var(--font-ui);
-}
-.decks .hero-band-head em {
-  color: var(--hero);
-  font-size: 12px;
-  font-style: normal;
-  font-weight: 700;
-}
-.decks .hero-band-cards {
-  display: grid;
-  grid-template-columns: repeat(var(--per-row, 8), minmax(0, 1fr));
-  gap: 5px;
 }
 .decks .hero-mini {
   position: relative;
@@ -999,17 +1198,6 @@ body.decks-page {
   background: #070c12d9;
   color: var(--text);
   font: 800 10px/1.4 var(--font-ui);
-}
-.decks .hero-band-outside {
-  margin: 8px 0 0;
-  color: var(--text-3);
-  font-size: 12px;
-}
-.decks .tray-groups-title {
-  display: flex;
-  justify-content: space-between;
-  margin: 14px 0 0;
-  font: 800 13px/1.2 var(--font-ui);
 }
 .decks .tray-empty {
   margin: 4px 0;
@@ -1047,24 +1235,36 @@ body.decks-page {
   border-color: var(--line-strong);
   background: var(--bg-3);
 }
-.decks .tray-qty {
-  color: var(--gold);
-  font-weight: 900;
-}
 .decks .tray-cost {
   min-width: 22px;
   color: var(--text-3);
   text-align: right;
 }
 
-.decks .legality {
+.decks .builder-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  margin: 12px calc(-1 * clamp(16px, 3vw, 40px)) 0;
-  padding: 12px clamp(16px, 3vw, 40px) calc(12px + env(safe-area-inset-bottom));
+  justify-content: flex-end;
+  gap: 10px 24px;
+  margin: 12px calc(-1 * var(--gutter)) 0;
+  padding: 10px var(--gutter) calc(10px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
   background: #0a1118f2;
+}
+/* The deck's legality is said when saving, not in a standing line (Adam, 2026-12-01); screen readers still hear it. */
+.decks .legality {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  display: flex;
+  flex: 1 1 320px;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
   font-weight: 700;
 }
 .decks .legality-mark {
@@ -1167,6 +1367,49 @@ body.decks-page {
   margin: 0 0 6px;
   font-weight: 700;
 }
+/* The warning before a change that takes cards out: the cards that go as a fanned hand, the question, the count. */
+.decks .confirm[open] {
+  width: min(560px, calc(100vw - 32px));
+  padding: 30px 32px 28px;
+  box-sizing: border-box;
+  text-align: center;
+}
+.decks .confirm #confirm-text {
+  margin: 0 0 10px;
+  font: 900 24px/1.2 var(--font-ui);
+}
+/* With a hand of cards to show, the warning opens out to give them the deck's own card size. */
+.decks .confirm[open]:has(.confirm-fan:not([hidden])) {
+  width: min(860px, calc(100vw - 32px));
+}
+.decks .confirm .confirm-more {
+  color: var(--text-2);
+  font-weight: 600;
+}
+.decks .confirm .confirm-more {
+  font-size: 16px;
+}
+.decks .confirm .confirm-actions {
+  justify-content: center;
+  margin-top: 24px;
+}
+.decks .confirm-fan {
+  position: relative;
+  height: calc(var(--card-w) * 88 / 63 + 40px);
+  margin: 10px 0 30px;
+}
+.decks .confirm-card {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: var(--card-w);
+  aspect-ratio: var(--card-ratio);
+  border-radius: var(--card-radius);
+  object-fit: cover;
+  box-shadow: 0 4px 12px #000b;
+  transform-origin: 50% 140%;
+  transform: translateX(-50%) translateX(calc(var(--i) * 70px)) rotate(calc(var(--i) * 5deg));
+}
 
 /* ── Phone and tablet ───────────────────────────────────────────────────── */
 @media (max-width: 899px) {
@@ -1190,7 +1433,7 @@ body.decks-page {
   .decks .tray-scroll {
     overflow: visible;
   }
-  .decks .legality {
+  .decks .builder-foot {
     position: sticky;
     bottom: 0;
     z-index: 5;
@@ -1267,4 +1510,278 @@ body.decks-page {
   .decks * {
     transition: none !important;
   }
+}
+
+/* ── How the screen is shared: three little screens to pick from (no key names shown) ── */
+.decks .layout-guide {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+.decks .layout-picks {
+  display: flex;
+  gap: 6px;
+}
+/* Each layout drawn as a little screen: the deck's share gold, the cards' share grey. */
+.decks .layout-pick {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  width: 46px;
+  height: 30px;
+  padding: 4px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 6px;
+  background: #0d151d;
+  cursor: var(--cursor-hand, pointer);
+  box-sizing: border-box;
+}
+.decks .layout-pick[data-split="deck"] {
+  grid-template-columns: 3fr 1fr;
+}
+.decks .layout-pick[data-split="cards"] {
+  grid-template-columns: 1fr 3fr;
+}
+.decks .layout-pick i {
+  border-radius: 2px;
+}
+.decks .layout-deck {
+  background: color-mix(in srgb, var(--gold) 55%, #0d151d);
+}
+.decks .layout-cards {
+  background: #3b4757;
+}
+.decks .layout-pick[aria-pressed="true"] {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 35%, transparent);
+}
+.decks .layout-pick[aria-pressed="true"] .layout-deck {
+  background: var(--gold);
+}
+.decks .layout-pick[aria-pressed="true"] .layout-cards {
+  background: #8996a8;
+}
+
+.decks .tray-group ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 14px;
+  margin: 0;
+  padding: 4px 0 0;
+  list-style: none;
+}
+/* ── The deck as the cards themselves, the card pool's size, every copy its own card ── */
+.decks .deck-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0;
+  padding: 4px 0 0;
+  list-style: none;
+}
+.decks .deck-card {
+  display: block;
+  width: var(--card-w);
+  padding: 0;
+  border: none;
+  border-radius: var(--card-radius);
+  background: none;
+  cursor: var(--cursor-hand, pointer);
+  transition: transform 120ms;
+}
+.decks .deck-card-art {
+  display: block;
+  width: 100%;
+  aspect-ratio: var(--card-ratio);
+  border-radius: var(--card-radius);
+  object-fit: cover;
+  box-shadow: 0 3px 10px #0009;
+}
+.decks .deck-card:hover,
+.decks .deck-card:focus-visible {
+  transform: translateY(-4px);
+}
+.decks .deck-card:hover .deck-card-art,
+.decks .deck-card:focus-visible .deck-card-art {
+  outline: 2px solid var(--gold);
+  outline-offset: -1px;
+}
+/* The hero's own cards can't be taken out: a hover says so, a press shakes. */
+.decks .deck-card {
+  position: relative;
+}
+.decks .deck-card[data-hint]:hover::after {
+  content: attr(data-hint);
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #0d151dee;
+  color: var(--text);
+  font: 800 12px/1 var(--font-ui);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.decks .deck-card.own {
+  cursor: var(--cursor-arrow, default);
+}
+.decks .deck-card[data-refused] {
+  animation: deck-card-refuse 320ms ease-in-out;
+}
+@keyframes deck-card-refuse {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20%,
+  60% {
+    transform: translateX(-6px);
+  }
+  40%,
+  80% {
+    transform: translateX(6px);
+  }
+}
+/* Dragging a card: where it can go lights up. */
+.decks[data-dragging="pool"] .tray,
+.decks[data-dragging="deck"] .binder {
+  outline: 2px dashed color-mix(in srgb, var(--gold) 55%, transparent);
+  outline-offset: -2px;
+}
+.decks .tray[data-drop-over],
+.decks .binder[data-drop-over] {
+  outline: 2px solid var(--gold);
+  background: color-mix(in srgb, var(--gold) 6%, var(--bg-1));
+}
+/* Hide the hero's own cards in the All view. */
+.decks .deck-hide-hero {
+  margin-left: auto;
+  padding: 5px 12px;
+  border: 1px solid var(--line, #ffffff26);
+  border-radius: 999px;
+  background: none;
+  color: var(--text-2);
+  font: 700 12px/1 var(--font-ui);
+  cursor: var(--cursor-hand, pointer);
+}
+.decks .deck-hide-hero[aria-pressed="true"] {
+  border-color: var(--text-2);
+  color: var(--text);
+}
+.decks .tray-total + .deck-hide-hero[hidden] + .deck-views {
+  margin-left: auto;
+}
+/* How the deck is laid out: every card, or the player's cards by type. */
+.decks .deck-views {
+  display: flex;
+  margin-left: 8px;
+  border: 1px solid var(--line, #ffffff26);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.decks .deck-view {
+  padding: 5px 14px;
+  border: none;
+  background: none;
+  color: var(--text-2);
+  font: 800 12px/1 var(--font-ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: var(--cursor-hand, pointer);
+}
+.decks .deck-view[aria-pressed="true"] {
+  background: var(--gold);
+  color: #141820;
+}
+
+@media (max-width: 899px) {
+  /* A phone keeps the tighter top bar: every line of height counts there. */
+  .decks[data-view="builder"] {
+    padding-top: 12px;
+  }
+  .decks .builder-bar {
+    gap: 10px;
+    padding-bottom: 10px;
+  }
+  .decks .builder-body,
+  .decks .builder-body[style] {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .decks .col-resize {
+    display: none;
+  }
+  .decks .layout-guide {
+    display: none;
+  }
+  .decks .preview {
+    display: none;
+  }
+  /* One column on a phone: the cards to add first, as before, then the deck. */
+  .decks .binder {
+    order: -1;
+  }
+}
+
+/* Hover eases in and snaps straight back when the pointer leaves, as on the table (Adam, 2026-12-01). */
+.decks .hero-box:not(:hover),
+.decks .aspect-tile:not(:hover):not(:focus-visible),
+.decks .binder-card:not(:hover),
+.decks .deck-card:not(:hover) {
+  transition: none;
+}
+
+/* A card being dragged: the card itself under the pointer, an outline left where it was. */
+.decks .held-card {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 50;
+  aspect-ratio: var(--card-ratio);
+  border-radius: var(--card-radius);
+  object-fit: cover;
+  box-shadow: 0 18px 40px #000c;
+  pointer-events: none;
+}
+.decks[data-dragging] {
+  cursor: var(--cursor-held, grabbing);
+}
+/* Cards are pressed and dragged, never selected as text. */
+.decks .binder-cards,
+.decks .tray {
+  user-select: none;
+}
+.decks[data-dragging] * {
+  cursor: inherit !important;
+}
+.decks [data-lifted] {
+  outline: 2px dashed color-mix(in srgb, var(--gold) 70%, transparent);
+  outline-offset: -2px;
+  border-radius: var(--card-radius);
+}
+.decks [data-lifted] img,
+.decks [data-lifted] .binder-count {
+  opacity: 0;
+}
+
+/* Slim scrollbars in the panels: a thin pale thumb, no track (Adam, 2026-12-01). */
+.decks .tray-scroll,
+.decks .binder-cards {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+.decks .tray-scroll::-webkit-scrollbar,
+.decks .binder-cards::-webkit-scrollbar {
+  width: 6px;
+}
+.decks .tray-scroll::-webkit-scrollbar-thumb,
+.decks .binder-cards::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.18);
+}
+.decks .tray-scroll::-webkit-scrollbar-track,
+.decks .binder-cards::-webkit-scrollbar-track {
+  background: transparent;
 }

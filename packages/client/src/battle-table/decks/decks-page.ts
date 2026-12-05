@@ -4,6 +4,7 @@
  * been checked with.
  */
 import "../design.css";
+import "../cursors.css";
 import { createDeckScreen } from "./deck-screen.js";
 
 // Visible first: a hidden page can't take the focus, and keyboard and pad players start from it.
