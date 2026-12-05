@@ -11,6 +11,7 @@ import {
   applyCommand,
   activeEncounterDeck,
   activeAbilityRefs,
+  attackForbiddenBy,
   canAttack,
   cardOf,
   encounterFace,
@@ -139,7 +140,7 @@ export function packBuilderLoaded(): boolean {
 
 /** Whether dealing `villain` with `modules` (the villain's own module when unset) needs wave 1's builder. */
 export function needsPackBuilder(villain: VillainId, modules?: readonly string[]): boolean {
-  return !isCoreDeal(villain, modules ?? (isVillainId(villain) ? [recommendedModule(villain)] : []));
+  return !isCoreDeal(villain, modules ?? (isVillainId(villain) ? recommendedModules(villain) : []));
 }
 
 /** A Core scenario with Core modules: built by the Core Set's own builder, always at hand. */
@@ -475,7 +476,7 @@ export interface BattleChoice {
    * `why`: a rule, not guard, keeps the villain out of reach (Ultron (III) "cannot take damage while a Drone minion
    * is in play"): the rule in its card's words, with no guard minions. The pick is asked the same way.
    */
-  guard?: { blocked: string[]; guards: string[]; why?: string };
+  guard?: { blocked: string[]; guards: string[]; why?: string; forbidden?: true };
   /**
    * The cards a "Choose one" question's options would change (Ultron's "Place 1 threat on the main scheme": the main
    * scheme), kept in focus while it is asked so their numbers can be read (`choice-affects.ts`; issue 210).
@@ -723,6 +724,12 @@ export interface BattleSnapshot {
   drawn: readonly string[];
   hero: BattleCard;
   villain: BattleCard;
+  /**
+   * Every villain of a scenario with more than one (The Wrecking Crew's four), in its order, `null` where one is
+   * defeated: they stand two by two in places that never move, and `villain` is the active one among them. The others
+   * still in play are in `enemyCards` too.
+   */
+  villainGroup?: readonly (string | null)[];
   /** The hero's powers and its own Action abilities (an ability says whether it exhausts the hero). */
   heroActions: { kind: string; label: string; exhausts?: boolean }[];
   heroHp: number;
@@ -1152,6 +1159,8 @@ export const VILLAINS = [
   { id: "ultron", name: "Ultron", module: "under_attack", box: "core" },
   { id: "risky-business", name: "Risky Business", module: "power_drain", box: "gob" },
   { id: "mutagen-formula", name: "Mutagen Formula", module: "goblin_gimmicks", box: "gob" },
+  // The Wrecking Crew: four villains, no modular set (being brought in: `ledgers/wrecking-crew.md`).
+  { id: "breakout", name: "Breakout", module: null, box: "twc", foes: "The Wrecking Crew" },
 ] as const;
 export type VillainId = (typeof VILLAINS)[number]["id"];
 
@@ -1193,8 +1202,24 @@ export function isDifficulty(id: unknown): id is Difficulty {
   return id === "standard" || id === "expert";
 }
 
-/** The module the villain's scenario recommends: what a game adds unless another is chosen. */
-export const recommendedModule = (villain: VillainId): ModuleId => VILLAINS.find((each) => each.id === villain)!.module;
+/** The module the villain's scenario recommends: what a game adds unless another is chosen (none for Breakout). */
+/**
+ * Whom the player fights, in words: the villain on the table, or for a scenario with several villains the name they go
+ * by together (Breakout's four are "The Wrecking Crew"), so the end of the game names all of them, not the last one.
+ */
+export const foesOf = (villain: VillainId, onTable: string): string => {
+  const entry = VILLAINS.find((each) => each.id === villain);
+  return entry && "foes" in entry ? entry.foes : onTable;
+};
+
+export const recommendedModule = (villain: VillainId): ModuleId | null =>
+  VILLAINS.find((each) => each.id === villain)!.module;
+
+/** The modules a game against `villain` is dealt with unless others are chosen: its recommended one, if it has one. */
+export const recommendedModules = (villain: VillainId): ModuleId[] => {
+  const module = recommendedModule(villain);
+  return module ? [module] : [];
+};
 
 /**
  * A step the player took towards a move that isn't one yet (`BattleModel.openSteps`): the call they made, to make again
@@ -1491,7 +1516,7 @@ export class BattleModel {
   #seed = PRACTICE_SEED;
   #encounter: { difficulty: Difficulty; modules: readonly ModuleId[] } = {
     difficulty: "standard",
-    modules: [recommendedModule("rhino")],
+    modules: recommendedModules("rhino"),
   };
 
   #beats: BattleBeat[] = [];
@@ -1660,7 +1685,7 @@ export class BattleModel {
     this.#seed = options.seed ?? PRACTICE_SEED;
     this.#encounter = {
       difficulty: options.difficulty ?? "standard",
-      modules: options.modules ?? [recommendedModule(this.#matchup.villain)],
+      modules: options.modules ?? recommendedModules(this.#matchup.villain),
     };
     this.#history = [];
     this.#events = [];
@@ -3009,7 +3034,8 @@ export class BattleModel {
         ? [...markers, ...statModifiers(state, id), ...traitMarkers(state, id)]
         : markers,
       name: shortIdentityNameOf(state, id) ?? faceUpName(state, id),
-      ...(card?.type === "minion" || card?.type === "ally"
+      // A villain's own (the active one's plate reads `villainHp`; the others in a group of villains read this).
+      ...(card?.type === "minion" || card?.type === "ally" || card?.type === "villain"
         ? { hp: Math.max(0, remainingHitPoints(state, id, TABLE_DEPS) ?? 0) }
         : {}),
       ...(card?.type === "minion" && instance?.engagedWith && hasKeyword(state, id, "guard", TABLE_DEPS)
@@ -3129,7 +3155,11 @@ export class BattleModel {
   #snapshotNow(): BattleSnapshot {
     const state = this.#game;
     const player = state.players[0]!;
-    const villain = state.villains[0]!;
+    // The villain in the middle is the active one (The Wrecking Crew: the active counter moves between four); any
+    // other villain still in play stands among the enemies (`rivals`).
+    const villain = state.villains.find((v) => v.instanceId === state.activeVillainId) ?? state.villains[0]!;
+    const inPlay = state.villains.filter((v) => !v.defeated && state.instances[v.instanceId]);
+    const rivals = inPlay.filter((v) => v !== villain).map((v) => v.instanceId);
     const priced = this.#priced();
     // "Spend X [energy] resources →" (Energy Channel): X is what is paid, so more can always go in, of that type.
     const spendX =
@@ -3408,6 +3438,7 @@ export class BattleModel {
       state.mainScheme.instanceId,
       ...state.villainArea,
       ...(getInstance(state, villain.instanceId)?.attachments ?? []),
+      ...rivals,
       ...hostile,
       ...onYours,
     ]);
@@ -3426,6 +3457,9 @@ export class BattleModel {
         (getInstance(state, enemy)?.boostCards ?? []).map((id) => ({ id, enemy })),
       ),
       enemyCards: [...enemyIds].map((id) => this.#card(id)),
+      ...(state.villains.length > 1
+        ? { villainGroup: state.villains.map((v) => (inPlay.includes(v) ? v.instanceId : null)) }
+        : {}),
       under: [...enemyIds].flatMap((host) =>
         (getInstance(state, host)?.tucked ?? []).map((id) => ({
           ...this.#card(id),
@@ -3773,6 +3807,15 @@ export class BattleModel {
     return attached.length ? attached : sources;
   }
 
+  /** The sentence of `by`'s text that forbids an attack ("Players cannot attack other villains."), with its name. */
+  #forbiddenText(by: InstanceId): string {
+    const sentence = this.cardFacts(by)
+      .split(/(?<=[.!?])\s+|\s+·\s+|\n/)
+      .find((part) => /cannot attack/i.test(part));
+    const name = faceUpName(this.#game, by);
+    return sentence ? `${name}: ${sentence.trim().replace(/[.]?$/, ".")}` : `${name} stops this attack.`;
+  }
+
   /**
    * Why a villain can't take damage now, in its rule's own words ("Ultron cannot take damage while a Drone minion is
    * in play."): the sentence of that rule's card, else a plain line.
@@ -4042,7 +4085,7 @@ export class BattleModel {
     attacker: InstanceId,
     offered: readonly string[],
     basic: boolean,
-  ): { blocked: InstanceId[]; guards: InstanceId[]; why?: string } | null {
+  ): { blocked: InstanceId[]; guards: InstanceId[]; why?: string; forbidden?: true } | null {
     const villains = state.villains.filter((villain) => !villain.defeated).map((villain) => villain.instanceId);
     // A villain a rule keeps from taking damage (Ultron (III) while a Drone is in play) is out of reach as a guarded
     // one is, and the pick says so the same way.
@@ -4050,6 +4093,21 @@ export class BattleModel {
       (id) => !offered.includes(id) && cannotTakeDamage(state, TABLE_DEPS, id, [attacker]),
     );
     if (immune.length) return { blocked: immune, guards: [], why: this.#immuneText(immune[0]!) };
+    // A villain a card's rule forbids attacking ("Players cannot attack other villains", Distracting Taunts) is out of
+    // reach the same way, and the pick says so in that card's words: the attack went straight to Piledriver with no
+    // word why (Wrecking Crew test plays, 2026-12-04).
+    const forbidden = villains.flatMap((id) => {
+      if (offered.includes(id)) return [];
+      const by = attackForbiddenBy(state, attacker, id, TABLE_DEPS, basic)?.byInstanceId;
+      return by ? [{ id, by }] : [];
+    });
+    if (forbidden.length)
+      return {
+        blocked: forbidden.map(({ id }) => id),
+        guards: [],
+        why: this.#forbiddenText(forbidden[0]!.by),
+        forbidden: true,
+      };
     const blocked = villains.filter(
       (id) =>
         !offered.includes(id) &&
@@ -4068,7 +4126,9 @@ export class BattleModel {
   }
 
   /** A basic attack that guard narrows (`#guardFacts`). Null for any other power. */
-  #guardBlocked(entry: LegalAction): { blocked: InstanceId[]; guards: InstanceId[]; why?: string } | null {
+  #guardBlocked(
+    entry: LegalAction,
+  ): { blocked: InstanceId[]; guards: InstanceId[]; why?: string; forbidden?: true } | null {
     if (entry.action.kind !== "basicAttack") return null;
     return this.#guardFacts(this.#game, entry.action.instanceId, entry.targets, true);
   }
@@ -4092,7 +4152,7 @@ export class BattleModel {
 
   /** The guard fields of a question (`BattleChoice.guard`), with the reason said in words. */
   #guardFields(
-    guard: { blocked: InstanceId[]; guards: InstanceId[]; why?: string } | null,
+    guard: { blocked: InstanceId[]; guards: InstanceId[]; why?: string; forbidden?: true } | null,
   ): Pick<BattleChoice, "guard" | "explanation" | "prompt"> | Record<string, never> {
     if (!guard) return {};
     if (guard.why) return { prompt: "Choose an enemy to attack", guard, explanation: guard.why };

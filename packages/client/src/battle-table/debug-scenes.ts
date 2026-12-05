@@ -26,6 +26,11 @@ interface Scene {
   /** `lastStage`: the stage the villain is on is his last, so defeating it wins the game (a scene's shortcut). */
   /** `stage`: the villain's stage, counted from 1 (Ultron (III) is 3, whatever the difficulty dealt). */
   villain?: { damage?: number; statuses?: Record<string, number>; lastStage?: boolean; stage?: number };
+  /**
+   * Each other villain in play (Breakout's three besides Wrecker), in the scenario's order: damage on him, and cards
+   * from his own encounter deck attached to him (Distracting Taunts on Piledriver).
+   */
+  otherVillains?: { damage?: number; attachments?: string[] }[];
   /** Dealt for whichever hero the address or the bench chose, not Spider-Man: it uses none of his cards. */
   anyHero?: true;
   /** Goes on the record like a real game when the address also says `&record=1` (the driven win's browser test). */
@@ -938,6 +943,45 @@ const SCENES: Record<string, Scene> = {
     hero: { form: "hero" },
     hand: ["01084", "01088", "01089", "01090", "01087"],
   },
+  /**
+   * The Wrecking Crew's Breakout as dealt: four villains, the active one (Wrecker) in the middle, the other three in
+   * the enemies' row, and the four side schemes with the main scheme (the four-villain sketch, 2026-12-04).
+   */
+  breakout: {
+    scenario: "breakout",
+    hero: { form: "hero" },
+  },
+  /**
+   * Breakout near its end: every villain a hit or two from defeat, so the defeats and the win (all four beaten) can be
+   * played through.
+   */
+  breakoutlate: {
+    scenario: "breakout",
+    hero: { form: "hero" },
+    villain: { damage: 12 },
+    otherVillains: [{ damage: 11 }, { damage: 9 }, { damage: 10 }],
+  },
+  /**
+   * Breakout with Great Responsibility in hand: the villain phase offers it for the main scheme and each side scheme,
+   * and from the second ask "Not this phase" passes the rest.
+   */
+  breakoutresponsibility: {
+    scenario: "breakout",
+    hero: { form: "hero" },
+    hand: ["01061"],
+  },
+  /** Breakout with Distracting Taunts on Piledriver: an attack can only go to him, and the pick says why. */
+  breakouttaunts: {
+    scenario: "breakout",
+    hero: { form: "hero" },
+    otherVillains: [{}, { attachments: ["07035"] }],
+  },
+  /** Breakout with two minions engaged as well: the other villains share the enemies' row with them. */
+  breakoutminions: {
+    scenario: "breakout",
+    hero: { form: "hero" },
+    minions: [{ code: "07008" }, { code: "07009", damage: 1 }],
+  },
 };
 
 export function sceneNames(): string[] {
@@ -1070,6 +1114,28 @@ function arrange(state: GameState, scene: Scene): GameState {
     statuses: { ...instances[villain]!.statuses, ...scene.villain?.statuses },
     attachments: [...instances[villain]!.attachments, ...attached],
   };
+  let encounterDecks = state.encounterDecks;
+  state.villains
+    .filter((v) => v.instanceId !== villain)
+    .forEach((v, i) => {
+      const other = scene.otherVillains?.[i];
+      const damage = other?.damage;
+      if (damage !== undefined) instances[v.instanceId] = { ...instances[v.instanceId]!, damage };
+      for (const code of other?.attachments ?? []) {
+        const pile = encounterDecks[v.encounterDeckId]!;
+        const id = pile.deck.find((each) => state.instances[each]?.cardId === code);
+        if (!id) throw new Error(`scene: no ${code} in ${v.cardId}'s deck`);
+        encounterDecks = {
+          ...encounterDecks,
+          [v.encounterDeckId]: { ...pile, deck: pile.deck.filter((each) => each !== id) },
+        };
+        instances[id] = { ...instances[id]!, faceup: true, attachedTo: v.instanceId };
+        instances[v.instanceId] = {
+          ...instances[v.instanceId]!,
+          attachments: [...instances[v.instanceId]!.attachments, id],
+        };
+      }
+    });
   instances[hero] = {
     ...instances[hero]!,
     damage: scene.hero?.damage ?? 0,
@@ -1128,7 +1194,7 @@ function arrange(state: GameState, scene: Scene): GameState {
     villainArea: [...state.villainArea, ...schemeIds],
     encounterSetAside: gone(state.encounterSetAside),
     encounterDecks: {
-      ...state.encounterDecks,
+      ...encounterDecks,
       [deckId]: { ...piles, deck: encounterDeck, discard: encounterDiscard },
     },
   };

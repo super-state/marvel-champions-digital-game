@@ -15,6 +15,7 @@ import {
   dockOptions,
   dockPrimary,
   dockSecondary,
+  dockTertiary,
   dockTitle,
   element,
   endTurnButton,
@@ -93,6 +94,8 @@ export interface DockView {
   need?: readonly { type: string; paid: boolean }[] | null;
   primary?: DockButton | null;
   secondary?: DockButton | null;
+  /** A third, quieter answer beside Pass ("Not this phase"): most questions have none. */
+  tertiary?: DockButton | null;
   /** Nothing to say or answer: on a wider screen the bar folds away and End Turn waits in the turn corner. */
   idle?: boolean;
 }
@@ -324,6 +327,7 @@ export function paintDock(view: DockView): boolean {
   paintDockCards(view.cards ?? []);
   paintButton(dockPrimary, view.primary);
   paintButton(dockSecondary, view.secondary);
+  paintButton(dockTertiary, view.tertiary);
   paintFeed();
   // A new question takes the keyboard focus so it is read out and answerable from the keyboard.
   const pressing = [dock, turnCorner, railTurn, undoCorner].some((home) => home.contains(document.activeElement));

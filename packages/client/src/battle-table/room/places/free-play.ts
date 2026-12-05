@@ -27,6 +27,7 @@ import {
   moduleName,
   PACK_MODULES,
   recommendedModule,
+  recommendedModules,
   VILLAINS,
   type Difficulty,
   type HeroId,
@@ -144,12 +145,42 @@ const deckName = (hero: HeroId) => `${aspectOf(hero).name} starter deck`;
 const SAVED = "battle-free-play-tray";
 let built: Built = {
   villain: "rhino",
-  modules: [recommendedModule("rhino")],
+  modules: recommendedModules("rhino"),
   difficulty: "standard",
   hero: "spider-man",
 };
+/** The module piece for a scenario that takes none (Breakout): the same card, saying so. */
+function noModulePrint(): HTMLCanvasElement {
+  const [cv, g] = canvas(512, 716);
+  g.fillStyle = "#1e1226";
+  g.fillRect(0, 0, 512, 716);
+  g.strokeStyle = "#e9dcc488";
+  g.lineWidth = 10;
+  g.strokeRect(22, 22, 468, 672);
+  g.fillStyle = "#e9dcc4";
+  g.textAlign = "center";
+  g.font = "900 34px 'Public Sans'";
+  g.fillText("MODULAR SET", 256, 120);
+  g.font = "86px Bangers";
+  g.fillText("NONE", 256, 380);
+  g.font = "600 28px 'Public Sans'";
+  g.fillText("Each villain brings", 256, 470);
+  g.fillText("his own deck", 256, 508);
+  return cv;
+}
+
 /** A module the player picked stays when the villain changes; otherwise it follows the villain's recommended one. */
 let modulePicked = false;
+
+/**
+ * The modules after the villain changed: the recommended one unless the player picked, never any for a scenario that
+ * takes none (Breakout: The Wrecking Crew's four decks are the whole encounter deck), and back to the recommended one
+ * coming away from such a scenario with none in.
+ */
+function modulesFollowVillain() {
+  if (!modulePicked || !recommendedModule(built.villain) || !built.modules.length)
+    built.modules = recommendedModules(built.villain);
+}
 try {
   const saved = JSON.parse(localStorage.getItem(SAVED) ?? "null") as
     | (Omit<Built, "modules"> & { modules?: unknown; module?: unknown; modulePicked?: boolean })
@@ -238,6 +269,7 @@ function villainPrint(id: VillainId): HTMLCanvasElement {
 }
 
 function modulePrint(ids: readonly ModuleId[]): HTMLCanvasElement {
+  if (!ids.length) return noModulePrint();
   const id = ids[0]!;
   const [cv, g] = canvas(512, 716);
   const bg = g.createLinearGradient(0, 0, 512, 716);
@@ -465,6 +497,8 @@ function optionsOf(slot: Slot): Option[] {
       return openVillains().map((v) => ({ value: v.id, label: v.name }));
     case "module":
       // The Core Set's five, then The Green Goblin's four: its box is open on the road from the start (`road.ts`).
+      // A scenario that takes no modular set (Breakout) has none to offer.
+      if (!recommendedModule(built.villain)) return [];
       return [...MODULES, ...PACK_MODULES].map((m) => ({
         value: m.id,
         label: m.name,
@@ -495,9 +529,13 @@ const isIn = (slot: Slot, value: string): boolean =>
 function choose(slot: Slot, value: string) {
   if (slot === "villain") {
     built.villain = value as VillainId;
-    if (!modulePicked) built.modules = [recommendedModule(built.villain)];
+    modulesFollowVillain();
   } else if (slot === "module") {
-    // Each module is a toggle: in, or out again; a game keeps at least one.
+    // Each module is a toggle: in, or out again; a game keeps at least one. A scenario that takes none says so.
+    if (!recommendedModule(built.villain)) {
+      say(`${villainName(built.villain)} takes no modular set: each villain brings his own encounter deck.`);
+      return;
+    }
     const module = value as ModuleId;
     if (built.modules.includes(module)) {
       if (built.modules.length === 1) {
@@ -567,7 +605,7 @@ function paint() {
   summary.textContent = [
     `${heroOf(built.hero).name} vs. ${villainName(built.villain)}`,
     DIFFICULTIES.find((d) => d.id === built.difficulty)!.name,
-    built.modules.map(moduleName).join(" + "),
+    built.modules.length ? built.modules.map(moduleName).join(" + ") : "No modular set",
   ].join(" · ");
 }
 
@@ -668,7 +706,7 @@ export function mountFreePlay() {
       const open = openVillains();
       if (!open.some((v) => v.id === built.villain) && open[0]) {
         built.villain = open[0].id;
-        if (!modulePicked) built.modules = [recommendedModule(built.villain)];
+        modulesFollowVillain();
         paintPiece("villain");
         paintPiece("module");
       }

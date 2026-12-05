@@ -93,6 +93,15 @@ const GOBLIN_SEEDS: readonly number[] = Array.from(
 const GOBLIN_ROTA: readonly VillainId[] = ["risky-business", "mutagen-formula"];
 
 /**
+ * The Wrecking Crew's Breakout with each hero in turn, every third on Expert (BREAKOUT_FUZZ_GAMES; none by default
+ * while the pack is being brought in, `ledgers/wrecking-crew.md`).
+ */
+const BREAKOUT_SEEDS: readonly number[] = Array.from(
+  { length: Number(process.env.BREAKOUT_FUZZ_GAMES ?? 0) },
+  (_, i) => 14000 + i * 61,
+);
+
+/**
  * Free Play's deals: Expert, and the two modules no villain recommends, in turn against each villain and with each hero
  * (FREE_PLAY_FUZZ_GAMES=250 for the deep run).
  */
@@ -1193,6 +1202,24 @@ export function fuzzSlice(slice: number): void {
       results.push(game);
     },
     60_000,
+  );
+
+  test.each(
+    mine(
+      BREAKOUT_SEEDS.map((seed, i) => ({
+        seed,
+        policy: POLICIES[i % POLICIES.length]!,
+        hero: HEROES[i % HEROES.length]!.id,
+        encounter: { ...(i % 3 === 2 ? { difficulty: "expert" as const } : {}), modules: [] },
+      })),
+    ),
+  )(
+    "fuzz game as $hero against Breakout, seed $seed ($policy)",
+    ({ seed, policy, hero, encounter }) => {
+      const game = playGame(seed, policy, "breakout", hero, encounter);
+      results.push(game);
+    },
+    120_000,
   );
 
   test("fuzz summary: no failure kinds outside the known set", () => {
