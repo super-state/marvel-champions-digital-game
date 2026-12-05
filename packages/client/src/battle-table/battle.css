@@ -1599,25 +1599,10 @@ button:focus-visible {
 #menu::backdrop {
   background: rgb(4 7 12 / 72%);
 }
-#menu .eyebrow {
-  justify-content: center;
-}
 #menu h2 {
-  margin: 6px 0 20px;
+  margin: 0 0 20px;
   font: italic 900 26px/1.1 var(--font-ui);
   letter-spacing: -0.01em;
-}
-#menu h2 i {
-  color: var(--text-3);
-  font-weight: 700;
-}
-/* A Free Play game's difficulty and module, under the matchup ("Expert · Legions of Hydra"). */
-#menu h2 .menu-title-note {
-  display: block;
-  margin-top: 4px;
-  color: var(--text-2);
-  font: 700 13px var(--font-ui);
-  letter-spacing: 0.04em;
 }
 /* Label, then two equal choices; the settings stack with their buttons lined up (Sidebar, Sound). */
 .menu-setting {
@@ -1639,6 +1624,33 @@ button:focus-visible {
 .menu-actions {
   display: grid;
   gap: 10px;
+}
+/* Restart's question and Settings are pages of the menu: the menu's own choices give way to the one open
+   (page/menu.ts, `data-panel`). */
+#menu[data-panel] > :not(h2, .menu-panel) {
+  display: none;
+}
+.menu-section {
+  margin: 0;
+  color: var(--text-3);
+  font: 800 11px/1 var(--font-ui);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.menu-section + .menu-setting {
+  margin-top: 14px;
+}
+.menu-back {
+  margin-top: 20px;
+}
+.menu-ask {
+  margin: 0 0 6px;
+  font: 700 16px/1.3 var(--font-ui);
+}
+.menu-ask-note {
+  margin: 0 0 16px;
+  color: var(--text-2);
+  font: 500 14px/1.4 var(--font-ui);
 }
 
 /* ── Reading a revealed card ─────────────────────────────────────────────── */

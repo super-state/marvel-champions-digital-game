@@ -213,10 +213,7 @@ function paintMatchup() {
   const extra = note ? ` · ${note}` : "";
   document.title = `${hero} vs. ${villain}${extra} · Marvel Champions`;
   element("matchup").textContent = `${hero} vs. ${villain}${extra}`;
-  const title = element("menu-title");
-  title.replaceChildren(`${hero} `, Object.assign(document.createElement("i"), { textContent: "vs." }), ` ${villain}`);
-  if (note)
-    title.append(Object.assign(document.createElement("small"), { className: "menu-title-note", textContent: note }));
+  // The menu says only "Paused", never the matchup: it won't fit co-op or more villains (Adam, 2026-12-02).
 }
 
 /** A game has been dealt in this page, so a `?scene=` set-up has had its turn. */
@@ -370,6 +367,10 @@ function deal(kept: InProgress | null = null) {
 
 /** Whether the game on the table is kept in this browser as it is played (`record/in-progress.ts`). */
 let keeping = false;
+/** The game on the table is being kept (Save & quit says so; a set-up or a remote game isn't). */
+export function keepingGame(): boolean {
+  return keeping;
+}
 /** Keeps the game on the table as it stands now, or drops it once it has ended. */
 export function keepGame() {
   if (keeping) keep(capture(model, { version: import.meta.env.VITE_TABLE_VERSION ?? "dev", record: gameSaved }));

@@ -47,7 +47,7 @@ async function throughVillainPhase(page: Page): Promise<string> {
   throw new Error(`The hero's turn never came back:\n${await look(page)}`);
 }
 
-test("the shelf's Klaw box deals Klaw, a reload keeps it, and New game goes back to the shelf for Rhino", async ({
+test("the shelf's Klaw box deals Klaw, a reload keeps it, and Save & quit goes back to the title for Rhino", async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -73,12 +73,13 @@ test("the shelf's Klaw box deals Klaw, a reload keeps it, and New game goes back
   await expect(page).toHaveTitle(/Spider-Man vs\. Klaw/);
   await expect(page.locator("#shelf")).toHaveCount(0);
 
-  // New game goes back to the shelf, where Rhino's box deals Rhino.
+  // Save & quit goes back to the title's menu; Campaign there, where Rhino's box deals Rhino.
   await page.locator("#menu-button").click();
-  await expect(page.locator("#reset")).toHaveText("New game");
-  await expect(page.locator("#reset")).toBeEnabled({ timeout: 15_000 });
-  await page.locator("#reset").click();
+  await expect(page.locator("#menu-quit")).toHaveText("Save & quit");
+  await expect(page.locator("#menu-quit")).toBeEnabled({ timeout: 15_000 });
+  await page.locator("#menu-quit").click();
   await expect(page.locator("#shelf")).toBeVisible({ timeout: 30_000 });
+  await page.locator('#shelf [data-go="campaign"]').click({ timeout: 30_000 });
   await pickCoreScenario(page, "Rhino");
   await page.locator("#shelf-play").click({ timeout: 30_000 });
   await expect(page.locator("#shelf")).toBeHidden({ timeout: 60_000 });

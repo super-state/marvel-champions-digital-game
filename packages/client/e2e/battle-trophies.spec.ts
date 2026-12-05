@@ -150,13 +150,13 @@ test.describe("battle table: trophies and mats", () => {
     await dealNext(page, "rhino");
     await expect(page.locator("#board-viewport")).toHaveAttribute("data-mat", "rhino", { timeout: 30_000 });
 
-    // New game, the default mat chosen at the cabinet, dealt again: the same table draws the new mat.
+    // Save & quit, the default mat chosen at the cabinet, dealt again: the same table draws the new mat.
     await page.locator("#menu-button").click();
-    await expect(page.locator("#reset")).toBeEnabled({ timeout: 15_000 });
-    await page.locator("#reset").click();
-    await at(page, "campaign");
-    await page.keyboard.press("Escape");
+    await expect(page.locator("#menu-quit")).toBeEnabled({ timeout: 15_000 });
+    await page.locator("#menu-quit").click();
     await at(page, "title");
+    await expect(page.getByRole("navigation", { name: "Main menu" })).toBeVisible();
+    await page.waitForTimeout(400);
     await choose(page, /^Trophies & Stats/);
     await at(page, "trophies");
     await room(page).locator('.trophies-mat[data-mat="night"]').click();

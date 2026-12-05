@@ -463,8 +463,15 @@ export function startController(hooks: ControllerHooks): PadController {
     const dialog = openDialog();
     if (dialog) {
       // The game-over screen can't be put away; the menu closes as Resume; a dialog may name its own (`data-pad-back`).
-      if (dialog.id === "menu") clickIfReachable(document.getElementById("menu-resume"));
-      else clickIfReachable(dialog.querySelector<HTMLElement>("[data-pad-back]"));
+      // A page of the menu (Restart's question, Settings) goes back to the menu's choices first.
+      if (dialog.id === "menu") {
+        const panel = (dialog as HTMLElement).dataset.panel;
+        clickIfReachable(
+          document.getElementById(
+            panel === "confirm" ? "menu-restart-no" : panel === "settings" ? "menu-settings-back" : "menu-resume",
+          ),
+        );
+      } else clickIfReachable(dialog.querySelector<HTMLElement>("[data-pad-back]"));
       return;
     }
     // Closing a card's actions hands the focus back to the card (unpinning a card first leaves them open).

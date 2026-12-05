@@ -362,16 +362,3 @@ export async function openRecord(): Promise<void> {
     );
   d.append(close);
 }
-
-/** Adds the record to the game menu: "My record" for a player on the test site, "Record" on any other table. */
-export function addRecordButton(menuActions: Element | null, beforeOpen?: () => void): void {
-  if (!menuActions || !recordHome() || document.getElementById("menu-record")) return;
-  const button = make("button", "btn btn-secondary", profile?.saving ? "My record" : "Record");
-  button.type = "button";
-  button.id = "menu-record";
-  button.onclick = () => {
-    beforeOpen?.();
-    void openRecord();
-  };
-  menuActions.append(button);
-}

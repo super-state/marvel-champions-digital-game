@@ -5,10 +5,10 @@ import { sfx } from "../sound.js";
 import type { VillainId } from "../model.js";
 import type { PlaceId, RoomSetting } from "../room/index.js";
 import { friendLocks, onTestSite, seeAsFriend, seeingAsFriend } from "../access.js";
-import { addRecordButton, lockReason, playerReady, recordHome, shelfDrawn, shelfStale } from "../test-site/player.js";
+import { lockReason, playerReady, recordHome, shelfDrawn, shelfStale } from "../test-site/player.js";
 import { offerPatchNotes } from "../patch-notes/patch-notes.js";
 import { takeNewVersion } from "../test-site/update-check.js";
-import { arena, dockTitle, gameMenu } from "./dom.js";
+import { arena, dockTitle } from "./dom.js";
 import { placeLabels } from "./place-labels.js";
 import {
   chooseFreePlay,
@@ -193,7 +193,6 @@ export async function showShelf(at?: PlaceId) {
 // On the test site the player is known first (their name asked on first open), so the shelf knows what's unlocked.
 // Elsewhere (Adam's dev table, the browser tests) it starts at once, as it always has.
 export function begin() {
-  addRecordButton(document.querySelector("#menu .menu-actions"), () => gameMenu.close());
   // The patch notes the player hasn't read come up over the boxes once they are drawn (patch-notes/).
   // Only there, never over a game (Adam, 2026-11-26): a page dealt straight onto the table (a reload mid-game, Try again
   // on a new version) shows them the next time the boxes come up.

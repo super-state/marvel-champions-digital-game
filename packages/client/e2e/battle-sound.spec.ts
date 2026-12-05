@@ -56,8 +56,10 @@ test("Sound off in the menu silences the table, and stays off after a reload", a
   await page.goto("/battle/?seed=11&scene=defend");
   await expect(page.locator("#end-turn")).toBeEnabled({ timeout: 60_000 });
   await page.locator("#menu-button").click();
+  await page.locator("#menu-settings").click();
   await page.locator('[data-sound="off"]').click();
   await expect(page.locator('[data-sound="off"]')).toHaveAttribute("aria-pressed", "true");
+  await page.locator("#menu-settings-back").click();
   await page.locator("#menu-resume").click();
   await page.evaluate(() => (globalThis.__battleSounds = []));
   await page.locator("#end-turn").click();
@@ -122,6 +124,7 @@ test("a person's browser starts with sound on, and the menu turns it off", async
   await page.goto("/battle/?seed=11&scene=defend");
   await expect(page.locator("#end-turn")).toBeEnabled({ timeout: 60_000 });
   await page.locator("#menu-button").click();
+  await page.locator("#menu-settings").click();
   await expect(page.locator('[data-sound="on"]')).toHaveAttribute("aria-pressed", "true");
   await page.locator('[data-sound="off"]').click();
   await expect(page.locator('[data-sound="off"]')).toHaveAttribute("aria-pressed", "true");

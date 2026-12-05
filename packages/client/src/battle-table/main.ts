@@ -122,8 +122,8 @@ import { discarding, endTurn, pick, toggle } from "./page/picking.js";
 import { dockCards, settled, story } from "./page/dock.js";
 import { defenseQuestionDecline, dockView } from "./page/questions.js";
 import { powersReady, render, useCardAction } from "./page/render.js";
-import { back, captureMoment, paintSound, setSidebarSide } from "./page/menu.js";
-import { begin, showShelf } from "./page/shelf.js";
+import { back, captureMoment, installPauseMenu, paintSound, setSidebarSide } from "./page/menu.js";
+import { begin } from "./page/shelf.js";
 import { studioDemo } from "./page/studio.js";
 // Every button answers a click with a squash, a spring back and a ring of light (design.css `.btn[data-pressed]`),
 // restarted on each click so quick repeated presses each show.
@@ -231,12 +231,8 @@ document.addEventListener(
 undoButton.onclick = () => {
   if (!undoButton.disabled) undoMove();
 };
-// New game goes back to the campaign shelf, to pick a box (Adam, 2026-11-24); Try Again deals the same villain again.
-restart.textContent = "New game";
-restart.onclick = () => {
-  if (gameMenu.open) gameMenu.close();
-  void showShelf("campaign");
-};
+// The menu in a game's order: Resume, Restart (asked first), Settings, Save & quit to the title (page/menu.ts).
+installPauseMenu();
 menuButton.onclick = () => {
   if (!gameMenu.open) gameMenu.showModal();
 };

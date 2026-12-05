@@ -3,7 +3,7 @@ import { expect, test, type Page } from "./battle-test";
 /**
  * The record on a table with no test site behind it (Adam's own): a finished game is kept in this browser's storage,
  * with its facts; a game that earns an achievement says so in a toast over everything (only what that game earned,
- * never one earned before), which goes by itself and leaves the game-over panel open; and the menu's Record lists it all.
+ * never one earned before), which goes by itself and leaves the game-over panel open; and the table's menu has no Record (the room's Trophies & Stats holds it).
  *
  * Nine losses are in the record before the game, so losing this one is the tenth ("Lose 10 games"). An unseeded deal:
  * a seeded one is never saved.
@@ -91,15 +91,11 @@ test("a finished game goes into this browser's record, and the tenth loss earns 
   await expect(toast).toHaveCount(0, { timeout: 15_000 });
   await expect(page.locator("dialog#game-over")).toHaveAttribute("open", "");
 
-  // The menu's Record lists the games and the achievements.
+  // The table's menu has no Record any more (Adam, 2026-12-02): the record is the room's Trophies & Stats.
   await page.locator("#try-again").click();
   await expect(page.locator("dialog#game-over")).not.toHaveAttribute("open", "");
   await page.locator("#menu-button").click();
-  await page.locator("#menu-record").click();
-  const sheet = page.locator("dialog#player-record");
-  await expect(sheet).toContainText("Achievements: 5 of 32");
-  await expect(sheet).toContainText("Keep at it");
-  await expect(sheet.locator(".player-stat").first()).toContainText("11");
+  await expect(page.locator("#menu-record")).toHaveCount(0);
 });
 
 for (const size of [

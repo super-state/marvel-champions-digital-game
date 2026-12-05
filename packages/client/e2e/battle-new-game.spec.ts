@@ -4,7 +4,7 @@ import { pickCoreScenario } from "./campaign-steps.js";
 /**
  * A new game on the 3D battle table clears the whole table (`BattleTable.newGame`). Scene `advanceloss`: the main
  * scheme is two threat short and Advance (the villain schemes) is the next encounter card, so ending the turn loses
- * the game while Advance stands aside beside Rhino. Try again, or New game from the menu, must start a real game from
+ * the game while Advance stands aside beside Rhino. Try again, or Save & quit then a new box, must start a real game from
  * the opening, exactly like a freshly opened table: no card from the lost game left behind, and not the set-up again
  * (no threat already on the scheme).
  */
@@ -113,9 +113,9 @@ test("Try again after losing with Advance standing aside deals a clean table", a
 
 /**
  * Scene `assault`: Assault comes up and Rhino attacks, so Assault stands aside while the player is asked whether to
- * defend. New game from the menu right then must take Assault away too.
+ * defend. Save & quit then a new game right then must take Assault away too.
  */
-test("New game from the menu while a revealed card stands aside deals a clean table", async ({ page }) => {
+test("Save & quit and a new game while a revealed card stands aside deals a clean table", async ({ page }) => {
   test.setTimeout(240_000);
   const fresh = await openingTable(page);
   await openScene(page, "/battle/?seed=11&scene=assault");
@@ -134,10 +134,11 @@ test("New game from the menu while a revealed card stands aside deals a clean ta
   if (!asked) throw new Error(`Assault never stood aside for a question:\n${log.slice(-15).join("\n")}`);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/3-assault-aside.png` });
   await page.locator("#menu-button").click();
-  await expect(page.locator("#reset")).toBeEnabled({ timeout: 15_000 });
-  await page.locator("#reset").click();
-  // New game goes back to the campaign shelf; Rhino's box deals the fresh game.
+  await expect(page.locator("#menu-quit")).toBeEnabled({ timeout: 15_000 });
+  await page.locator("#menu-quit").click();
+  // Save & quit goes back to the title; Campaign, and Rhino's box deals the fresh game.
   await expect(page.locator("#shelf")).toBeVisible({ timeout: 30_000 });
+  await page.locator('#shelf [data-go="campaign"]').click({ timeout: 30_000 });
   await pickCoreScenario(page, "Rhino");
   await page.locator("#shelf-play").click({ timeout: 30_000 });
   await expect(page.locator("#shelf")).toBeHidden({ timeout: 60_000 });
