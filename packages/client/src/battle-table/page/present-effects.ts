@@ -129,7 +129,6 @@ export async function threatStep(beat: Beat, scheme: string, amount: number) {
   });
   setSpot({ glow: [{ id: scheme, tone: "threat" }], cutouts: [scheme], mark: { id: scheme, kind: "threat", amount } });
   placeLabels();
-  stampCard(scheme, "Threat");
   await sleep(reducedMotion() ? 500 : 1300);
 }
 

@@ -13,7 +13,8 @@
  *   Start / Menu        the button that moves the game on (Continue, Play, Keep hand, Defend…); else the menu
  *   View                show or hide the card panel
  *   L3 / R3             your discard pile / the encounter discard pile
- *   hold LT             A Attack · X Thwart · Y Recover · B change form · LB Undo · RB End Turn
+ *   hold LT             the focused card big, to read (`page/zoom.ts`); with it A Attack · X Thwart · Y Recover ·
+ *                       B change form · LB Undo · RB End Turn
  *   hold RT             A / X / Y / B use your other cards' powers and abilities, LB / RB for more
  *   right stick         scroll the table
  *
@@ -91,6 +92,8 @@ export interface ControllerHooks {
   /** Your other cards' powers and abilities usable now, in table order. */
   fieldActions(): readonly PadCardAction[];
   useAction(cardId: string, kind: string): void;
+  /** Show a card big for reading while LT is held (Four, 2026-12-04); null puts it away. */
+  zoom(cardId: string | null): void;
 }
 
 /** What the table can ask of the controller. */
@@ -203,6 +206,7 @@ export function startController(hooks: ControllerHooks): PadController {
   function leave(): void {
     if (!padActive()) return;
     delete root.dataset.input;
+    showZoom(null);
     ring.toggleAttribute("hidden", true);
     chip.hidden = sheet.hidden = true;
     for (const badge of badges.values()) badge.hidden = true;
@@ -675,6 +679,34 @@ export function startController(hooks: ControllerHooks): PadController {
     paintBadges(glyphs, swap);
     paintLegend(glyphs, swap);
     paintSheet(glyphs, swap);
+    paintZoom();
+  }
+
+  /**
+   * Holding LT shows the focused card big (Four, 2026-12-04, on a ROG Xbox Ally: "LT to bring up the hover on a card"):
+   * on a handheld the hover picture is too small to read, or not there at all with the card panel open. It follows the
+   * focus while LT stays held and goes as LT is let go; LT's face buttons still use the hero's powers meanwhile.
+   */
+  let zoomed: string | null = null;
+  function paintZoom(): void {
+    const scope = scopeNow().kind;
+    showZoom(layer === "lt" && (scope === "page" || scope === "menu") ? focusedCard() : null);
+  }
+
+  function showZoom(card: string | null): void {
+    // Each frame while shown, so the card follows the layout (the sheet appearing, the window resized) and its numbers.
+    if (card === null && zoomed === null) return;
+    zoomed = card;
+    hooks.zoom(card);
+  }
+
+  /** The card the focus is on: a card on the table or in the hand, a card offered in the bar, or the one whose actions are open. */
+  function focusedCard(): string | null {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement)) return null;
+    return (
+      active.dataset.card ?? active.dataset.found ?? (menuOpen() && decision.contains(active) ? hooks.menuCard() : null)
+    );
   }
 
   function paintRing(): void {
@@ -781,7 +813,7 @@ export function startController(hooks: ControllerHooks): PadController {
       items.push(
         extra(hint(GAMEPAD_BUTTON.y, "Pin", swap)),
         extra(pair(GAMEPAD_BUTTON.l1, GAMEPAD_BUTTON.r1, "Zones", swap)),
-        extra(hint(GAMEPAD_BUTTON.l2, "Actions", swap)),
+        extra(hint(GAMEPAD_BUTTON.l2, "Zoom · Actions", swap)),
         extra(hint(GAMEPAD_BUTTON.r2, "Abilities", swap)),
       );
     }

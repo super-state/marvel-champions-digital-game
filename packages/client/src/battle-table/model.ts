@@ -2015,7 +2015,14 @@ export class BattleModel {
         // work later in that activation, outside its own frame: it is never idle (Hysteria was stamped "Nothing to do"
         // on Goblin Nation's busiest table, `?scene=goblincrowd`, 2026-11-30, then dealt its boost card).
         const changesActivation = JSON.stringify(ability?.effects ?? null).includes('"kind":"modifyAttack"');
-        if (forced && !changesActivation && ENCOUNTER_TYPES.has(type) && !drones.has(e.instanceId)) {
+        // An ability that only acts "if" something holds (a Wrecking Crew side scheme's "if there is 10 or more threat
+        // here", Breakout's own step-one guard) did not come up with nothing to do when that does not hold: its rule
+        // simply did not apply, as at the table, where nobody says so. Saying "nothing to do" every time threat
+        // landed on a side scheme read as something going wrong (Adam, 2026-12-04).
+        const onlyIf =
+          !!ability?.effects.length &&
+          ability.effects.every((effect) => effect.kind === "if" && !("otherwise" in effect && effect.otherwise));
+        if (forced && !changesActivation && !onlyIf && ENCOUNTER_TYPES.has(type) && !drones.has(e.instanceId)) {
           const rest = events.slice(events.indexOf(e) + 1);
           const QUIET = new Set(["triggerEvent", "abilityUseRecorded", "windowOpened", "targetChosen", "optionChosen"]);
           const open = rest.findIndex((next) => !QUIET.has(next.type));
