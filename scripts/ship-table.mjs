@@ -21,6 +21,11 @@
  *   pnpm table:ship --redeploy   ship the same version again (the build only, no new tag)
  *   pnpm table:check             the release check alone, without shipping (every browser test, 4 at a time)
  *
+ * On GitHub (.github/workflows/ship-table.yml; Adam, 2026-12-09: "an environment it could use to release") the same
+ * script ships from a fresh machine: the git remote is `origin` (`SHIP_REMOTE`), wrangler signs in with the test-site
+ * environment's `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` instead of this PC's login, and `--checked` skips
+ * the release check, which the workflow's own check job has just passed on this commit (refused off GitHub Actions).
+ *
  * The invite key is a Pages secret, set once (and changed to lock out old links; the next deploy picks it up):
  *   node packages/sync-worker/node_modules/wrangler/bin/wrangler.js pages secret put INVITE_KEY
  *     --project-name champions-table   (run from a folder outside the repo)
@@ -51,10 +56,13 @@ import path from "node:path";
 const root = path.resolve(import.meta.dirname, "..");
 const config = path.join(root, "packages/client/wrangler.table.jsonc");
 const versionFile = path.join(root, "packages/client/src/battle-table/test-site/table-version.json");
-const remote = "super-state";
+const remote = process.env.SHIP_REMOTE || "super-state";
 const project = "champions-table";
 const dist = path.join(root, "packages/client/dist");
 const redeploy = process.argv.includes("--redeploy");
+const checked = process.argv.includes("--checked");
+if (checked && process.env.GITHUB_ACTIONS !== "true")
+  fail("--checked is for the GitHub workflow, whose check job ran the release check: run the check here instead");
 
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 function run(cmd, args, env = {}, cwd = root) {
@@ -141,7 +149,9 @@ writeFileSync(
     2,
   ),
 );
-if (!redeploy) {
+if (checked) {
+  console.log(`ship-table: the release check already passed on ${head.slice(0, 9)} in this workflow run`);
+} else if (!redeploy) {
   // Every browser test, on exactly this commit; a pass is remembered, so shipping again after `table:check` is quick.
   console.log(`ship-table: the release check on ${head.slice(0, 9)} (type check, unit tests, every browser test)`);
   run("sh", [".githooks/battle-gate.sh", head], { BATTLE_E2E: "1" });
