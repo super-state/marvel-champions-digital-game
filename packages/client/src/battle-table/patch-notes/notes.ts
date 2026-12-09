@@ -25,6 +25,28 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "0.4.0",
+    title: "Take on the Wrecking Crew",
+    changes: [
+      {
+        kind: "new",
+        text: "Choose Breakout in Free Play to face Wrecker, Thunderball, Piledriver and Bulldozer together. Defeat all four to win.",
+      },
+      {
+        kind: "better",
+        text: "Follow the active counter as it moves between villains. Each side scheme names its owner, and Decks lets you inspect each villain’s discard pile.",
+      },
+      {
+        kind: "better",
+        text: "Watch Tactical Prowess move threat between schemes and Radioactive Buildup turn excess damage into threat on Thunderstruck.",
+      },
+      {
+        kind: "fixed",
+        text: "When two copies of One-Two Punch answer the same attack, the game stops asking for payment once She-Hulk is ready.",
+      },
+    ],
+  },
+  {
     version: "0.3.5",
     title: "Read any card from the controller",
     changes: [
