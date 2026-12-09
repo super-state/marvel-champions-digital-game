@@ -42,6 +42,10 @@ export const PATCH_NOTES: readonly PatchNote[] = [
       },
       {
         kind: "fixed",
+        text: "In Heroes & Decks, picking a hero on a slow display now brings up their Play as button promptly.",
+      },
+      {
+        kind: "fixed",
         text: "When two copies of One-Two Punch answer the same attack, the game stops asking for payment once She-Hulk is ready.",
       },
     ],

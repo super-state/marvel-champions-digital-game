@@ -95,6 +95,21 @@ test.describe("battle table: Heroes & Decks at the bench", () => {
     expect(look).toMatch(/Carol Danvers/);
   });
 
+  test("one delayed frame lands the selected box and focuses its card", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+    await page.goto("/battle/?room=decks");
+    await at(page, "decks");
+    await page.clock.pauseAt(new Date("2026-01-01T00:10:00Z"));
+
+    const bench = room(page).locator('[data-for="decks"]');
+    await bench.getByRole("button", { name: "Captain Marvel", exact: true }).press("Enter");
+    await expect(bench.locator(".bench-card")).toHaveClass(/bench-waiting/);
+    // Deliver one animation frame after the half-second pull, as on a busy renderer.
+    await page.clock.fastForward(750);
+    await expect(bench.getByRole("button", { name: "Play as Captain Marvel" })).toBeFocused();
+  });
+
   test("the search, the sorts, favourites, and a hero not on the table yet", async ({ page }) => {
     await page.goto("/battle/?room=decks");
     await at(page, "decks");
