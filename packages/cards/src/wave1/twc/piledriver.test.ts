@@ -1,5 +1,6 @@
 import {
   cannotLeavePlay,
+  characterProfile,
   notDefeatedWithoutThreat,
   schemeThreatDestination,
   villainOf,
@@ -15,7 +16,7 @@ import {
   stackEncounterDeck,
   toHero,
 } from "../../testing/harness.js";
-import { withActive } from "../../testing/staging.js";
+import { driveEvents, withActive } from "../../testing/staging.js";
 import { wave1Scenario } from "../setup.js";
 import { runTwc, startTwcGame, TWC_DEPS } from "./testing.js";
 
@@ -71,15 +72,29 @@ describe("Escape Plan (07043)", () => {
 });
 
 describe("Pummel (07044)", () => {
-  it("When Revealed (Hero): Piledriver attacks you, harder while tough", () => {
-    let state = withActive(spiderManVsBreakout(), piledriverId(spiderManVsBreakout()));
-    const heroId = identityOf(state, P1);
-    state = patchInstance(state, heroId, { exhausted: false });
+  it.each([
+    { form: "hero", tough: 0 },
+    { form: "hero", tough: 1 },
+    { form: "alter-ego", tough: 0 },
+    { form: "alter-ego", tough: 1 },
+  ])("Piledriver gets the bonus only on Pummel's activation ($form, $tough tough)", ({ form, tough }) => {
+    let state = spiderManVsBreakout();
+    const villain = piledriverId(state);
+    state = withActive(state, villain);
+    state = patchInstance(state, villain, { statuses: { ...inst(state, villain).statuses, tough } });
     state = patchInstance(state, pileItOnId(state), { threat: 8 });
-    const before = inst(state, heroId).damage;
-    state = stackEncounterDeck(state, "07044");
-    state = play(state, toHero(), endTurn());
-    expect(inst(state, heroId).damage).toBeGreaterThan(before);
+    state = stackEncounterDeck(state, "07037", "07044", "07035");
+    const profile = characterProfile(state, villain, TWC_DEPS)!;
+    const { events } = driveEvents(TWC_DEPS, state, ...(form === "hero" ? [toHero()] : []), endTurn());
+    const activations = events.flatMap((e) =>
+      e.type === "attackResolved" && e.enemyInstanceId === villain
+        ? [e.baseAtk]
+        : e.type === "schemeResolved" && e.enemyInstanceId === villain
+          ? [e.baseSch]
+          : [],
+    );
+    const printed = form === "hero" ? profile.atk! : profile.sch!;
+    expect(activations).toEqual([printed, printed + 2 * tough]);
   });
 });
 

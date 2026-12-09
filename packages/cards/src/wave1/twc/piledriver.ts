@@ -30,7 +30,6 @@ import {
   ifElse,
   ifThen,
   isHero,
-  modifyAttack,
   named,
   not,
   placeThreat,
@@ -232,16 +231,19 @@ export const PILEDRIVER_SET = defineAbilities({
     ifThen(hasStatus(theVillain, "tough"), placeThreat(2, signatureSideSchemeOf(theVillain)), giveTough(theVillain)),
   ),
 
-  // Pummel — When Revealed (Alter-Ego): Piledriver schemes. If Piledriver is tough, he gets +2 SCH for this
-  // activation.
+  // Pummel — Piledriver gets +2 on this activation if tough after its interrupts (FFG ruling #147, Feb 15 2024).
   "07044.when-revealed-alter-ego": whenRevealedAlterEgo(
-    enemyScheme(named("Piledriver")),
-    ifThen(hasStatus(named("Piledriver"), "tough"), modifyAttack({ threatBonus: 2 })),
+    enemyScheme(named("Piledriver"), {
+      schBonus: ifElse(hasStatus(named("Piledriver"), "tough"), 2, 0),
+      bonusAfterInterrupts: true,
+    }),
   ),
-  // When Revealed (Hero): Piledriver attacks you. If Piledriver is tough, he gets +2 ATK for this activation.
   "07044.when-revealed-hero": whenRevealedHero(
-    enemyAttack(named("Piledriver"), { against: you }),
-    ifThen(hasStatus(named("Piledriver"), "tough"), modifyAttack({ atkBonus: 2 })),
+    enemyAttack(named("Piledriver"), {
+      against: you,
+      atkBonus: ifElse(hasStatus(named("Piledriver"), "tough"), 2, 0),
+      bonusAfterInterrupts: true,
+    }),
   ),
 
   // Uncanny Resilience — When Revealed: Remove each stunned and confused status card from each villain. If no
