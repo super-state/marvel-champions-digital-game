@@ -313,7 +313,7 @@ function choiceView(choice: Choice): DockView {
     title: heading,
     need: spendMeter?.need ?? null,
     // Guard keeping the villain out of reach says so under the question (`BattleChoice.guard`).
-    help: choice.guard ? (choice.explanation ?? null) : (asked?.help ?? null),
+    help: choice.targetHelp ?? (choice.guard ? (choice.explanation ?? null) : (asked?.help ?? null)),
     options: listed.map((option) => ({
       id: option.id,
       label: option.label,

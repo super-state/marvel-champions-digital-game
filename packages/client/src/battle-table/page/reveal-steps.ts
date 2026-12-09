@@ -21,7 +21,7 @@ import {
 import { displayedHand, dockFocus, state } from "./state.js";
 import { placeLabels } from "./place-labels.js";
 import { table } from "./deal.js";
-import { nameOf, threatOnArrival } from "./game-view.js";
+import { encounterDiscards, nameOf, threatOnArrival } from "./game-view.js";
 import { feedLineOf, floats, narrate, stampCard } from "./present-effects.js";
 
 /** A revealed encounter card waiting on Continue: the table blurs around it. */
@@ -29,20 +29,26 @@ export let revealFocus: string | null = null;
 /** Cards turned up off the top of the deck (Black Cat's discard): the table blurs around them while they are dealt with. */
 export let rowFocus: string[] = [];
 
-/** Threat stopped at a scheme becomes a damage token there, then flies across to the hero who takes it. */
-export async function convertThreat(scheme: string, target: string, amount: number) {
+/** A numbered token travels between two cards, changing colour and symbol for damage/threat conversions. */
+export async function flyToken(
+  source: string,
+  target: string,
+  amount: number,
+  start: "threat" | "damage",
+  end: "threat" | "damage",
+) {
   const projected = table?.anchors();
-  const from = projected?.find((a) => a.id === scheme);
+  const from = projected?.find((a) => a.id === source);
   const to = projected?.find((a) => a.id === target);
   if (!from || !to || reducedMotion()) return;
   const token = make("div", "convert-token");
-  token.append(icon("threat"), make("b", "", String(amount)));
+  token.dataset.kind = start;
+  token.append(icon(start), make("b", "", String(amount)));
   token.style.left = from.x + "px";
   token.style.top = from.y + "px";
   stage.append(token);
   const dx = to.x - from.x;
   const dy = to.y - from.y;
-  // Appears as threat on the scheme, turns red, then arcs over to the hero.
   const appear = token.animate(
     [
       { transform: "scale(.3)", opacity: 0 },
@@ -53,9 +59,11 @@ export async function convertThreat(scheme: string, target: string, amount: numb
   );
   await appear.finished;
   await sleep(160);
-  token.dataset.kind = "damage";
-  token.replaceChildren(icon("damage"), make("b", "", String(amount)));
-  await sleep(260);
+  if (start !== end) {
+    token.dataset.kind = end;
+    token.replaceChildren(icon(end), make("b", "", String(amount)));
+    await sleep(260);
+  }
   sfx.play("whoosh");
   const fly = token.animate(
     [
@@ -217,7 +225,7 @@ export function leaveEncounter(id: string, upcoming: readonly Beat[]): "landed" 
     return "landed";
   }
   const leaves = upcoming.findIndex((beat) => beat.encounterResolved === id);
-  const discarded = state.encounterDiscard.some((c) => c.id === id);
+  const discarded = encounterDiscards().some((c) => c.id === id);
   // An obligation answered in the turn bar leaves on a beat of its own too, once its answer has played out: to the
   // encounter discard pile, or off the table when it is removed from the game (Eviction Notice).
   const leavesPlay = upcoming.some((beat) => beat.leftPlay === id);
@@ -261,11 +269,20 @@ export async function revealMilled(beat: Beat, next: Beat | undefined) {
     }
   }
   narrate(beat, feedLineOf(beat));
+  // There is only one physical encounter stack. Name an off-table mill and leave that stack alone.
+  if (beat.offTableMill) {
+    if (beat.offTableMill.fromVisibleDeck) {
+      const count = element("encounter-count");
+      count.textContent = String(Math.max(0, Number(count.textContent) - milled.length));
+    }
+    await sleep(reducedMotion() ? 150 : 700);
+    return;
+  }
   const cards = milled.flatMap((id) => {
     const card =
       state.discard.find((c) => c.id === id) ??
       state.hand.find((c) => c.id === id) ??
-      state.encounterDiscard.find((c) => c.id === id) ??
+      encounterDiscards().find((c) => c.id === id) ??
       state.enemyCards.find((c) => c.id === id);
     return card ? [card] : [];
   });

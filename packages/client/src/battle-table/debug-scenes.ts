@@ -30,12 +30,14 @@ interface Scene {
    * Each other villain in play (Breakout's three besides Wrecker), in the scenario's order: damage on him, and cards
    * from his own encounter deck attached to him (Distracting Taunts on Piledriver).
    */
-  otherVillains?: { damage?: number; attachments?: string[] }[];
+  otherVillains?: { damage?: number; attachments?: string[]; schemeThreat?: number; encounterTop?: string[] }[];
   /** Dealt for whichever hero the address or the bench chose, not Spider-Man: it uses none of his cards. */
   anyHero?: true;
   /** Goes on the record like a real game when the address also says `&record=1` (the driven win's browser test). */
   recorded?: true;
   mainThreat?: number;
+  /** Starting threat on each villain’s existing signature side scheme. */
+  signatureThreat?: number;
   /** Player cards in play (allies, supports, upgrades). */
   play?: Placement[];
   /** Minions engaged with the hero. */
@@ -970,11 +972,33 @@ const SCENES: Record<string, Scene> = {
     hero: { form: "hero" },
     hand: ["01061"],
   },
+  /** Thunderball attacks Black Cat with Radioactive Buildup, then reveals Tactical Prowess from his deck. */
+  breakoutthunderball: {
+    scenario: "breakout",
+    hero: { form: "hero" },
+    play: [{ code: "01002" }],
+    otherVillains: [{ schemeThreat: 7, attachments: ["07022"], encounterTop: ["07030", "07031", "07023"] }],
+    hand: ["01007", "01008", "01087", "01088", "01089", "01090"],
+  },
   /** Breakout with Distracting Taunts on Piledriver: an attack can only go to him, and the pick says why. */
   breakouttaunts: {
     scenario: "breakout",
     hero: { form: "hero" },
     otherVillains: [{}, { attachments: ["07035"] }],
+  },
+  /** All four schemes will cross 10 during step one, then tie at 3 for the active counter. */
+  breakoutthresholds: {
+    scenario: "breakout",
+    hero: { form: "hero" },
+    signatureThreat: 9,
+    play: [{ code: "01092" }],
+    hand: ["01007", "01008", "01087", "01088", "01089", "01090"],
+  },
+  /** End the turn to reveal Held Hostage on the active villain's scheme. */
+  breakouthostage: {
+    scenario: "breakout",
+    hero: { form: "hero" },
+    encounterTop: ["07008", "07005"],
   },
   /** Breakout with two minions engaged as well: the other villains share the enemies' row with them. */
   breakoutminions: {
@@ -1121,6 +1145,20 @@ function arrange(state: GameState, scene: Scene): GameState {
       const other = scene.otherVillains?.[i];
       const damage = other?.damage;
       if (damage !== undefined) instances[v.instanceId] = { ...instances[v.instanceId]!, damage };
+      if (other?.schemeThreat !== undefined && v.signatureSideSchemeId) {
+        const scheme = v.signatureSideSchemeId;
+        instances[scheme] = { ...instances[scheme]!, threat: other.schemeThreat };
+      }
+      if (other?.encounterTop) {
+        const pile = encounterDecks[v.encounterDeckId]!;
+        const deck = [...pile.deck];
+        const top = other.encounterTop.map((code) => {
+          const index = deck.findIndex((id) => state.instances[id]?.cardId === code);
+          if (index < 0) throw new Error(`scene: no ${code} in ${v.cardId}'s deck`);
+          return deck.splice(index, 1)[0]!;
+        });
+        encounterDecks = { ...encounterDecks, [v.encounterDeckId]: { ...pile, deck: [...top, ...deck] } };
+      }
       for (const code of other?.attachments ?? []) {
         const pile = encounterDecks[v.encounterDeckId]!;
         const id = pile.deck.find((each) => state.instances[each]?.cardId === code);
@@ -1142,6 +1180,11 @@ function arrange(state: GameState, scene: Scene): GameState {
     statuses: { ...instances[hero]!.statuses, ...scene.hero?.statuses },
     ...(scene.hero?.exhausted ? { exhausted: true } : {}),
   };
+  if (scene.signatureThreat !== undefined) {
+    for (const { signatureSideSchemeId: id } of state.villains) {
+      if (id) instances[id] = { ...instances[id]!, threat: scene.signatureThreat };
+    }
+  }
   const main = state.mainScheme.instanceId;
   if (scene.mainThreat !== undefined) instances[main] = { ...instances[main]!, threat: scene.mainThreat };
   const gone = (list: readonly InstanceId[]) => list.filter((id) => !used.has(id));

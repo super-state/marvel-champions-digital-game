@@ -28,7 +28,7 @@ Deadpool is on the table.
 
 **Audits:** none yet.
 
-## What the table sees today (a probe, 2026-12-04)
+## Initial board probe (2026-12-04)
 
 Breakout added to `VILLAINS` in a scratch test only, dealt, and two villain phases driven under the watcher:
 
@@ -42,7 +42,7 @@ Breakout added to `VILLAINS` in a scratch test only, dealt, and two villain phas
 - The four side schemes are drawn, with their threat, but nothing says whose each one is.
 - A boost card discarded after Mystical Link was credited to Mystical Link's threat beat (borrowed).
 
-## What the pack brings that the table has never shown
+## Presentation requirements at the initial board probe
 
 From `new-mechanics.sh packages/cards/src/wave1/twc` (against Core and Green Goblin), plus `scenarios.ts` and the
 cards' text.
@@ -96,11 +96,52 @@ cards' text.
   - Seen once, to check: after the page reloaded mid-game (a code change), the restored game had paid for Mockingbird
     with Nick Fury instead of The Power of Justice.
 
+## Playtest follow-up (2026-12-09)
+
+- Breakout 1B now resolves after step one even when Great Responsibility replaces all the main-scheme threat.
+  The regression gives Thunderball the highest-threat scheme, spends Great Responsibility, then checks all four
+  schemes and the active counter before the attack.
+- Pummel uses Piledriver's Tough status for the bonus on its own activation. Chaos in the Prison checks for surge
+  after the upgrade discard. See the [FFG Wrecking Crew rulings](../../../../docs/rulings/rrg-1-0-to-1-4/14-wrecking-crew.md).
+- The board groups the four villains in fixed slots, marks the active villain, and names the owner on each
+  signature scheme's threat count. Held Hostage's lock explains its restriction on thwarting. On a 390 × 844
+  portrait board the leftmost threat labels originally fell outside the viewport. The layout now keeps them in view.
+- The Decks control lists every villain's remaining deck count and face-up discards. The mat uses a single physical
+  stack for the active encounter deck. Dealing from a different villain's deck still uses that shared position.
+- The simultaneous threshold scene (`?scene=breakoutthresholds&seed=7`) starts all four signature schemes at 9.
+  End the turn and discard Spider-Tracer. All four threat pills reach 3, and the first player chooses which villain
+  takes the active counter. Below 10, these four conditional effects correctly do nothing.
+- In the staged Thunderball round, Radioactive Buildup converts the attack's 4 excess damage on Black Cat
+  to threat on Thunderstruck. Tactical Prowess then moves 3 threat from Thunderstruck to Day of Reckoning.
+  The board names the source and destination, and Day of Reckoning triggers at 10 and resets to 3.
+- Get Wrecked! exposed a missing boost at the defense prompt. On Standard, deal Spider-Man seed 10, switch to
+  hero form, end the turn, and decline to defend Wrecker. Piledriver attacks while Wrecker holds the counter.
+  A fresh and a restored defense prompt should show Piledriver's boost on him.
+- Tested all 24 elimination orders on Standard, Expert and Extreme in staged engine endgames. Extreme kept each
+  villain's side scheme and its threat when moving from A to B. Free Play offers Standard and Expert.
+- Free Play can switch from Breakout to Rhino and back, then deal all four villains without a modular set.
+  The scenario tray now gets Breakout's scan from the same catalog as the shelf.
+- Exercised 46 encounter card codes from their owners' decks in both hero and alter-ego form (92 targeted reveals).
+  Mystical Link gave Thunderball +3 ATK in an extra attack. The regression checks that Wrecker gets the bonus
+  and Thunderball deals only his own 1 damage. Four presentation warnings concern attribution of the boost
+  discard after Mystical Link's choice.
+- Played a controlled four-villain finish in Chromium, including nonactive targets. The victory screen named
+  The Wrecking Crew. Three of 16 freshly dealt Captain Marvel and She-Hulk games defeated three villains and
+  continued against the fourth. All 16 ended in a loss (9 knockouts, 7 main-scheme losses).
+- Played 120 distinct deals with the automated 3D table player (80 Standard and 40 Expert, five starter heroes).
+  All reached a loss: 82 player defeats and 38 completed main schemes, across 8,340 moves. Replayed the 12-deal
+  group containing the payment failure after fixing it: 1,039 moves without a failure.
+- The long run flagged an impossible One-Two Punch payment on seed 19612. A focused reproduction using two copies
+  confirmed that queued events could ask for payment after resolving the first copy had readied She-Hulk, even
+  when the second copy had already been spent. The fix rechecks the event before payment.
+- Rechecked the reported Mockingbird payment in a fresh deal with Nick Fury and The Power of Justice in hand.
+  Restoring during payment preserved the selected resource. After paying, restoring again left Nick Fury in hand.
+
 ## Open
 
-Everything above. The order that makes sense: the four-villain layout (sketched in a debug scene and shown to Adam
-before building), then the active counter, then the four decks, then the scheme rules, then the card-by-card audit
-(`deck-audit-wrecking-crew-*.test.ts`) and the watcher's lists.
+The shared physical encounter stack and the four Mystical Link discard-attribution warnings remain. The
+sweep exercised all encounter cards as reveals. It did not exercise every possible boost, standing ability,
+and player response in every game state.
 
 ## Done?
 

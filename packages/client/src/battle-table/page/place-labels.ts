@@ -550,5 +550,5 @@ function spreadTablePlates(
     box(table!.encounterAnchor()),
     ...(state.encounterDiscard.length ? [box(table!.encounterDiscardAnchor())] : []),
   ];
-  return spreadPlates(plates, obstacles);
+  return spreadPlates(plates, obstacles, stage.clientWidth);
 }

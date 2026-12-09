@@ -10,6 +10,8 @@ import {
   RESOURCE_TYPES,
   applyCommand,
   activeEncounterDeck,
+  activeEncounterDeckId,
+  encounterDeckOf,
   activeAbilityRefs,
   attackForbiddenBy,
   canAttack,
@@ -45,6 +47,7 @@ import {
   villainStageOf,
   type Command,
   type GameEvent,
+  type EncounterDeckId,
   type GameState,
   type InstanceId,
   type LegalAction,
@@ -210,6 +213,16 @@ const optionLabelOf: typeof printedOptionLabelOf = (state, option) =>
     ? DRONE_NAME
     : printedOptionLabelOf(state, option);
 
+/** A mill that the single visible encounter stack cannot animate at both ends. */
+export function offTableMill(state: GameState, active: EncounterDeckId, from: EncounterDeckId, to: EncounterDeckId) {
+  if (from === active && to === active) return undefined;
+  const ownerName = (id: EncounterDeckId) => {
+    const owner = state.villains.find((v) => v.encounterDeckId === id);
+    return owner ? faceUpName(state, owner.instanceId) : "Encounter";
+  };
+  return { source: ownerName(from), destination: ownerName(to), fromVisibleDeck: from === active };
+}
+
 export interface BattleCard {
   attachedTo?: string | null;
   id: string;
@@ -244,6 +257,8 @@ export interface BattleCard {
    * lock, and a thwart never offers it.
    */
   threatLock?: string;
+  /** The villain whose signature scheme carries this threat. */
+  schemeOwner?: string;
   /**
    * On a side scheme with a crisis icon (printed or gained): while it is in play, player cards can't remove threat from
    * the main scheme (RRG 1.8 "Crisis Icon", p. 14). Its plate wears the crisis icon, it is called out "Crisis" as it
@@ -424,6 +439,8 @@ export interface BattleChoice {
   id: string;
   prompt: string;
   explanation?: string;
+  /** A short instruction displayed while the player picks a target on the table. */
+  targetHelp?: string;
   sourceTitle?: string;
   offers?: { id: string; cardId: string; question: string; effect: string | null }[];
   /** What a reaction window is about: the card it touches and the amount at stake, before (interrupt) or after. */
@@ -621,6 +638,7 @@ export interface BattleBeat {
    * discarded", Secret Rendezvous's "until a minion"): turned up off the encounter deck, then to its discard pile.
    */
   encounterMilled?: string[];
+  offTableMill?: ReturnType<typeof offTableMill>;
   /** Cards from the hand put facedown under a card (Highway Robbery's When Revealed), and that card. */
   tucked?: { ids: string[]; host: string; count: number };
   /** The cards this beat moves out of the hand (`tucked`, `handDiscard`) were picked at random. */
@@ -641,6 +659,8 @@ export interface BattleBeat {
   acceleration?: number;
   /** Overkill: damage past a defeated minion spilling onto `to`. */
   overkill?: { to: string; amount: number };
+  /** A number travels to a scheme, from another scheme or from the character that took the excess hit. */
+  threatTransfer?: { from: string; to: string; amount: number; kind: "threat" | "damage" };
   /** A cost discount waiting for the next card played (Helicarrier), from `source` when a card's ability gave it. */
   discount?: { amount: number; source: string | null };
   /** An effect that needed something to choose and found nothing (Spider-Tracer with no scheme in play). */
@@ -691,6 +711,8 @@ export interface BattleBeat {
     /** It belongs to a nemesis set. */
     nemesis?: true;
   };
+  /** The active counter passes between two villains, in engine event order. */
+  activeCounter?: { from: string; to: string; pile?: { count: number; discard: BattleCard[] } };
   /** A revealed encounter card that has fully resolved going to the encounter discard pile (Assault, after its attack). */
   encounterResolved?: string;
   actor?: string | null;
@@ -717,6 +739,8 @@ export interface BattleSnapshot {
   deckCount: number;
   encounterCount: number;
   encounterDiscard: BattleCard[];
+  /** Public information from each personal encounter deck, in scenario order. */
+  encounterPiles?: { villainId: string; name: string; defeated: boolean; count: number; discard: BattleCard[] }[];
   facedownEncounters: readonly string[];
   /** The facedown boost cards waiting beside their enemies, until an activation turns them up. */
   facedownBoosts: readonly { id: string; enemy: string }[];
@@ -1806,6 +1830,7 @@ export class BattleModel {
     }
     const drawn = events.flatMap((event) => (event.type === "cardDrawn" ? [event.instanceId] : []));
     let enemy = this.#game.step.phase === "villain";
+    let displayedDeck = activeEncounterDeckId(this.#game);
     // Facedown Drones, from before this move or put into play during it: each is "Drone" in every line until it is
     // defeated, even when it is already faceup in the discard pile by the end of the move (it attacks, then dies to
     // the answer, all in one villain phase).
@@ -2105,7 +2130,29 @@ export class BattleModel {
 
       let text: string | undefined;
       let actor: InstanceId | null = null;
-      if (e.type === "cardDrawn") {
+      if (e.type === "activeVillainChanged") {
+        const incoming = result.state.villains.find((v) => v.instanceId === e.to);
+        if (incoming) displayedDeck = incoming.encounterDeckId;
+        this.#beats.push({
+          enemy: true,
+          text:
+            e.reason === "activeVillainDefeated"
+              ? `${name(e.from)} is defeated. ${name(e.to)} takes the active counter.`
+              : `Move the active counter from ${name(e.from)} to ${name(e.to)}`,
+          activeCounter: {
+            from: e.from,
+            to: e.to,
+            ...(e.encounterPile
+              ? {
+                  pile: {
+                    count: e.encounterPile.count,
+                    discard: e.encounterPile.discard.map((id) => this.#shownCard(id)).reverse(),
+                  },
+                }
+              : {}),
+          },
+        });
+      } else if (e.type === "cardDrawn") {
         const last = this.#beats.at(-1);
         if (last?.draw) last.draw.push(e.instanceId);
         else this.#beats.push({ text: "Draw into hand", enemy, draw: [e.instanceId] });
@@ -2367,12 +2414,19 @@ export class BattleModel {
           });
       } else if (e.type === "cardMoved" && e.from.kind === "encounterDeck" && e.to.kind === "encounterDiscard") {
         const last = this.#beats.at(-1);
-        if (last?.encounterMilled) last.encounterMilled.push(e.instanceId);
+        const route = offTableMill(result.state, displayedDeck, e.from.deckId, e.to.deckId);
+        if (
+          last?.encounterMilled &&
+          last.offTableMill?.source === route?.source &&
+          last.offTableMill?.destination === route?.destination
+        )
+          last.encounterMilled.push(e.instanceId);
         else
           this.#beats.push({
             enemy,
             text: "Discard from the top of the encounter deck",
             encounterMilled: [e.instanceId],
+            ...(route ? { offTableMill: route } : {}),
             ...(resolving ? { millSource: millSourceOf(resolving) } : {}),
           });
       } else if (e.type === "cardMoved" && e.from.kind === "hand" && e.to.kind === "tucked") {
@@ -2445,6 +2499,13 @@ export class BattleModel {
           actor: e.schemeInstanceId ?? result.state.mainScheme.instanceId,
           text: `${added ? "+1" : "−1"} acceleration token (${e.total} in all)`,
           acceleration: e.total,
+        });
+      } else if (e.type === "excessDamageAsThreat") {
+        this.#beats.push({
+          enemy,
+          actor: e.sourceInstanceId,
+          text: `${name(e.sourceInstanceId)}’s ${e.amount} excess damage to ${name(e.targetInstanceId)} becomes threat on ${schemeName(e.schemeInstanceId)}`,
+          threatTransfer: { from: e.targetInstanceId, to: e.schemeInstanceId, amount: e.amount, kind: "damage" },
         });
       } else if (e.type === "overkillSpilled") {
         this.#beats.push({
@@ -2658,14 +2719,25 @@ export class BattleModel {
         });
       } else if (e.type === "threatPlaced" || e.type === "threatRemoved") {
         const placed = e.type === "threatPlaced";
+        const from = placed ? e.movedFromSchemeId : undefined;
+        const scheme = schemeName(e.schemeInstanceId);
+        let description = `Remove ${e.amount} threat from ${scheme}`;
+        if (from) {
+          const action = e.sourceInstanceId ? name(e.sourceInstanceId) + " moves" : "Move";
+          description = `${action} ${e.amount} threat from ${schemeName(from)} to ${scheme}`;
+        } else if (placed) {
+          description =
+            e.sourceInstanceId && e.sourceInstanceId !== e.schemeInstanceId
+              ? `${name(e.sourceInstanceId)} places ${e.amount} threat on ${scheme}`
+              : `${scheme} gains ${e.amount} threat`;
+        }
         this.#beats.push({
           enemy,
           actor: e.sourceInstanceId ?? e.schemeInstanceId,
-          text: placed
-            ? e.sourceInstanceId && e.sourceInstanceId !== e.schemeInstanceId
-              ? `${name(e.sourceInstanceId)} places ${e.amount} threat on ${schemeName(e.schemeInstanceId)}`
-              : `${schemeName(e.schemeInstanceId)} gains ${e.amount} threat`
-            : `Remove ${e.amount} threat from ${schemeName(e.schemeInstanceId)}`,
+          ...(from
+            ? { threatTransfer: { from, to: e.schemeInstanceId, amount: e.amount, kind: "threat" } as const }
+            : {}),
+          text: description,
           threat: {
             scheme: e.schemeInstanceId,
             delta: placed ? e.amount : -e.amount,
@@ -2765,7 +2837,10 @@ export class BattleModel {
         .map((id) => cardOf(result.state, id as InstanceId)?.name ?? "a card")
         .join(", ");
       const by = beat.millSource ? `${beat.millSource.by ?? name(beat.millSource.card as InstanceId)}: d` : "D";
-      beat.text = `${by}iscard ${count === 1 ? "the top card" : `the top ${count} cards`} of the encounter deck (${names})`;
+      const source = beat.offTableMill ? `${beat.offTableMill.source}’s encounter deck` : "the encounter deck";
+      beat.text = `${by}iscard ${count === 1 ? "the top card" : `the top ${count} cards`} of ${source} (${names})`;
+      if (beat.offTableMill && beat.offTableMill.destination !== beat.offTableMill.source)
+        beat.text += ` to ${beat.offTableMill.destination}’s discard pile`;
     }
     // The attack waits on a question (whether to defend): it is aimed now, as the question asks. With no question
     // waiting, the attack never came (Norman Osborn's was replaced by his infamy interrupt): nothing to aim.
@@ -2955,7 +3030,9 @@ export class BattleModel {
     const player = state.players[0]!;
     const hero = player.identity.instanceId;
     if (threatCannotBeRemoved(state, TABLE_DEPS, id, true, player.playerId, hero, [hero]))
-      return "Threat cannot be removed from this scheme";
+      return threatCannotBeRemoved(state, TABLE_DEPS, id, false, player.playerId, hero, [hero])
+        ? "Threat cannot be removed from this scheme"
+        : "Threat cannot be removed by thwarting this scheme";
     if (id !== state.mainScheme.instanceId) return null;
     const [crisis] = this.#crisisSchemes();
     return crisis ? `Crisis: no threat comes off the main scheme while ${faceUpName(state, crisis)} is in play` : null;
@@ -3003,6 +3080,8 @@ export class BattleModel {
       this.#actions.illegal.find((entry) => entry.action.kind === "playCard" && entry.action.instanceId === id);
     const instance = getInstance(state, id);
     const lock = card?.type === "main_scheme" || card?.type === "side_scheme" ? this.#threatLock(id) : null;
+    const schemeOwner =
+      card?.type === "side_scheme" ? state.villains.find((v) => v.signatureSideSchemeId === id) : undefined;
     const showAsFullCard =
       card?.type === "upgrade" &&
       (card.keywords.some((keyword) => keyword.name === "uses") ||
@@ -3067,6 +3146,7 @@ export class BattleModel {
             ? playerReason(card, blocked.message)
             : null,
       ...(lock ? { threatLock: lock } : {}),
+      ...(schemeOwner ? { schemeOwner: faceUpName(state, schemeOwner.instanceId) } : {}),
       ...(card?.type === "side_scheme" && iconsOn(state, TABLE_DEPS, id, "crisis") > 0
         ? { crisis: true as const }
         : {}),
@@ -3160,6 +3240,21 @@ export class BattleModel {
     const villain = state.villains.find((v) => v.instanceId === state.activeVillainId) ?? state.villains[0]!;
     const inPlay = state.villains.filter((v) => !v.defeated && state.instances[v.instanceId]);
     const rivals = inPlay.filter((v) => v !== villain).map((v) => v.instanceId);
+    const discardCards = (ids: readonly InstanceId[]) =>
+      ids.map((id) => ({ ...this.#card(id), art: artFor(cardOf(state, id), { kind: "front" })?.url ?? "" })).reverse();
+    const encounterPiles =
+      new Set(state.villains.map((v) => v.encounterDeckId)).size > 1
+        ? state.villains.map((v) => {
+            const pile = encounterDeckOf(state, v.encounterDeckId);
+            return {
+              villainId: v.instanceId,
+              name: faceUpName(state, v.instanceId),
+              defeated: v.defeated,
+              count: pile.deck.length,
+              discard: discardCards(pile.discard),
+            };
+          })
+        : undefined;
     const priced = this.#priced();
     // "Spend X [energy] resources →" (Energy Channel): X is what is paid, so more can always go in, of that type.
     const spendX =
@@ -3261,6 +3356,10 @@ export class BattleModel {
         ? faceUpName(state, boostSource.instanceId)
         : null;
     const trigger = pending && triggerWindowContextOf(state, pending, player.playerId, TABLE_DEPS);
+    const activeCounterTie =
+      pending?.prompt.kind === "chooseTarget" &&
+      ((pending.prompt.slot === "_nextActiveVillain" && state.villains.some((v) => v.signatureSideSchemeId)) ||
+        (pending.prompt.slot === "twc-villain-pick" && panel?.instanceId === state.mainScheme.instanceId));
     const costDiscard = this.#costDiscard;
     const choice = costDiscard
       ? {
@@ -3335,6 +3434,12 @@ export class BattleModel {
                         }
                       : {}),
                     explanation: revealed.rulesText.split(/\n+/)[0]!.replace(/^When Revealed\s*:\s*/i, ""),
+                  }
+                : {}),
+              ...(activeCounterTie
+                ? {
+                    prompt: "Choose the active villain",
+                    targetHelp: "These villains’ side schemes are tied for the most threat.",
                   }
                 : {}),
               ...(boosted ? { sourceTitle: `${boosted} · Boost` } : {}),
@@ -3446,16 +3551,14 @@ export class BattleModel {
     for (const host of enemyIds) for (const id of getInstance(state, host)?.attachments ?? []) enemyIds.add(id);
     const searched = choice ? this.#searched(choice.options) : undefined;
     const asked = this.#eitherOrStep(choice && searched ? { ...choice, searched } : choice);
+    const facedownBoosts = [...inPlay.map((v) => v.instanceId), ...player.playArea].flatMap((enemy) =>
+      (getInstance(state, enemy)?.boostCards ?? []).map((id) => ({ id, enemy })),
+    );
     this.#view = {
       beats: this.#beats,
       choiceSource: pending ? (choiceSourceOf(state, pending)?.instanceId ?? null) : null,
-      facedownEncounters: [
-        ...player.dealtEncounter,
-        ...[villain.instanceId, ...player.playArea].flatMap((id) => getInstance(state, id)?.boostCards ?? []),
-      ],
-      facedownBoosts: [villain.instanceId, ...player.playArea].flatMap((enemy) =>
-        (getInstance(state, enemy)?.boostCards ?? []).map((id) => ({ id, enemy })),
-      ),
+      facedownEncounters: [...player.dealtEncounter, ...facedownBoosts.map((boost) => boost.id)],
+      facedownBoosts,
       enemyCards: [...enemyIds].map((id) => this.#card(id)),
       ...(state.villains.length > 1
         ? { villainGroup: state.villains.map((v) => (inPlay.includes(v) ? v.instanceId : null)) }
@@ -3495,12 +3598,10 @@ export class BattleModel {
       hand: this.#handOrder.map((id) => this.#card(id)),
       deckCount: player.deck.length,
       encounterCount: activeEncounterDeck(state).deck.length,
-      encounterDiscard: activeEncounterDeck(state)
-        .discard.map((id) => ({
-          ...this.#card(id),
-          art: artFor(cardOf(state, id), { kind: "front" })?.url ?? "",
-        }))
-        .reverse(),
+      encounterDiscard:
+        encounterPiles?.find((pile) => pile.villainId === villain.instanceId)?.discard ??
+        discardCards(activeEncounterDeck(state).discard),
+      ...(encounterPiles ? { encounterPiles } : {}),
       drawn: this.#drawn,
       discard: player.discard.map((id) => this.#card(id)).reverse(),
       inPlay: [...new Set([...player.playArea, ...attached])]

@@ -511,6 +511,10 @@ export class BattleTable {
     return setCards.call(this, state);
   }
 
+  showEncounterPile(count: number, discard: readonly TableCard[]): void {
+    if (this._state) this.setCards({ ...this._state, encounterCount: count, encounterDiscard: discard });
+  }
+
   showDraw(hand: readonly TableCard[], drawn: string[], deckCount: number, discard?: readonly TableCard[]): void {
     if (this._state)
       this.setCards({ ...this._state, hand, drawn, deckCount, discard: discard ?? this._state.discard, selected: [] });

@@ -319,7 +319,9 @@ export function feedLineOf(beat: Beat): FeedLine | null {
     };
   if (beat.encounterMilled)
     return {
-      text: `Discard ${beat.encounterMilled.map(nameOf).filter(Boolean).join(", ") || plural(beat.encounterMilled.length, "card")} from the encounter deck`,
+      text: beat.offTableMill
+        ? beat.text
+        : `Discard ${beat.encounterMilled.map(nameOf).filter(Boolean).join(", ") || plural(beat.encounterMilled.length, "card")} from the encounter deck`,
       icon: "discard",
       tone: "villain",
     };

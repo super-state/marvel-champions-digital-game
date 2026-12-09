@@ -55,11 +55,20 @@ interface Item {
   plate: Plate;
   /** Where it wants its middle. */
   want: number;
+  viewportWidth?: number | undefined;
 }
 
 /** Where a plate's middle may go: over its card, or where it is if it is pinned. */
-const rangeOf = ({ plate, want }: Item): [number, number] =>
-  plate.pinned ? [want, want] : [Math.min(plate.cardLeft, want), Math.max(plate.cardRight, want)];
+function rangeOf({ plate, want, viewportWidth }: Item): [number, number] {
+  if (plate.pinned) return [want, want];
+  const left = Math.min(plate.cardLeft, want);
+  const right = Math.max(plate.cardRight, want);
+  if (viewportWidth === undefined) return [left, right];
+  // The entire badge stays on the mat, including long side-scheme owner names at the edge of a phone.
+  const margin = Math.min(viewportWidth / 2, plate.width / 2 + 2);
+  const within = (x: number) => Math.max(margin, Math.min(viewportWidth - margin, x));
+  return [within(left), within(right)];
+}
 
 /** The least distance between two neighbours' middles. */
 const spacing = (a: Item, b: Item) => (a.plate.width + b.plate.width) / 2 + PLATE_GAP;
@@ -151,7 +160,11 @@ const across = (items: readonly Item[]) => [...items].sort((a, b) => a.want - b.
  * How far to move each plate so none overlaps another; plates that need not move are left out. `obstacles` (the cards
  * on the table) matter only to a plate stepping off its row, which also keeps clear of the other rows' plates.
  */
-export function spreadPlates(plates: readonly Plate[], obstacles: readonly Obstacle[] = []): Map<string, PlateShift> {
+export function spreadPlates(
+  plates: readonly Plate[],
+  obstacles: readonly Obstacle[] = [],
+  viewportWidth?: number,
+): Map<string, PlateShift> {
   const shifts = new Map<string, PlateShift>();
   // Rows: plates level enough with the row's first to touch it. Ties keep the order given, so a plate's line doesn't
   // swap from one frame to the next while two cards pass.
@@ -169,8 +182,7 @@ export function spreadPlates(plates: readonly Plate[], obstacles: readonly Obsta
     return { left, right: left + plate.width, top, bottom: top + plate.height, id: plate.id };
   };
   for (const row of rows) {
-    if (row.length < 2) continue;
-    const items = across(row.map((plate) => ({ plate, want: plate.x })));
+    const items = across(row.map((plate) => ({ plate, want: plate.x, viewportWidth })));
     // The plates that keep their line are on the row first. Should they not fit among themselves, they stay where
     // they stand, and those that touch are held as one block the badges keep clear of.
     const staying = items.filter(({ plate }) => plate.keepsLine || plate.pinned);

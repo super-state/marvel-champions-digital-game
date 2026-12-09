@@ -3303,7 +3303,13 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       // 21, 2025; `placeThreat.ofRemovedThreat`).
       const placement = eventFrame(
         ctx,
-        { kind: "placeThreat", schemeInstanceId: to, amount, sourceInstanceId: frame.selfInstanceId },
+        {
+          kind: "placeThreat",
+          schemeInstanceId: to,
+          movedFromSchemeId: from,
+          amount,
+          sourceInstanceId: frame.selfInstanceId,
+        },
         reportTo(effect.bind),
       );
       pushFrames(ctx, [

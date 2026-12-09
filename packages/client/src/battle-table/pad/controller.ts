@@ -639,7 +639,7 @@ export function startController(hooks: ControllerHooks): PadController {
     const card = element.dataset.card;
     if (card !== undefined) return hooks.zoneOf(card);
     if (element.id === "discard-label") return "player";
-    if (element.id === "encounter-discard") return "villain";
+    if (element.id === "encounter-discard" || element.id === "encounter-piles-open") return "villain";
     return "turn";
   }
 

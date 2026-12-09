@@ -43,7 +43,8 @@ import { dealVerdict } from "../../decks/deal-gate.js";
 import { BUILDER_HEROES } from "../../decks/deck-model.js";
 import { browserDeckStore } from "../../decks/deck-store.js";
 import { beginPlay, play } from "./campaign-play.js";
-import { CAMPAIGNS, CARDS, frontPrint, type Campaign } from "./campaign-prints.js";
+import { CAMPAIGNS, CARDS, frontPrint } from "./campaign-prints.js";
+import { SHELF_PRODUCTS } from "./scenario-catalogue.js";
 import { fitNarrow, furniturePlace } from "./place.js";
 
 /** The tray: its middle on the table, and its size (x across, z deep). */
@@ -263,9 +264,15 @@ function box(w: number, h: number, d: number, sides: number, face: THREE.MeshSta
   return group;
 }
 
-function villainPrint(id: VillainId): HTMLCanvasElement {
-  const campaign = CAMPAIGNS.find((c) => c.villain === id) as Campaign;
-  return frontPrint({ ...campaign, open: true }, image(campaign.scan));
+function scenarioScan(id: VillainId): string | null {
+  const scenario = SHELF_PRODUCTS.flatMap((product) => product.scenarios).find((entry) => entry.id === id);
+  return scenario?.scan ? CARDS + scenario.scan : null;
+}
+
+function villainPrint(id: VillainId): HTMLCanvasElement | HTMLImageElement {
+  const campaign = CAMPAIGNS.find((c) => c.villain === id);
+  if (campaign) return frontPrint({ ...campaign, open: true }, image(campaign.scan));
+  return cardPrint(villainName(id), scenarioScan(id));
 }
 
 function modulePrint(ids: readonly ModuleId[]): HTMLCanvasElement {
@@ -356,11 +363,10 @@ function difficultyPrint(id: Difficulty): HTMLCanvasElement {
   return cv;
 }
 
-function heroPrint(id: HeroId): HTMLCanvasElement | HTMLImageElement {
-  const url = heroScan(id);
+function cardPrint(name: string, url: string | null): HTMLCanvasElement | HTMLImageElement {
   const scan = url ? image(url) : null;
   if (scan) return scan;
-  // No scan to hand: the hero's name on a plain card.
+  // A missing scan leaves the chosen name on the tray.
   const [cv, g] = canvas(512, 716);
   g.fillStyle = "#1c2a44";
   g.fillRect(0, 0, 512, 716);
@@ -368,7 +374,7 @@ function heroPrint(id: HeroId): HTMLCanvasElement | HTMLImageElement {
   g.fillStyle = "#ffd54a";
   g.font = "80px Bangers";
   g.textAlign = "center";
-  g.fillText(heroOf(id).name.toUpperCase(), 256, 380);
+  g.fillText(name.toUpperCase(), 256, 380);
   return cv;
 }
 
@@ -402,7 +408,7 @@ function paintPiece(slot: Slot) {
   if (slot === "villain") setPrint(piece, villainPrint(built.villain));
   else if (slot === "module") setPrint(piece, modulePrint(built.modules));
   else if (slot === "difficulty") setPrint(piece, difficultyPrint(built.difficulty));
-  else if (slot === "hero") setPrint(piece, heroPrint(built.hero));
+  else if (slot === "hero") setPrint(piece, cardPrint(heroOf(built.hero).name, heroScan(built.hero)));
   else setPrint(piece, deckPrint(built.hero));
 }
 
@@ -692,9 +698,12 @@ export function mountFreePlay() {
       await Promise.all([
         document.fonts.load("96px Bangers"),
         document.fonts.load("900 40px 'Public Sans'"),
-        ...[...CAMPAIGNS.map((c) => c.scan), ...HEROES.flatMap((hero) => heroScan(hero.id) ?? [])].map(async (url) =>
-          art.set(url, await loadImage(url)),
-        ),
+        ...[
+          ...VILLAINS.flatMap(
+            ({ id }) => CAMPAIGNS.find((campaign) => campaign.villain === id)?.scan ?? scenarioScan(id) ?? [],
+          ),
+          ...HEROES.flatMap((hero) => heroScan(hero.id) ?? []),
+        ].map(async (url) => art.set(url, await loadImage(url))),
       ]);
       buildPanel(panel);
       buildPieces(group);

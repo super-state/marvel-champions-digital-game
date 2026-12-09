@@ -438,10 +438,12 @@ function playGame(
       ["inPlay", s.inPlay],
       ["enemyCards", s.enemyCards],
       ["discard", s.discard],
-      ["encounterDiscard", s.encounterDiscard],
       ["hero", [s.hero]],
       ["villain", [s.villain]],
     ];
+    if (s.encounterPiles) {
+      for (const pile of s.encounterPiles) zones.push([`${pile.name} discard`, pile.discard]);
+    } else zones.push(["encounterDiscard", s.encounterDiscard]);
     const seen = new Map<string, string>();
     for (const [zone, list] of zones)
       for (const c of list) {

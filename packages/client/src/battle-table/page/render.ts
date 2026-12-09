@@ -81,10 +81,11 @@ import {
 import { paintReading } from "./layout.js";
 import { table } from "./deal.js";
 import { act, discarding, spendSources, stagedAttachment } from "./picking.js";
-import { resourcePieceId } from "./game-view.js";
+import { encounterDiscards, resourcePieceId } from "./game-view.js";
 import { paintDock, story, tagPlainQuestion } from "./dock.js";
 import { defenseQuestionDecline, dockView, offerIndex } from "./questions.js";
 import { announceCrises, announceGuards, dropGuardHint, synchronizeLabels, unmarkPicks } from "./nameplates.js";
+import { syncEncounterPiles } from "./encounter-piles.js";
 import { showOutcome } from "./outcome.js";
 import { phaseIndicator } from "./present-effects.js";
 
@@ -157,7 +158,7 @@ function renderNow() {
     }
   }
   for (const id of table?.parkedEncounters() ?? [])
-    if (state.encounterDiscard.some((c) => c.id === id))
+    if (encounterDiscards().some((c) => c.id === id))
       table?.retireEncounter(
         id,
         state.encounterDiscard.find((c) => c.id === id),
@@ -282,6 +283,7 @@ function renderNow() {
   pile.setAttribute("aria-label", `${discardOpen ? "Stack" : "Inspect"} discard pile, ${plural(count, "card")}`);
   pileCount.textContent = String(state.discard.length);
   element("encounter-count").textContent = String(state.encounterCount);
+  syncEncounterPiles(state, presenting || flying || discarding || discardOpen);
   deckCount.textContent = String(state.deckCount);
   renderCardMenu();
   // While paying for a reaction (Enhanced Spider-Sense) Undo still goes back to its question; paying for a card from
