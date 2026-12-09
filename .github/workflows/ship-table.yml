@@ -44,40 +44,32 @@ concurrency:
 jobs:
   check:
     name: Release check
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # The browser tests draw a WebGL table: GitHub's own machines have no graphics card, and there each test took 2 to 3
+    # minutes and timed out (2026-12-09). So the check runs on Nimbus, this repo's own runner (label mc-table, started
+    # hidden at logon by run-hidden.vbs in C:/actions-runner-mc), with the PC's shared caches and its one-run-at-a-time
+    # lock. Never for a pull request from a fork: a public repo's outsiders never run code on our PC (and the repo asks
+    # Adam to approve any outside contributor's run).
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, mc-table]
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The PC's own download cache (%LOCALAPPDATA%/mc-assets): hard links, nothing fetched twice.
       - name: Fetch the card pictures and box art
-        uses: ./.github/actions/assets
-        with:
-          bundles: card-art art
-      - name: Read the Playwright version
-        id: playwright
-        run: echo "version=$(pnpm --filter @mc/client exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
-      - name: Cache Chromium
-        id: chromium-cache
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-      - name: Install Chromium
-        if: steps.chromium-cache.outputs.cache-hit != 'true'
-        run: pnpm --filter @mc/client exec playwright install --with-deps chromium
-      - name: Install Chromium's system libraries
-        if: steps.chromium-cache.outputs.cache-hit == 'true'
-        run: pnpm --filter @mc/client exec playwright install-deps chromium
+        run: node scripts/assets-fetch.mjs card-art art
+      - name: Chromium for the browser tests
+        run: pnpm --filter @mc/client exec playwright install chromium
       - name: Type check, unit tests and every 3D table browser test
         env:
           BATTLE_E2E: "1"
-          # The machine is this run's alone (4 cores, 16 GB): no other session's tests to share it with.
-          BATTLE_E2E_WORKERS: "3"
         run: sh .githooks/battle-gate.sh HEAD
       - name: Keep the failures' pictures and traces
         if: failure()
