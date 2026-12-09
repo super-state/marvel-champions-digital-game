@@ -61,7 +61,10 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - run: pnpm install --frozen-lockfile
+      # Without install scripts: workerd (wrangler's local runtime) has no build for ARM64 Windows and its postinstall
+      # fails here; the check never runs it (the ship job deploys from GitHub's Linux machine), and esbuild finds its
+      # own binary without one.
+      - run: pnpm install --frozen-lockfile --ignore-scripts
       # The PC's own download cache (%LOCALAPPDATA%/mc-assets): hard links, nothing fetched twice.
       - name: Fetch the card pictures and box art
         run: node scripts/assets-fetch.mjs card-art art
