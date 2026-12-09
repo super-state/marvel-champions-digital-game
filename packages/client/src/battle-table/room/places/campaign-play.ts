@@ -214,7 +214,9 @@ export function stepOutro(dt: number) {
     play.outro.launched = true;
     launch(table, play.outro.u);
   }
-  play.outro.u = Math.min(play.outro.u + dt, play.outro.hold, FADE_AT + FADE_LENGTH);
+  // A late frame may reach the handoff before the table is ready to receive it.
+  const limit = play.outro.launched ? FADE_AT + FADE_LENGTH : TARGETS_AT;
+  play.outro.u = Math.min(play.outro.u + dt, play.outro.hold, limit);
   placeMat(play.outro.u);
   el(".shelf-head").style.opacity = String(1 - span(play.outro.u, 0, 0.4));
   // The room fades into the table's own colour, leaving the mat where the table's mat already lies.
