@@ -214,8 +214,8 @@ export const BULLDOZER_SET = defineAbilities({
           placeThreat(countOf(query("upgrade", { controller: "you" })), signatureSideSchemeOf(theVillain)),
         ),
       ),
-      surge(),
     ),
+    ifThen(not(exists(query("upgrade", { controller: "you" }))), surge()),
   ),
   // [star] Boost: If this attack is undefended, discard an upgrade you control.
   "07056.boost": boost(

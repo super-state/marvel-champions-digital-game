@@ -78,6 +78,31 @@ describe("You're Dead Meat! (07016)", () => {
   });
 });
 
+describe("Mystical Link boost (07015)", () => {
+  it.each([
+    ["07002", 3],
+    ["07017", 0],
+  ] as const)("adds ATK only to Wrecker when villain %s attacks", (code, bonus) => {
+    const initial = rhino(5, "core-spider-man-justice", "breakout");
+    const attacker = villainOf(initial, findInstance(initial, code))!;
+    const ahead = patchInstance(
+      patchInstance(initial, initial.mainScheme.instanceId, { threat: 0 }),
+      attacker.signatureSideSchemeId!,
+      { threat: 7 },
+    );
+    const boost = ahead.encounterDecks[attacker.encounterDeckId]!.deck[0]!;
+    const staged = patchInstance(ahead, boost, { cardId: cardId("07015") });
+    const damageWith = (label: string) => {
+      const { events } = drive(staged, endTurn(P1), { labels: [label], defend: "decline" });
+      expect(events).toContainEqual(expect.objectContaining({ type: "boostCardFlipped", instanceId: boost }));
+      const attack = events.find((e) => e.type === "attackResolved" && e.enemyInstanceId === attacker.instanceId);
+      if (attack?.type !== "attackResolved") throw new Error("The staged attack did not resolve");
+      return attack.damageDealt;
+    };
+    expect(damageWith("gets +3 ATK")).toBe(damageWith("Place 2 threat") + bonus);
+  });
+});
+
 describe("Escaped Convict boost (07009)", () => {
   it("moves the active counter to the villain whose side scheme has the least threat", () => {
     let state = spiderManVsBreakout();
@@ -210,6 +235,26 @@ describe("Escaped Convict boost (07009), hero form", () => {
     it("keeps it as the boost on a scheme I've Been Waiting For This! started: Villain 1's attack is over", () => {
       expect(upgradeLeft(withTopOfOtherDecks(withTopCards(baseline(), "07014"), "07011"))).toBe(true);
     });
+  });
+});
+
+// The official Chaos In the Prison ruling checks for upgrades after resolving the player's choice
+// (docs/rulings/rrg-1-0-to-1-4/14-wrecking-crew.md).
+describe.each(["07011", "07026", "07056"])("Chaos In the Prison (%s)", (code) => {
+  it.each([
+    { upgrades: 0, choice: "Discard an upgrade", surges: true },
+    { upgrades: 1, choice: "Discard an upgrade", surges: true },
+    { upgrades: 2, choice: "Discard an upgrade", surges: false },
+    { upgrades: 1, choice: "Place threat", surges: false },
+  ])("$upgrades upgrades, $choice: surge is $surges", ({ upgrades, choice, surges }) => {
+    let state = spiderManVsBreakout();
+    for (let i = 0; i < upgrades; i++) state = intoPlay(state, "01008").state;
+    const [boost, reveal] = activeEncounterDeck(state).deck;
+    state = patchInstance(state, boost!, { cardId: cardId("07016") });
+    state = patchInstance(state, reveal!, { cardId: cardId(code) });
+    const played = drive(runTwc(state, toHero()), endTurn(), { labels: [choice] }, TWC_DEPS);
+    expect(played.events.some((e) => e.type === "encounterCardRevealed" && e.instanceId === reveal)).toBe(true);
+    expect(played.events.some((e) => e.type === "surgeTriggered" && e.instanceId === reveal)).toBe(surges);
   });
 });
 
