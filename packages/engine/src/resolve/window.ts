@@ -471,6 +471,10 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
     // Another player defended this attack, or resolved a "(defense)" ability for it, since this one was picked or
     // ordered: it is not initiated and its cost is not paid (RRG 1.8 "Defend, Defense", pp. 14-15).
     if (candidateDefenseBar(ctx.state, ctx.deps, next) !== null) return setFrame(ctx, { ...frame, queue: rest });
+    // A response picked alongside this event may have spent the card or resolved its only effect already.
+    // Check that the event can still be played before asking for any part of its cost.
+    if (next.fromHand && !stillOffered(ctx.state, ctx.deps, next, answered(ctx, frame, next).event))
+      return setFrame(ctx, { ...frame, queue: rest });
     if (askCostPick(ctx, frame, next, rest)) return;
     if (askHandDiscard(ctx, frame, next, rest)) return;
     if (askCostCounters(ctx, frame, next, rest)) return;

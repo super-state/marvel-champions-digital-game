@@ -2,6 +2,7 @@ import { activeVillain, remainingHitPoints, type InstanceId } from "@mc/engine";
 import { describe, expect, it } from "vitest";
 import { coreScenario } from "../setup.js";
 import {
+  answer,
   identityOf,
   inst,
   moveToHand,
@@ -69,4 +70,29 @@ describe("Superhuman Strength (01028) when the attacked enemy leaves play (FFG r
     ).toBe(true);
     expect(playerOf(after, P1).discard).not.toContain(strength);
   });
+});
+
+describe("One-Two Punch (01024) after the same basic attack", () => {
+  it.each([true, false])(
+    "only the first response can ready She-Hulk (second copy spent as payment: %s)",
+    (spendSecond) => {
+      const { state, ids } = moveToHand(vsRhino(), P1, "01024", "01024", "01023");
+      const [first, second, legalPractice] = ids as [InstanceId, InstanceId, InstanceId];
+      const hero = settle(run(state, toHero()));
+      const afterAttack = run(hero, {
+        type: "basicAttack",
+        playerId: P1,
+        attackerInstanceId: identityOf(hero),
+        targetInstanceId: activeVillain(hero).instanceId,
+      });
+      const offers = [first, second].map((id) => id + ":01024.one-two-punch-response");
+      const choosingPayment = answer(afterAttack, offers);
+      expect(choosingPayment.pendingChoice?.prompt).toMatchObject({ kind: "payForCard", instanceId: first });
+      const result = answer(choosingPayment, ["hand:" + (spendSecond ? second : legalPractice)]);
+      expect(inst(result, identityOf(result)).exhausted).toBe(false);
+      expect(result.pendingChoice?.prompt.kind).not.toBe("payForCard");
+      expect(playerOf(result, P1).discard).toContain(first);
+      expect(playerOf(result, P1).hand).toContain(spendSecond ? legalPractice : second);
+    },
+  );
 });

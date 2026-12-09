@@ -87,7 +87,11 @@ export const SHE_HULK_KIT = defineAbilities({
     thwartAScheme(varOf("discarded")),
   ),
   // One-Two Punch — Response: After you make a basic attack (using your ATK), ready She-Hulk.
-  "01024.one-two-punch-response": response(after.attacks(YOUR_HERO, { basic: true }), ready(yourIdentity)),
+  "01024.one-two-punch-response": response(
+    after.attacks(YOUR_HERO, { basic: true }),
+    { while: refMatches(yourIdentity, { exhausted: true }) },
+    ready(yourIdentity),
+  ),
   // Split Personality — Action: Change your form (flip your identity card). Then, draw up to your printed hand size.
   // `changeForm` always fully resolves, so `andThen` is the faithful reading (RRG 1.8 "'Then'", p. 44) without
   // changing observable behavior today.
