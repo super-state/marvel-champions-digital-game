@@ -65,6 +65,9 @@ art/**/*.jpeg
 art/**/*.webp
 art/**/*.avif
 art/**/*.gif
+# The scenario boxes' real fronts, added on our own table (Adam, 2026-11-27): in no download bundle, so kept in git,
+# where a release built on GitHub (.github/workflows/ship-table.yml) finds them too.
+!art/campaigns/*/box.jpg
 # QA and design screenshots: the `artifacts` archive bundle (`pnpm assets:fetch artifacts`); never shipped.
 artifacts/
 

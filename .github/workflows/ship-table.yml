@@ -1,0 +1,123 @@
+# Ships the 3D table to the friends' test site (https://champions-table.pages.dev) from GitHub, so any session, any
+# Claude account or Codex can release by opening a version-bump pull request (Adam, 2026-12-09: "an environment it
+# could use to release"). Nobody holds the Cloudflare key: it is a secret of the `test-site` environment, which only
+# the ship job can read, and only once Adam has approved the run.
+#
+#   a pull request that changes table-version.json   the release check on it (every 3D table browser test), so a
+#                                                     failure shows before the merge
+#   that pull request merged                          the release check again on the merged commit, then Adam's
+#                                                     approval, then `scripts/ship-table.mjs --checked`: build, deploy,
+#                                                     tag `table-v<version>`
+#   Run workflow (Actions tab)                        the check alone, or tick "ship" to ship the main line's version
+#
+# A version bump still needs its What's new entry (src/battle-table/patch-notes/notes.ts); the unit tests refuse one
+# without. The repo is public, so GitHub's own machines cost nothing here.
+name: Ship the table
+
+on:
+  pull_request:
+    branches: [feature/three-dimensional-tabletop]
+    paths:
+      - packages/client/src/battle-table/test-site/table-version.json
+      # A change to how the table is released is checked the same way.
+      - .github/workflows/ship-table.yml
+      - scripts/ship-table.mjs
+      - .githooks/battle-gate.sh
+  push:
+    branches: [feature/three-dimensional-tabletop]
+    paths: [packages/client/src/battle-table/test-site/table-version.json]
+  workflow_dispatch:
+    inputs:
+      ship:
+        description: Ship to the test site after the check (Adam approves first)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One ship at a time; a newer push to the same pull request replaces its older check.
+concurrency:
+  group: ship-table-${{ github.event_name == 'pull_request' && github.ref || 'main-line' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: Release check
+    # The browser tests draw a WebGL table: GitHub's own machines have no graphics card, and there each test took 2 to 3
+    # minutes and timed out (2026-12-09). So the check runs on Nimbus, this repo's own runner (label mc-table, started
+    # hidden at logon by run-hidden.vbs in C:/actions-runner-mc), with the PC's shared caches and its one-run-at-a-time
+    # lock. Never for a pull request from a fork: a public repo's outsiders never run code on our PC (and the repo asks
+    # Adam to approve any outside contributor's run).
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, mc-table]
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # Without install scripts: workerd (wrangler's local runtime) has no build for ARM64 Windows and its postinstall
+      # fails here; the check never runs it (the ship job deploys from GitHub's Linux machine), and esbuild finds its
+      # own binary without one.
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      # The PC's own download cache (%LOCALAPPDATA%/mc-assets): hard links, nothing fetched twice.
+      - name: Fetch the card pictures and box art
+        run: node scripts/assets-fetch.mjs card-art art
+      - name: Chromium for the browser tests
+        run: pnpm --filter @mc/client exec playwright install chromium
+      - name: Type check, unit tests and every 3D table browser test
+        env:
+          BATTLE_E2E: "1"
+        run: sh .githooks/battle-gate.sh HEAD
+      - name: Keep the failures' pictures and traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-check-failures
+          path: packages/client/test-results/
+          retention-days: 7
+
+  ship:
+    name: Ship to the test site
+    needs: check
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.ship)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Adam approves here (GitHub asks him: on the web or the phone app). Only this job can read its secrets.
+    environment:
+      name: test-site
+      url: https://champions-table.pages.dev/battle/
+    permissions:
+      contents: write # the version's tag
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the script checks the commit is on GitHub and that its tag isn't taken
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Fetch the card pictures and box art
+        uses: ./.github/actions/assets
+        with:
+          bundles: card-art art
+      - name: Build, deploy and tag
+        env:
+          SHIP_REMOTE: origin
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          node scripts/ship-table.mjs --checked
+      - name: Say where it is
+        run: |
+          version=$(node -p "require('./packages/client/src/battle-table/test-site/table-version.json').version")
+          echo "### table-v$version is live on https://champions-table.pages.dev/battle/" >> "$GITHUB_STEP_SUMMARY"
