@@ -25,6 +25,24 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "0.5.0",
+    title: "Take on The Rise of Red Skull",
+    changes: [
+      {
+        kind: "new",
+        text: "Play as Hawkeye or Spider-Woman with their starter decks, or bring a deck you built.",
+      },
+      {
+        kind: "new",
+        text: "Face Crossbones, Absorbing Man, Taskmaster, Zola and Red Skull as five standalone Free Play scenarios with their recommended encounter sets.",
+      },
+      {
+        kind: "new",
+        text: "Open Decks to see how many cards remain in scenario piles and inspect their public discards.",
+      },
+    ],
+  },
+  {
     version: "0.4.0",
     title: "Take on the Wrecking Crew",
     changes: [
