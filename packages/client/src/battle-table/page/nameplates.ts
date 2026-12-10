@@ -1,6 +1,7 @@
 /**
  * The nameplates over the cards (hit points, threat, guard, retaliate) and their badges and outlines.
  */
+import { isStoredEvent } from "../hand-flow.js";
 import { cardPlaces } from "../pick-order.js";
 import { icon } from "../icons.js";
 import { isTraitMarker, traitMarkerWords } from "../trait-marker.js";
@@ -8,6 +9,7 @@ import type { GlowTone } from "../spotlight.js";
 import { BattleTable, isTuckedUpgrade } from "../table.js";
 import { anchors, boardLabels, discardFan, make, plateCutouts, reducedMotion, stage } from "./dom.js";
 import {
+  beatsToCome,
   choicePicks,
   discardOpen,
   displayedHand,
@@ -66,6 +68,39 @@ function retaliatePill(amount: number, by: string | undefined): HTMLElement {
   return pill;
 }
 
+/**
+ * The active villain among several (The Wrecking Crew's active counter): only he activates in the villain phase, and
+ * "the villain" on a card means him.
+ */
+function activePill(): HTMLElement {
+  const pill = make("span", "stat-pill");
+  pill.dataset.kind = "active";
+  pill.title = "Active villain: activates during step two of the villain phase";
+  pill.setAttribute("aria-label", pill.title);
+  pill.append(icon("villain"), make("b", "", "Active"));
+  return pill;
+}
+
+/** Move the existing badge at the instant the counter changes, including between two handoffs in one move. */
+export function moveActivePill(from: string, to: string) {
+  const previous = labels.get(from)?.querySelector<HTMLElement>('[data-kind="active"]');
+  const start = previous?.getBoundingClientRect();
+  previous?.remove();
+  const recipient = labels.get(to);
+  if (!recipient) return;
+  const pill = recipient.querySelector<HTMLElement>('[data-kind="active"]') ?? previous ?? activePill();
+  recipient.append(pill);
+  if (!start || reducedMotion()) return;
+  const end = pill.getBoundingClientRect();
+  pill.animate(
+    [
+      { transform: `translate(${start.left - end.left}px, ${start.top - end.top}px)` },
+      { transform: "translate(0, 0)" },
+    ],
+    { duration: 550, easing: "ease-in-out" },
+  );
+}
+
 /** A lock on the plate of a card a rule holds down (`BattleCard.held`): pointing at it says what and which card. */
 function heldPill(held: string): HTMLElement {
   const pill = make("span", "stat-pill");
@@ -102,7 +137,7 @@ export function showGuardHint(villain: string, held = false) {
     const now = performance.now();
     if (now - guardHintAt < 1500) return;
     setGuardHintAt(now);
-    stampCard(villain, "Can't be hurt", "status");
+    stampCard(villain, guard.forbidden ? "Can't be attacked" : "Can't be hurt", "status");
     return;
   }
   if (!held) {
@@ -229,12 +264,13 @@ export function dropCrisisHint() {
   crisisHeld = [];
 }
 
-export function threatPill(count: number, target: number | null, lock?: string): HTMLElement {
+export function threatPill(count: number, target: number | null, lock?: string, owner?: string): HTMLElement {
   const pill = make("span", "stat-pill scheme-threat");
   pill.dataset.kind = "threat";
   if (target != null) pill.dataset.target = String(target);
   pill.append(icon("threat"), make("b", "", ""));
   if (target != null) pill.append(make("i", "", `/${target}`));
+  if (owner) pill.append(make("small", "scheme-owner", owner));
   // Threat the player can't remove (Countdown to Oblivion; the main scheme under a crisis icon) wears a lock.
   if (lock) {
     pill.dataset.locked = "";
@@ -283,6 +319,8 @@ export function synchronizeLabels() {
     ? viewedPile()
     : [state.hero, state.villain, ...state.enemyCards, ...displayedHand, ...state.inPlay];
   const places = cardPlaces(state.choice, choicePicks);
+  // A mid-move redraw must keep the counter on its current holder until the next handoff plays.
+  const active = beatsToCome.find((beat) => beat.activeCounter)?.activeCounter?.from ?? state.villain.id;
   for (const [id, label] of labels) {
     if (!visible.some((c) => c.id === id)) {
       label.remove();
@@ -319,7 +357,7 @@ export function synchronizeLabels() {
     label.toggleAttribute("data-dimmed", !!state.payment && !source && !displayedHand.some((c) => c.id === card.id));
     label.toggleAttribute(
       "data-tucked",
-      ((isTuckedUpgrade(card) && state.inPlay.some((c) => c.id === card.id)) ||
+      (((isTuckedUpgrade(card) || isStoredEvent(card)) && state.inPlay.some((c) => c.id === card.id)) ||
         (!!card.attachedTo && state.enemyCards.some((c) => c.id === card.id))) &&
         !discardOpen &&
         !source &&
@@ -356,6 +394,7 @@ export function synchronizeLabels() {
       if (card.exhausted) description.unshift("Exhausted");
       description.unshift(`${hp} HP`);
     }
+    if (card.schemeOwner) description.push(`${card.schemeOwner}’s side scheme, ${card.threat} threat`);
     if (description.length && layer === boardLabels) label.setAttribute("aria-description", description.join(", "));
     else label.removeAttribute("aria-description");
     if (label.parentElement !== layer) layer.append(label);
@@ -385,6 +424,7 @@ export function synchronizeLabels() {
         label.append(make("span", "plate-name", card.name));
       if (!discardOpen && hp !== undefined) label.append(hpPill(hp));
       if (!discardOpen && card.guard) label.append(guardPill());
+      if (!discardOpen && !inHand && card.id === active && state.villainGroup) label.append(activePill());
       if (!discardOpen && !inHand && card.held) label.append(heldPill(card.held));
       if (!discardOpen && !inHand && card.retaliate)
         label.append(retaliatePill(card.retaliate.amount, card.retaliate.by));
@@ -402,7 +442,12 @@ export function synchronizeLabels() {
       label.dataset.hpMod = String(card.markers.find((marker) => marker.name === "HP")?.count ?? 0);
     if (card.threat !== null && onTable(card.id))
       label.append(
-        threatPill(shownThreat !== undefined ? Number(shownThreat) : card.threat, card.threatTarget, card.threatLock),
+        threatPill(
+          shownThreat !== undefined ? Number(shownThreat) : card.threat,
+          card.threatTarget,
+          card.threatLock,
+          card.schemeOwner,
+        ),
       );
     if (card.crisis && onTable(card.id) && !discardOpen) label.append(crisisPill());
     if (

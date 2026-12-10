@@ -1117,7 +1117,17 @@ function choose(row: ShelfRow) {
     if (backBar) backBar.hidden = true;
     const leaving = departing;
     // Only if it is still the pick: Back or a click off it within the pop puts the box away and stays.
-    setTimeout(() => departing === leaving && pick(row), DEPART_POP * 1000);
+    setTimeout(() => {
+      if (departing !== leaving) return;
+      pick(row);
+      // Keep the chosen box in view until the camera has left, even after a delayed render.
+      setTimeout(
+        () => {
+          if (departing === leaving) finishDeparting();
+        },
+        (DEPART_HOLD - DEPART_POP) * 1000,
+      );
+    }, DEPART_POP * 1000);
     return;
   }
   if (row.status === "locked") say(`${row.name} is locked. ${row.line}.`);
@@ -1502,10 +1512,7 @@ const STAND_TURN = -0.32;
 const STANDING = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), STAND_TURN);
 
 function step(dt: number) {
-  if (departing) {
-    departing.t += dt;
-    if (departing.t >= DEPART_HOLD) finishDeparting();
-  }
+  if (departing) departing.t += dt;
   for (const [i, box] of boxes.entries()) {
     const up = box === opened && upClose();
     const target = up ? 0 : i === hovered ? 0.4 : 0;

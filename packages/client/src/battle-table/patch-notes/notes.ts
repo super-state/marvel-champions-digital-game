@@ -25,6 +25,50 @@ export interface PatchNote {
 
 export const PATCH_NOTES: readonly PatchNote[] = [
   {
+    version: "0.5.0",
+    title: "Take on The Rise of Red Skull",
+    changes: [
+      {
+        kind: "new",
+        text: "Play as Hawkeye or Spider-Woman with their starter decks, or bring a deck you built.",
+      },
+      {
+        kind: "new",
+        text: "Face Crossbones, Absorbing Man, Taskmaster, Zola and Red Skull as five standalone Free Play scenarios with their recommended encounter sets.",
+      },
+      {
+        kind: "new",
+        text: "Open Decks to see how many cards remain in scenario piles and inspect their public discards.",
+      },
+    ],
+  },
+  {
+    version: "0.4.0",
+    title: "Take on the Wrecking Crew",
+    changes: [
+      {
+        kind: "new",
+        text: "Choose Breakout in Free Play to face Wrecker, Thunderball, Piledriver and Bulldozer together. Defeat all four to win.",
+      },
+      {
+        kind: "better",
+        text: "Follow the active counter as it moves between villains. Each side scheme names its owner, and Decks lets you inspect each villain’s discard pile.",
+      },
+      {
+        kind: "better",
+        text: "Watch Tactical Prowess move threat between schemes and Radioactive Buildup turn excess damage into threat on Thunderstruck.",
+      },
+      {
+        kind: "fixed",
+        text: "In Heroes & Decks, picking a hero on a slow display now brings up their Play as button promptly.",
+      },
+      {
+        kind: "fixed",
+        text: "When two copies of One-Two Punch answer the same attack, the game stops asking for payment once She-Hulk is ready.",
+      },
+    ],
+  },
+  {
     version: "0.3.5",
     title: "Read any card from the controller",
     changes: [

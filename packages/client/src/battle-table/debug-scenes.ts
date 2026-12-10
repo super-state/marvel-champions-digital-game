@@ -1,5 +1,5 @@
 import { activeEncounterDeck, activeEncounterDeckId, cardOf, type GameState, type InstanceId } from "@mc/engine";
-import type { ModuleId, VillainId } from "./model.js";
+import type { HeroId, ModuleId, VillainId } from "./model.js";
 
 /**
  * Table set-ups for looking at the presentation without playing a game to them: `/battle/?scene=crowded`.
@@ -18,6 +18,8 @@ interface Placement {
 }
 
 interface Scene {
+  /** A scene that needs the cards of a particular starter deck. */
+  heroId?: HeroId;
   /** The scenario it is dealt from: Rhino unless it says otherwise. */
   scenario?: VillainId;
   /** The modular sets dealt in, when not the scenario's recommended one (a card the scene needs is in another). */
@@ -26,11 +28,20 @@ interface Scene {
   /** `lastStage`: the stage the villain is on is his last, so defeating it wins the game (a scene's shortcut). */
   /** `stage`: the villain's stage, counted from 1 (Ultron (III) is 3, whatever the difficulty dealt). */
   villain?: { damage?: number; statuses?: Record<string, number>; lastStage?: boolean; stage?: number };
+  /**
+   * Each other villain in play (Breakout's three besides Wrecker), in the scenario's order: damage on him, and cards
+   * from his own encounter deck attached to him (Distracting Taunts on Piledriver).
+   */
+  otherVillains?: { damage?: number; attachments?: string[]; schemeThreat?: number; encounterTop?: string[] }[];
   /** Dealt for whichever hero the address or the bench chose, not Spider-Man: it uses none of his cards. */
   anyHero?: true;
   /** Goes on the record like a real game when the address also says `&record=1` (the driven win's browser test). */
   recorded?: true;
   mainThreat?: number;
+  /** Named counters already on the main scheme, such as delay or test counters. */
+  mainCounters?: Record<string, number>;
+  /** Starting threat on each villain’s existing signature side scheme. */
+  signatureThreat?: number;
   /** Player cards in play (allies, supports, upgrades). */
   play?: Placement[];
   /** Minions engaged with the hero. */
@@ -70,6 +81,35 @@ interface Scene {
 }
 
 const SCENES: Record<string, Scene> = {
+  hawkeyequiver: {
+    heroId: "hawkeye",
+    hero: { form: "hero" },
+    play: [{ code: "04002" }],
+    hand: ["04003", "04023", "04024", "04025"],
+    deckTop: ["04005", "04007"],
+  },
+  spiderwomanagility: {
+    heroId: "spider-woman",
+    hero: { form: "hero" },
+    hand: ["04035", "04047", "04048", "04050", "04052"],
+  },
+  /** Step one advances the scheme and reveals Crossbones' first Experimental Weapon. */
+  crossbonesweapon: { scenario: "crossbones", anyHero: true, hero: { form: "hero" }, mainThreat: 2 },
+  /** Step one places the fifth delay counter on None Shall Pass, turning on the stronger terrain effects. */
+  absorbingdelay: { scenario: "absorbing-man", anyHero: true, hero: { form: "hero" }, mainCounters: { delay: 4 } },
+  /** A Captured by Hydra already dealt: end the turn to see a set-aside ally go facedown under it. */
+  taskmastercaptive: { scenario: "taskmaster", anyHero: true, hero: { form: "hero" }, dealt: ["04107"] },
+  /** A captive one thwart from freedom: the hidden ally comes to the hand when its scheme is defeated. */
+  taskmasterrescue: {
+    scenario: "taskmaster",
+    anyHero: true,
+    hero: { form: "hero" },
+    schemes: [{ code: "04107", threat: 1, tuck: ["04097"] }],
+  },
+  /** Step one places the third test counter and mills a minion into play. */
+  zolatests: { scenario: "zola", anyHero: true, hero: { form: "hero" }, mainCounters: { test: 2 } },
+  /** Step one reveals a card from Red Skull's side-scheme deck. */
+  redskullschemes: { scenario: "red-skull", anyHero: true, hero: { form: "hero" } },
   /** Everything at once: the layout's worst case for one hero. */
   crowded: {
     hero: { form: "hero", damage: 3, statuses: { tough: 1 } },
@@ -938,6 +978,67 @@ const SCENES: Record<string, Scene> = {
     hero: { form: "hero" },
     hand: ["01084", "01088", "01089", "01090", "01087"],
   },
+  /**
+   * The Wrecking Crew's Breakout as dealt: four villains, the active one (Wrecker) in the middle, the other three in
+   * the enemies' row, and the four side schemes with the main scheme (the four-villain sketch, 2026-12-04).
+   */
+  breakout: {
+    scenario: "breakout",
+    hero: { form: "hero" },
+  },
+  /**
+   * Breakout near its end: every villain a hit or two from defeat, so the defeats and the win (all four beaten) can be
+   * played through.
+   */
+  breakoutlate: {
+    scenario: "breakout",
+    hero: { form: "hero" },
+    villain: { damage: 12 },
+    otherVillains: [{ damage: 11 }, { damage: 9 }, { damage: 10 }],
+  },
+  /**
+   * Breakout with Great Responsibility in hand: the villain phase offers it for the main scheme and each side scheme,
+   * and from the second ask "Not this phase" passes the rest.
+   */
+  breakoutresponsibility: {
+    scenario: "breakout",
+    hero: { form: "hero" },
+    hand: ["01061"],
+  },
+  /** Thunderball attacks Black Cat with Radioactive Buildup, then reveals Tactical Prowess from his deck. */
+  breakoutthunderball: {
+    scenario: "breakout",
+    hero: { form: "hero" },
+    play: [{ code: "01002" }],
+    otherVillains: [{ schemeThreat: 7, attachments: ["07022"], encounterTop: ["07030", "07031", "07023"] }],
+    hand: ["01007", "01008", "01087", "01088", "01089", "01090"],
+  },
+  /** Breakout with Distracting Taunts on Piledriver: an attack can only go to him, and the pick says why. */
+  breakouttaunts: {
+    scenario: "breakout",
+    hero: { form: "hero" },
+    otherVillains: [{}, { attachments: ["07035"] }],
+  },
+  /** All four schemes will cross 10 during step one, then tie at 3 for the active counter. */
+  breakoutthresholds: {
+    scenario: "breakout",
+    hero: { form: "hero" },
+    signatureThreat: 9,
+    play: [{ code: "01092" }],
+    hand: ["01007", "01008", "01087", "01088", "01089", "01090"],
+  },
+  /** End the turn to reveal Held Hostage on the active villain's scheme. */
+  breakouthostage: {
+    scenario: "breakout",
+    hero: { form: "hero" },
+    encounterTop: ["07008", "07005"],
+  },
+  /** Breakout with two minions engaged as well: the other villains share the enemies' row with them. */
+  breakoutminions: {
+    scenario: "breakout",
+    hero: { form: "hero" },
+    minions: [{ code: "07008" }, { code: "07009", damage: 1 }],
+  },
 };
 
 export function sceneNames(): string[] {
@@ -951,9 +1052,19 @@ export function arrangeScene(name: string): ((state: GameState) => GameState) | 
 }
 
 /** Whether a scene is dealt for any hero and goes on the record (the finish); the others are Spider-Man's checks. */
-export function sceneOptions(name: string): { anyHero: boolean; recorded: boolean; modules?: ModuleId[] } {
+export function sceneOptions(name: string): {
+  anyHero: boolean;
+  heroId?: HeroId;
+  recorded: boolean;
+  modules?: ModuleId[];
+} {
   const modules = SCENES[name]?.modules;
-  return { anyHero: !!SCENES[name]?.anyHero, recorded: !!SCENES[name]?.recorded, ...(modules ? { modules } : {}) };
+  return {
+    ...(SCENES[name]?.heroId ? { heroId: SCENES[name]!.heroId } : {}),
+    anyHero: !!SCENES[name]?.anyHero,
+    recorded: !!SCENES[name]?.recorded,
+    ...(modules ? { modules } : {}),
+  };
 }
 
 /** The villain a scene is dealt against: it must be dealt from that scenario for its cards to be there. */
@@ -1070,13 +1181,56 @@ function arrange(state: GameState, scene: Scene): GameState {
     statuses: { ...instances[villain]!.statuses, ...scene.villain?.statuses },
     attachments: [...instances[villain]!.attachments, ...attached],
   };
+  let encounterDecks = state.encounterDecks;
+  state.villains
+    .filter((v) => v.instanceId !== villain)
+    .forEach((v, i) => {
+      const other = scene.otherVillains?.[i];
+      const damage = other?.damage;
+      if (damage !== undefined) instances[v.instanceId] = { ...instances[v.instanceId]!, damage };
+      if (other?.schemeThreat !== undefined && v.signatureSideSchemeId) {
+        const scheme = v.signatureSideSchemeId;
+        instances[scheme] = { ...instances[scheme]!, threat: other.schemeThreat };
+      }
+      if (other?.encounterTop) {
+        const pile = encounterDecks[v.encounterDeckId]!;
+        const deck = [...pile.deck];
+        const top = other.encounterTop.map((code) => {
+          const index = deck.findIndex((id) => state.instances[id]?.cardId === code);
+          if (index < 0) throw new Error(`scene: no ${code} in ${v.cardId}'s deck`);
+          return deck.splice(index, 1)[0]!;
+        });
+        encounterDecks = { ...encounterDecks, [v.encounterDeckId]: { ...pile, deck: [...top, ...deck] } };
+      }
+      for (const code of other?.attachments ?? []) {
+        const pile = encounterDecks[v.encounterDeckId]!;
+        const id = pile.deck.find((each) => state.instances[each]?.cardId === code);
+        if (!id) throw new Error(`scene: no ${code} in ${v.cardId}'s deck`);
+        encounterDecks = {
+          ...encounterDecks,
+          [v.encounterDeckId]: { ...pile, deck: pile.deck.filter((each) => each !== id) },
+        };
+        instances[id] = { ...instances[id]!, faceup: true, attachedTo: v.instanceId };
+        instances[v.instanceId] = {
+          ...instances[v.instanceId]!,
+          attachments: [...instances[v.instanceId]!.attachments, id],
+        };
+      }
+    });
   instances[hero] = {
     ...instances[hero]!,
     damage: scene.hero?.damage ?? 0,
     statuses: { ...instances[hero]!.statuses, ...scene.hero?.statuses },
     ...(scene.hero?.exhausted ? { exhausted: true } : {}),
   };
+  if (scene.signatureThreat !== undefined) {
+    for (const { signatureSideSchemeId: id } of state.villains) {
+      if (id) instances[id] = { ...instances[id]!, threat: scene.signatureThreat };
+    }
+  }
   const main = state.mainScheme.instanceId;
+  if (scene.mainCounters)
+    instances[main] = { ...instances[main]!, counters: { ...instances[main]!.counters, ...scene.mainCounters } };
   if (scene.mainThreat !== undefined) instances[main] = { ...instances[main]!, threat: scene.mainThreat };
   const gone = (list: readonly InstanceId[]) => list.filter((id) => !used.has(id));
   const deckId = activeEncounterDeckId(state);
@@ -1128,7 +1282,7 @@ function arrange(state: GameState, scene: Scene): GameState {
     villainArea: [...state.villainArea, ...schemeIds],
     encounterSetAside: gone(state.encounterSetAside),
     encounterDecks: {
-      ...state.encounterDecks,
+      ...encounterDecks,
       [deckId]: { ...piles, deck: encounterDeck, discard: encounterDiscard },
     },
   };

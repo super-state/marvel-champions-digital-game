@@ -357,7 +357,13 @@ describe("§3.1 several villains, and the active villain", () => {
       ["wrecker", p1],
       ["thunderball", p2],
     ]);
-    expect(events).toContainEqual({ type: "activeVillainChanged", from: wrecker, to: thunderball, reason: "effect" });
+    expect(events).toContainEqual({
+      type: "activeVillainChanged",
+      from: wrecker,
+      to: thunderball,
+      reason: "effect",
+      encounterPile: { count: 10, discard: [] },
+    });
 
     // §3.2: each boost card comes from the deck of the villain active when it is dealt, and step 3 deals from Thunderball's.
     const boosts = events.filter(
@@ -449,9 +455,16 @@ describe("§3.1 several villains, and the active villain", () => {
   it("defeating the active villain moves the counter to the villain whose side scheme has the most threat", () => {
     const { state, deps, villain } = crew();
     const hero = toHero(state, deps);
-    const bulldozerScheme = villainOf(hero, villain("bulldozer"))?.signatureSideSchemeId as InstanceId;
+    const bulldozer = villainOf(hero, villain("bulldozer"))!;
+    const bulldozerScheme = bulldozer.signatureSideSchemeId as InstanceId;
+    const incoming = encounterDeckOf(hero, bulldozer.encounterDeckId).deck;
+    const discard = incoming.slice(-2);
     const leading: GameState = {
       ...hero,
+      encounterDecks: {
+        ...hero.encounterDecks,
+        [bulldozer.encounterDeckId]: { deck: incoming.slice(0, -2), discard },
+      },
       instances: { ...hero.instances, [bulldozerScheme]: { ...mustInstance(hero, bulldozerScheme), threat: 9 } },
     };
     const { state: after, events } = strike(leading, deps, villain("wrecker"));
@@ -462,6 +475,7 @@ describe("§3.1 several villains, and the active villain", () => {
       from: villain("wrecker"),
       to: villain("bulldozer"),
       reason: "activeVillainDefeated",
+      encounterPile: { count: 8, discard },
     });
   });
 
@@ -485,6 +499,7 @@ describe("§3.1 several villains, and the active villain", () => {
       from: villain("wrecker"),
       to: villain("piledriver"),
       reason: "activeVillainDefeated",
+      encounterPile: { count: 10, discard: [] },
     });
   });
 

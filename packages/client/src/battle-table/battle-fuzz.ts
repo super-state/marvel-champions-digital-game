@@ -93,6 +93,25 @@ const GOBLIN_SEEDS: readonly number[] = Array.from(
 const GOBLIN_ROTA: readonly VillainId[] = ["risky-business", "mutagen-formula"];
 
 /**
+ * The Wrecking Crew's Breakout with each hero in turn, every third on Expert (BREAKOUT_FUZZ_GAMES; none by default
+ * while the pack is being brought in, `ledgers/wrecking-crew.md`).
+ */
+const BREAKOUT_SEEDS: readonly number[] = Array.from(
+  { length: Number(process.env.BREAKOUT_FUZZ_GAMES ?? 0) },
+  (_, i) => 14000 + i * 61,
+);
+
+// In each block of ten games, both box heroes face each villain, once on each difficulty.
+const RISE_VILLAINS: readonly VillainId[] = ["crossbones", "absorbing-man", "taskmaster", "zola", "red-skull"];
+const RISE_GAMES = Array.from({ length: Number(process.env.RISE_FUZZ_GAMES ?? 0) }, (_, i) => ({
+  seed: 25000 + i * 71,
+  villain: RISE_VILLAINS[i % RISE_VILLAINS.length]!,
+  hero: i % 2 === 0 ? ("hawkeye" as const) : ("spider-woman" as const),
+  difficulty: Math.floor(i / RISE_VILLAINS.length) % 2 === 0 ? ("standard" as const) : ("expert" as const),
+  policy: POLICIES[i % POLICIES.length]!,
+}));
+
+/**
  * Free Play's deals: Expert, and the two modules no villain recommends, in turn against each villain and with each hero
  * (FREE_PLAY_FUZZ_GAMES=250 for the deep run).
  */
@@ -429,10 +448,12 @@ function playGame(
       ["inPlay", s.inPlay],
       ["enemyCards", s.enemyCards],
       ["discard", s.discard],
-      ["encounterDiscard", s.encounterDiscard],
       ["hero", [s.hero]],
       ["villain", [s.villain]],
     ];
+    if (s.encounterPiles) {
+      for (const pile of s.encounterPiles) zones.push([`${pile.name} discard`, pile.discard]);
+    } else zones.push(["encounterDiscard", s.encounterDiscard]);
     const seen = new Map<string, string>();
     for (const [zone, list] of zones)
       for (const c of list) {
@@ -779,6 +800,26 @@ function playGame(
         "assignIndirectDamage:chooseMany",
         `${picks.size} of ${ch.indirect.amount} refused; ${ctx}`,
       );
+      return false;
+    }
+
+    if (ch.max === 0 && ch.canSkip) {
+      trace.push("done looking");
+      return choose(null, "choose(null)");
+    }
+
+    // Avalanche!'s "spend" is a required payment after the player has chosen that branch. The dock lights only
+    // sources that still pay a symbol, then enables Spend when all the required symbols are present.
+    if (ch.spending && !ch.canCancel) {
+      const picks: string[] = [];
+      while (picks.length < ch.max && !model.spendPays(picks)) {
+        const useful = [...(model.spendMeter(picks)?.useful ?? [])];
+        if (!useful.length) break;
+        picks.push(useful[int(useful.length)]!);
+      }
+      trace.push(`spend ${picks.length} sources`);
+      if (model.spendPays(picks) && chooseMany(picks, "chooseMany(spend)")) return true;
+      fail("choose-refused", "required-spend", `the lit sources could not pay the required cost; ${ctx}`);
       return false;
     }
 
@@ -1193,6 +1234,34 @@ export function fuzzSlice(slice: number): void {
       results.push(game);
     },
     60_000,
+  );
+
+  test.each(
+    mine(
+      BREAKOUT_SEEDS.map((seed, i) => ({
+        seed,
+        policy: POLICIES[i % POLICIES.length]!,
+        hero: HEROES[i % HEROES.length]!.id,
+        encounter: { ...(i % 3 === 2 ? { difficulty: "expert" as const } : {}), modules: [] },
+      })),
+    ),
+  )(
+    "fuzz game as $hero against Breakout, seed $seed ($policy)",
+    ({ seed, policy, hero, encounter }) => {
+      const game = playGame(seed, policy, "breakout", hero, encounter);
+      results.push(game);
+    },
+    120_000,
+  );
+
+  test.each(mine(RISE_GAMES))(
+    "Rise of Red Skull: $hero vs $villain, $difficulty, seed $seed ($policy)",
+    ({ hero, villain, difficulty, seed, policy }) => {
+      const game = playGame(seed, policy, villain, hero, { difficulty });
+      results.push(game);
+      expect(game.ended, game.failures.map((finding) => finding.detail).join("\n")).toMatch(/^(win|loss)$/);
+    },
+    120_000,
   );
 
   test("fuzz summary: no failure kinds outside the known set", () => {

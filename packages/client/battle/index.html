@@ -48,7 +48,16 @@
                   </button>
                   <span id="encounter-label" class="pile-label" title="Encounter deck"
                     ><b id="encounter-count"></b
-                  ></span>
+                    ><button
+                      type="button"
+                      id="encounter-piles-open"
+                      aria-haspopup="dialog"
+                      aria-label="Inspect encounter decks"
+                      hidden
+                    >
+                      Decks
+                    </button></span
+                  >
                   <span id="deck-label" class="pile-label" title="Your deck"><b id="deck-count"></b></span>
                   <button
                     type="button"
@@ -137,6 +146,7 @@
                 title="Undo"
                 disabled
               ></button>
+              <button type="button" id="dock-tertiary" class="btn btn-ghost" hidden></button>
               <button type="button" id="dock-secondary" class="btn btn-secondary" hidden></button>
               <button type="button" id="dock-primary" class="btn btn-primary" disabled>End Turn</button>
             </div>
@@ -179,6 +189,13 @@
         </aside>
       </div>
     </main>
+    <dialog id="encounter-piles" aria-labelledby="encounter-piles-title">
+      <header>
+        <h2 id="encounter-piles-title">Encounter decks</h2>
+        <form method="dialog"><button class="btn btn-secondary" data-pad-back autofocus>Close</button></form>
+      </header>
+      <div id="encounter-piles-list"></div>
+    </dialog>
     <dialog id="menu" aria-labelledby="menu-title">
       <p class="eyebrow">Marvel Champions</p>
       <h2 id="menu-title">Spider-Man <i>vs.</i> Rhino</h2>

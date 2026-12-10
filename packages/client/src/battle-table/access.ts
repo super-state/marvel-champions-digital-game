@@ -9,7 +9,7 @@
  * Adam can look at his table as a friend would (Settings at the radio, or `?friend=1` in the address), so the locks
  * can be checked without shipping: then his villains and mats lock by his own record, the way a friend's do by theirs.
  */
-import { unlockedFrom } from "./test-site/players.js";
+import { unlockedFrom, villainLock } from "./test-site/players.js";
 import type { FinishedGame } from "./record/game.js";
 
 const VERSION: string | undefined = import.meta.env.VITE_TABLE_VERSION;
@@ -43,9 +43,6 @@ export function seeAsFriend(on: boolean): void {
 /** Everything open to choose: Adam's own table, unless he is looking at it as a friend would. */
 export const allOpen = (): boolean => !onTestSite() && !seeingAsFriend();
 
-const CHAIN = ["rhino", "klaw", "ultron"] as const;
-const NAMES: Record<string, string> = { rhino: "Rhino", klaw: "Klaw", ultron: "Ultron" };
-
 /**
  * Adam's villain locks when he looks at his table as a friend: worked out from his own record the way the test site
  * works out a friend's. Null when nothing is locked this way (everything open, or the test site, whose locks come from
@@ -53,11 +50,6 @@ const NAMES: Record<string, string> = { rhino: "Rhino", klaw: "Klaw", ultron: "U
  */
 export function friendLocks(games: readonly FinishedGame[] | null): ((villain: string) => string | null) | null {
   if (!seeingAsFriend()) return null;
-  const open = new Set(unlockedFrom(games ?? []));
-  return (villain) => {
-    // Only the Core Set's three unlock one by one; a scenario pack's opens with its box on the road (`road.ts`).
-    if (open.has(villain) || !CHAIN.includes(villain as (typeof CHAIN)[number])) return null;
-    const at = CHAIN.indexOf(villain as (typeof CHAIN)[number]);
-    return at > 0 ? `Beat ${NAMES[CHAIN[at - 1]!]} to unlock` : "Locked";
-  };
+  const open = unlockedFrom(games ?? []);
+  return (villain) => villainLock(villain, open);
 }

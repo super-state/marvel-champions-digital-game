@@ -14,6 +14,8 @@ import {
   deckCount,
   dockTitle,
   element,
+  encounterPile,
+  encounterLabel,
   focusBlur,
   make,
   plural,
@@ -60,7 +62,7 @@ import {
   threatStepCalled,
 } from "./state.js";
 import {
-  convertThreat,
+  flyToken,
   leaveEncounter,
   pickFromHandAtRandom,
   revealedBy,
@@ -76,7 +78,7 @@ import { table } from "./deal.js";
 import { awaitsTarget, closeDecision, paymentCalledOff } from "./picking.js";
 import { cards, nameOf, threatOnArrival } from "./game-view.js";
 import { foundAt, isSentence, paintDock } from "./dock.js";
-import { synchronizeLabels, threatPill, updateHpLabel, updateThreatLabel } from "./nameplates.js";
+import { moveActivePill, synchronizeLabels, threatPill, updateHpLabel, updateThreatLabel } from "./nameplates.js";
 import { checkShownNumbers, playDrawSounds, shakeStage } from "./outcome.js";
 import {
   activationRing,
@@ -225,20 +227,36 @@ export async function present(beats: Snapshot["beats"]) {
     if (beat.tucked) {
       // Highway Robbery: a card is picked from the hand (at random: a light hops across the hand and stops on it),
       // then slides facedown under it, where its back stays showing until When Defeated gives it back.
-      const { ids, host } = beat.tucked;
+      const { ids, host, setAside } = beat.tucked;
       narrate(beat, feedLineOf(beat), {
         eyebrow: { text: "When Revealed", icon: "forced", tone: "villain" },
-        title: `${plural(ids.length, "card")} from your hand under ${nameOf(host)}`,
+        title: `${plural(ids.length, "card")} ${setAside ? "from the set-aside cards" : "from your hand"} under ${nameOf(host)}`,
       });
       if (beat.random) await pickFromHandAtRandom(beat, ids, `Under ${nameOf(host)}`);
-      setDisplayedHand(displayedHand.filter((card) => !ids.includes(card.id)));
-      table?.tuckUnder(ids, host, displayedHand);
+      if (setAside) {
+        // Taskmaster's captive arrives facedown. Show only its back until the player frees the ally.
+        table?.showInRow(setAside);
+        await sleep(reducedMotion() ? 100 : 400);
+      } else {
+        setDisplayedHand(displayedHand.filter((card) => !ids.includes(card.id)));
+      }
+      table?.tuckUnder(ids, host, displayedHand, setAside);
       sfx.play("deal");
       if (beat.random) table?.spotlightHand([]);
       await sleep(reducedMotion() ? 200 : 760);
       table?.settleStash();
       table?.setUnder(host, beat.tucked.count);
       await sleep(reducedMotion() ? 100 : 300);
+      continue;
+    }
+    if (beat.playerShuffle) {
+      narrate(beat, feedLineOf(beat));
+      const notice = document.createElement("span");
+      notice.textContent = " Shuffling";
+      deckCount.after(notice);
+      sfx.play("shuffle", { maxMs: 700 });
+      await sleep(reducedMotion() ? 350 : 700);
+      notice.remove();
       continue;
     }
     if (beat.deckReset !== undefined) {
@@ -288,6 +306,28 @@ export async function present(beats: Snapshot["beats"]) {
       await sleep(reducedMotion() ? 300 : 1300);
       table?.settleStash({ encounterCount: beat.encounterReset });
       element("encounter-count").textContent = String(beat.encounterReset);
+      continue;
+    }
+    if (beat.activeCounter) {
+      const { from, to } = beat.activeCounter;
+      narrate(beat, feedLineOf(beat), {
+        eyebrow: { text: "Active villain", icon: "villain", tone: "villain" },
+        title: beat.text,
+      });
+      activationRing(from);
+      moveActivePill(from, to);
+      const pile = beat.activeCounter.pile;
+      if (pile) {
+        table?.showEncounterPile(pile.count, pile.discard);
+        element("encounter-count").textContent = String(pile.count);
+        element("encounter-discard-count").textContent = String(pile.discard.length);
+        encounterPile.hidden = !pile.discard.length;
+        encounterLabel.title = `${nameOf(to)}’s encounter deck`;
+      }
+      table?.markActor(to);
+      if (!reducedMotion()) await sleep(550);
+      activationRing(to);
+      await sleep(reducedMotion() ? 400 : 650);
       continue;
     }
     if (beat.acceleration !== undefined) {
@@ -954,6 +994,20 @@ export async function present(beats: Snapshot["beats"]) {
       }
       continue;
     }
+    if (beat.threatTransfer) {
+      const { from, to, amount, kind } = beat.threatTransfer;
+      spotted = true;
+      setSpot({ glow: [{ id: to, tone: "threat" }], cutouts: [from, to] });
+      placeLabels();
+      activationRing(from);
+      if (reducedMotion()) {
+        stampCard(to, kind === "damage" ? "Excess damage" : "Threat moved", "boost");
+        await sleep(500);
+      } else {
+        await flyToken(from, to, amount, kind, "threat");
+      }
+      activationRing(to);
+    }
     if (beat.threat) {
       if (beat.enemy && beat.threat.delta > 0) {
         // The scheme's moment: the table darkens around it and its threat shows coming in before it lands.
@@ -1013,7 +1067,7 @@ export async function present(beats: Snapshot["beats"]) {
       const hitSound = !beat.hit.amount ? "block" : beat.hit.amount >= 4 ? "hit-heavy" : "hit";
       if (reacting?.kind === "placeThreat" && beat.hit.source === reacting.card) {
         // The threat it stopped turns into damage at the scheme and flies to the hero.
-        await convertThreat(reacting.subject, beat.hit.target, beat.hit.amount);
+        await flyToken(reacting.subject, beat.hit.target, beat.hit.amount, "threat", "damage");
         sfx.play(hitSound);
       } else {
         table?.strike(beat.hit.source, beat.hit.target);

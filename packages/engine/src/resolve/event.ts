@@ -2568,6 +2568,7 @@ function applyPlaceThreat(ctx: Ctx, event: Extract<TriggerEvent, { kind: "placeT
   emit(ctx, {
     type: "threatPlaced",
     schemeInstanceId: event.schemeInstanceId,
+    ...(event.movedFromSchemeId ? { movedFromSchemeId: event.movedFromSchemeId } : {}),
     amount: event.amount,
     sourceInstanceId: event.sourceInstanceId,
     ...(event.entering ? { entering: true as const } : {}),

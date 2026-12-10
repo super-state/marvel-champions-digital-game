@@ -222,6 +222,8 @@ export type TriggerEventBody =
   | {
       readonly kind: "placeThreat";
       readonly schemeInstanceId: InstanceId;
+      /** The source scheme of a move, retained if an interrupt changes the amount placed. */
+      readonly movedFromSchemeId?: InstanceId;
       readonly amount: number;
       readonly sourceInstanceId: InstanceId | null;
       readonly parentFrameId?: FrameId | null;

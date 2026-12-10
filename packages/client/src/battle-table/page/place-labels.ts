@@ -194,7 +194,7 @@ function placeOrderBadges(projected: ReturnType<BattleTable["anchors"]>, clips: 
     const host = id === lifted ? liftedHost : orderHost;
     if (badge.parentElement !== host) host.append(badge);
     badge.textContent = String(place);
-    badge.toggleAttribute("data-damage", damage);
+    badge.toggleAttribute("data-damage", damage && !state.choice?.indirect?.threat);
     badge.style.setProperty("--size", `${Math.round(Math.min(44, Math.max(24, card.width * 0.26)))}px`);
     badge.style.transform = `translate(${Math.round(card.left)}px,${Math.round(card.top)}px)`;
   }
@@ -208,7 +208,7 @@ export function spendMarks(): Record<string, string> | undefined {
   // A payment for typed resources (All Tied Up's Action): each picked card wears the symbol it pays.
   if (state.payment?.paidBy) return { ...state.payment.paidBy };
   const choice = state.choice;
-  const meter = choice?.eitherOr === "spend" ? model.spendMeter([...choicePicks]) : null;
+  const meter = choice?.spending ? model.spendMeter([...choicePicks]) : null;
   if (!choice || !meter) return undefined;
   const marks: Record<string, string> = {};
   for (const [optionId, types] of meter.paidBy) {
@@ -550,5 +550,5 @@ function spreadTablePlates(
     box(table!.encounterAnchor()),
     ...(state.encounterDiscard.length ? [box(table!.encounterDiscardAnchor())] : []),
   ];
-  return spreadPlates(plates, obstacles);
+  return spreadPlates(plates, obstacles, stage.clientWidth);
 }

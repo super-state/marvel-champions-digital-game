@@ -968,6 +968,7 @@ export type GameEvent =
   | {
       readonly type: "threatPlaced";
       readonly schemeInstanceId: InstanceId;
+      readonly movedFromSchemeId?: InstanceId;
       readonly amount: number;
       readonly sourceInstanceId: InstanceId | null;
       /** The threat the scheme entered play with, not a placement (`TriggerEvent placeThreat.entering`). */
@@ -1532,6 +1533,8 @@ export type GameEvent =
   /** The active counter moved (The Wrecking Crew insert, "The Active Villain"). */
   | {
       readonly type: "activeVillainChanged";
+      /** When changing encounter decks: public pile contents at the handoff, before later deals or a reshuffle. */
+      readonly encounterPile?: { readonly count: number; readonly discard: readonly InstanceId[] };
       readonly from: InstanceId;
       readonly to: InstanceId;
       /** `focusedScheme`: the villain of the main scheme Focused Defense is attached to (docs/phase7-wave4.md §3.2). */
@@ -1561,6 +1564,8 @@ export type GameEvent =
     }
   | {
       readonly type: "encounterCardRevealed";
+      /** A reveal off a named scenario deck, even if its resolution spanned a player choice. */
+      readonly scenarioDeck?: string;
       readonly instanceId: InstanceId;
       readonly cardId: CardId;
       readonly playerId: PlayerId;

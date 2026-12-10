@@ -1,6 +1,7 @@
 /**
  * Picking cards and answering: play, pay, cancel, choose, end the turn.
  */
+import { isStoredEvent } from "../hand-flow.js";
 import { indirectClick } from "../indirect-split.js";
 import { sfx } from "../sound.js";
 import type { BattleCard } from "../model.js";
@@ -81,6 +82,7 @@ export function pick(id: string) {
     return;
   }
   if (state.choice) {
+    if (state.choice.max === 0) return;
     if (state.choice.guard?.blocked.includes(id)) {
       sfx.play("error");
       setGuardHintAt(0);
@@ -126,7 +128,8 @@ export function pick(id: string) {
     return;
   }
   setMenuCard(null);
-  const card = state.hand.find((item) => item.id === id);
+  const card =
+    state.hand.find((item) => item.id === id) ?? state.inPlay.find((item) => item.id === id && isStoredEvent(item));
   if (!card) return;
   element("play-refusal").hidden = true;
   if (card.requiresHeroForm) {
@@ -335,7 +338,7 @@ function resolveChoice(id: string | null) {
  */
 export function spendSources(): string[] | null {
   const choice = state.choice;
-  if (choice?.eitherOr !== "spend") return null;
+  if (!choice?.spending) return null;
   const meter = model.spendMeter([...choicePicks]);
   if (!meter) return null;
   const lit = choice.options.flatMap((option) =>
@@ -362,7 +365,7 @@ export function selectChoice(id: string) {
   }
   // A spend takes only a card that pays a symbol still unlit: one more would be spent for nothing (Sonic Boom took six
   // for three; Adam, 2026-11-26).
-  const meter = choice.eitherOr === "spend" ? model.spendMeter([...choicePicks]) : null;
+  const meter = choice.spending ? model.spendMeter([...choicePicks]) : null;
   if (!choicePicks.delete(id) && choicePicks.size < choice.max) {
     if (meter && !meter.useful.has(id)) sfx.play("error");
     else choicePicks.add(id);
@@ -375,7 +378,7 @@ export function confirmChoice() {
   const picks = [...choicePicks];
   if (discarding || !choice || !model.chooseMany(picks)) return;
   // A spend paid: its colours and glow come off the cards straight away, not when the phase is over.
-  if (choice.eitherOr === "spend") table?.clearSpendMarks();
+  if (choice.spending) table?.clearSpendMarks();
   const discarded =
     choice.discardFromHand || choice.mulligan
       ? picks.map((id) => choice.options.find((option) => option.id === id)?.cardId ?? id)

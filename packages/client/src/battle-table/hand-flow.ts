@@ -1,5 +1,10 @@
 import type { BattleCard, BattleSnapshot } from "./model.js";
 
+/** A faceup event attached to a card in play, such as an Arrow on Hawkeye's Quiver. */
+export function isStoredEvent(card: { type: string; attachedTo?: string | null }): boolean {
+  return card.type === "event" && !!card.attachedTo;
+}
+
 type Beat = BattleSnapshot["beats"][number];
 
 /**

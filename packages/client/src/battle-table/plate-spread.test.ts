@@ -79,6 +79,23 @@ describe("spreadPlates", () => {
     expect(shifts.get("m3")!.dx).toBeGreaterThan(0);
   });
 
+  test("wide Wrecking Crew scheme badges stay on the board when a phone puts their cards at the edge", () => {
+    const plates = [
+      plate("Day of Reckoning", 31, 190, 4, 60, 79),
+      plate("Breakout", 99, 190, 71, 126, 51),
+      plate("Pile It On!", 36, 149, 8, 64, 88),
+      plate("Thunderstruck", 108, 149, 80, 136, 96),
+    ];
+    const width = 390;
+    const shifts = spreadPlates(plates, [], width);
+    expect(check(plates, shifts)).toEqual({ overlaps: [], strays: [] });
+    for (const p of plates) {
+      const centre = p.x + (shifts.get(p.id)?.dx ?? 0);
+      expect(centre - p.width / 2).toBeGreaterThanOrEqual(2);
+      expect(centre + p.width / 2).toBeLessThanOrEqual(width - 2);
+    }
+  });
+
   test("where the cards are narrower than their badges, a badge steps down onto a second line", () => {
     // Klaw's crowded table on a 375x667 phone: three minions a few pixels wide each, the pile counts beside them.
     const shifts = spreadPlates(klawSe);

@@ -34,6 +34,7 @@ import "./decks.css";
 
 /** The bookcase, built tall enough for every hero, standing on the bench top. */
 const frame = shelfFrame(-1.4);
+const lessMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 /** The bench top: its middle, how long it runs along the wall (z) and how deep it is (x). The hero shelf stands on it. */
 export const BENCH = { x: -ROOM.HALF_WIDTH + 1.7, z: CASE.z, top: frame.bottom, length: CASE.width + 0.9, depth: 3.1 };
@@ -513,7 +514,7 @@ function paint(focusKey?: string) {
   if (hint) hint.hidden = true;
   focusWanted = focusKey ?? (bench ? "choose" : "favourite");
   // The card and Back wait until the box has landed, rather than riding along with it off the shelf (Adam, 2026-11-28).
-  showCard(box.fly >= 1);
+  showCard(lessMotion.matches || box.fly >= 1);
 }
 
 /** The bench button to focus once the card shows. */
@@ -851,15 +852,17 @@ export function mountBench(source?: { games(): Promise<readonly FinishedGame[] |
           // Off the shelf the way a scenario box comes (`pullForward`): from wherever it is, towards you, then across
           // to its place, square to you; no swoop over the top, no spin.
           if (box.fly === 0) box.from.copy(box.mesh.position);
-          box.fly = Math.min(1, box.fly + dt / PULL);
+          box.fly = lessMotion.matches ? 1 : Math.min(1, box.fly + dt / PULL);
           unseatPoint(eye.copy(camera.position), HERO_SEAT);
           pullForward(box.mesh.position, box.from, closeAt, eye, box.fly);
           box.mesh.rotation.set(0, 0, 0);
           box.mesh.scale.setScalar(1);
           // Once there, it turns slowly from side to side, so it reads as a box in the hand; its card shows.
           if (box.fly >= 1) {
-            box.sway += dt;
-            sway(box.mesh, box.sway);
+            if (!lessMotion.matches) {
+              box.sway += dt;
+              sway(box.mesh, box.sway);
+            }
             if (card?.classList.contains("bench-waiting")) showCard(true);
           }
           box.wasUp = true;

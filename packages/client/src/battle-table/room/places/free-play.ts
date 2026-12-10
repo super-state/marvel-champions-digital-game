@@ -20,13 +20,13 @@
  * why, and can't be picked (`decks/deal-gate.ts`). Picking a hero at the bench picks them here too (`followHero`).
  */
 import * as THREE from "three";
-import { CORE_STARTER_DECKS } from "@mc/content";
 import {
+  TABLE_STARTER_DECKS,
   HEROES,
-  MODULES,
+  allowedModules,
   moduleName,
-  PACK_MODULES,
-  recommendedModule,
+  isModuleId,
+  recommendedModules,
   VILLAINS,
   type Difficulty,
   type HeroId,
@@ -42,7 +42,8 @@ import { dealVerdict } from "../../decks/deal-gate.js";
 import { BUILDER_HEROES } from "../../decks/deck-model.js";
 import { browserDeckStore } from "../../decks/deck-store.js";
 import { beginPlay, play } from "./campaign-play.js";
-import { CAMPAIGNS, CARDS, frontPrint, type Campaign } from "./campaign-prints.js";
+import { CAMPAIGNS, CARDS, frontPrint } from "./campaign-prints.js";
+import { SHELF_PRODUCTS } from "./scenario-catalogue.js";
 import { fitNarrow, furniturePlace } from "./place.js";
 
 /** The tray: its middle on the table, and its size (x across, z deep). */
@@ -120,7 +121,7 @@ const DIFFICULTIES: readonly { id: Difficulty; name: string }[] = [
 
 /** The hero's starter deck in the card data: its identity card (its scan, as the boxes use the villain's) and aspect. */
 const starterOf = (hero: HeroId) =>
-  CORE_STARTER_DECKS.find((deck) => (deck.id as string) === heroOf(hero).starterDeckId);
+  TABLE_STARTER_DECKS.find((deck) => (deck.id as string) === heroOf(hero).starterDeckId);
 const heroScan = (hero: HeroId): string | null => {
   const identity = starterOf(hero)?.identityCardId as string | undefined;
   return identity ? `${CARDS}${identity}.png` : null;
@@ -139,34 +140,79 @@ function aspectOf(hero: HeroId) {
   const aspect = (starterOf(hero)?.aspects[0] as string | undefined) ?? id.slice(id.lastIndexOf("-") + 1);
   return ASPECTS[aspect] ?? { name: "Starter", colour: "#8d877d", ink: "#10100f" };
 }
-const deckName = (hero: HeroId) => `${aspectOf(hero).name} starter deck`;
+const deckName = (hero: HeroId) =>
+  `${
+    starterOf(hero)
+      ?.aspects.map((aspect) => ASPECTS[aspect]?.name ?? aspect)
+      .join(" + ") || aspectOf(hero).name
+  } starter deck`;
 
 const SAVED = "battle-free-play-tray";
 let built: Built = {
   villain: "rhino",
-  modules: [recommendedModule("rhino")],
+  modules: recommendedModules("rhino"),
   difficulty: "standard",
   hero: "spider-man",
 };
+/** The module piece for a scenario that takes none (Breakout): the same card, saying so. */
+function noModulePrint(): HTMLCanvasElement {
+  const [cv, g] = canvas(512, 716);
+  g.fillStyle = "#1e1226";
+  g.fillRect(0, 0, 512, 716);
+  g.strokeStyle = "#e9dcc488";
+  g.lineWidth = 10;
+  g.strokeRect(22, 22, 468, 672);
+  g.fillStyle = "#e9dcc4";
+  g.textAlign = "center";
+  g.font = "900 34px 'Public Sans'";
+  g.fillText("MODULAR SET", 256, 120);
+  g.font = "86px Bangers";
+  g.fillText("NONE", 256, 380);
+  g.font = "600 28px 'Public Sans'";
+  g.fillText("Each villain brings", 256, 470);
+  g.fillText("his own deck", 256, 508);
+  return cv;
+}
+
 /** A module the player picked stays when the villain changes; otherwise it follows the villain's recommended one. */
 let modulePicked = false;
+
+/**
+ * The modules after the villain changed: the recommended one unless the player picked, never any for a scenario that
+ * takes none (Breakout: The Wrecking Crew's four decks are the whole encounter deck), and back to the recommended one
+ * coming away from such a scenario with none in.
+ */
+function modulesFollowVillain() {
+  const choices = allowedModules(built.villain);
+  const defaults = recommendedModules(built.villain);
+  if (
+    !modulePicked ||
+    !built.modules.length ||
+    built.modules.some((id) => !choices.some((each) => each.id === id)) ||
+    (defaults.length > 1 && built.modules.length !== defaults.length)
+  ) {
+    built.modules = defaults;
+    modulePicked = false;
+  }
+}
 try {
   const saved = JSON.parse(localStorage.getItem(SAVED) ?? "null") as
     | (Omit<Built, "modules"> & { modules?: unknown; module?: unknown; modulePicked?: boolean })
     | null;
   // A tray saved before several modules could be in at once kept one (`module`).
   const modules = (Array.isArray(saved?.modules) ? saved.modules : [saved?.module]).filter((m): m is ModuleId =>
-    MODULES.some((each) => each.id === m),
+    isModuleId(m),
   );
   if (
     saved &&
     VILLAINS.some((v) => v.id === saved.villain) &&
-    modules.length > 0 &&
+    (modules.length > 0 || !recommendedModules(saved.villain).length) &&
     DIFFICULTIES.some((d) => d.id === saved.difficulty) &&
     HEROES.some((h) => h.id === saved.hero)
   ) {
     built = { villain: saved.villain, modules: [...new Set(modules)], difficulty: saved.difficulty, hero: saved.hero };
     modulePicked = !!saved.modulePicked;
+    modulesFollowVillain();
   }
 } catch {
   // A private window: the tray starts as new.
@@ -232,12 +278,19 @@ function box(w: number, h: number, d: number, sides: number, face: THREE.MeshSta
   return group;
 }
 
-function villainPrint(id: VillainId): HTMLCanvasElement {
-  const campaign = CAMPAIGNS.find((c) => c.villain === id) as Campaign;
-  return frontPrint({ ...campaign, open: true }, image(campaign.scan));
+function scenarioScan(id: VillainId): string | null {
+  const scenario = SHELF_PRODUCTS.flatMap((product) => product.scenarios).find((entry) => entry.id === id);
+  return scenario?.scan ? CARDS + scenario.scan : null;
+}
+
+function villainPrint(id: VillainId): HTMLCanvasElement | HTMLImageElement {
+  const campaign = CAMPAIGNS.find((c) => c.villain === id);
+  if (campaign) return frontPrint({ ...campaign, open: true }, image(campaign.scan));
+  return cardPrint(villainName(id), scenarioScan(id));
 }
 
 function modulePrint(ids: readonly ModuleId[]): HTMLCanvasElement {
+  if (!ids.length) return noModulePrint();
   const id = ids[0]!;
   const [cv, g] = canvas(512, 716);
   const bg = g.createLinearGradient(0, 0, 512, 716);
@@ -324,11 +377,10 @@ function difficultyPrint(id: Difficulty): HTMLCanvasElement {
   return cv;
 }
 
-function heroPrint(id: HeroId): HTMLCanvasElement | HTMLImageElement {
-  const url = heroScan(id);
+function cardPrint(name: string, url: string | null): HTMLCanvasElement | HTMLImageElement {
   const scan = url ? image(url) : null;
   if (scan) return scan;
-  // No scan to hand: the hero's name on a plain card.
+  // A missing scan leaves the chosen name on the tray.
   const [cv, g] = canvas(512, 716);
   g.fillStyle = "#1c2a44";
   g.fillRect(0, 0, 512, 716);
@@ -336,7 +388,7 @@ function heroPrint(id: HeroId): HTMLCanvasElement | HTMLImageElement {
   g.fillStyle = "#ffd54a";
   g.font = "80px Bangers";
   g.textAlign = "center";
-  g.fillText(heroOf(id).name.toUpperCase(), 256, 380);
+  g.fillText(name.toUpperCase(), 256, 380);
   return cv;
 }
 
@@ -370,7 +422,7 @@ function paintPiece(slot: Slot) {
   if (slot === "villain") setPrint(piece, villainPrint(built.villain));
   else if (slot === "module") setPrint(piece, modulePrint(built.modules));
   else if (slot === "difficulty") setPrint(piece, difficultyPrint(built.difficulty));
-  else if (slot === "hero") setPrint(piece, heroPrint(built.hero));
+  else if (slot === "hero") setPrint(piece, cardPrint(heroOf(built.hero).name, heroScan(built.hero)));
   else setPrint(piece, deckPrint(built.hero));
 }
 
@@ -465,10 +517,12 @@ function optionsOf(slot: Slot): Option[] {
       return openVillains().map((v) => ({ value: v.id, label: v.name }));
     case "module":
       // The Core Set's five, then The Green Goblin's four: its box is open on the road from the start (`road.ts`).
-      return [...MODULES, ...PACK_MODULES].map((m) => ({
+      // A scenario that takes no modular set (Breakout) has none to offer.
+      if (!recommendedModules(built.villain).length) return [];
+      return allowedModules(built.villain).map((m) => ({
         value: m.id,
         label: m.name,
-        ...(m.id === recommendedModule(built.villain) ? { tag: "Recommended" } : {}),
+        ...(recommendedModules(built.villain).includes(m.id) ? { tag: "Recommended" } : {}),
       }));
     case "difficulty":
       return DIFFICULTIES.map((d) => ({ value: d.id, label: d.name }));
@@ -495,9 +549,13 @@ const isIn = (slot: Slot, value: string): boolean =>
 function choose(slot: Slot, value: string) {
   if (slot === "villain") {
     built.villain = value as VillainId;
-    if (!modulePicked) built.modules = [recommendedModule(built.villain)];
+    modulesFollowVillain();
   } else if (slot === "module") {
-    // Each module is a toggle: in, or out again; a game keeps at least one.
+    // Each module is a toggle: in, or out again; a game keeps at least one. A scenario that takes none says so.
+    if (!recommendedModules(built.villain).length) {
+      say(`${villainName(built.villain)} takes no modular set: each villain brings his own encounter deck.`);
+      return;
+    }
     const module = value as ModuleId;
     if (built.modules.includes(module)) {
       if (built.modules.length === 1) {
@@ -506,7 +564,8 @@ function choose(slot: Slot, value: string) {
       }
       built.modules = built.modules.filter((each) => each !== module);
     } else built.modules = [...built.modules, module];
-    modulePicked = !(built.modules.length === 1 && built.modules[0] === recommendedModule(built.villain));
+    const defaults = recommendedModules(built.villain);
+    modulePicked = built.modules.length !== defaults.length || defaults.some((id) => !built.modules.includes(id));
   } else if (slot === "difficulty") built.difficulty = value as Difficulty;
   else if (slot === "hero") built.hero = value as HeroId;
   else if (slot === "deck") {
@@ -564,10 +623,14 @@ function paint() {
   }
   if (keep) panelRoot?.querySelector<HTMLElement>(`[data-slot="${keep.replace(":", '"][data-value="')}"]`)?.focus();
   playButton.textContent = `Play vs ${villainName(built.villain)}`;
+  const required = recommendedModules(built.villain).length;
+  const wrongCount = required > 1 && required !== built.modules.length;
+  playButton.disabled = wrongCount;
   summary.textContent = [
     `${heroOf(built.hero).name} vs. ${villainName(built.villain)}`,
     DIFFICULTIES.find((d) => d.id === built.difficulty)!.name,
-    built.modules.map(moduleName).join(" + "),
+    built.modules.length ? built.modules.map(moduleName).join(" + ") : "No modular set",
+    ...(wrongCount ? [`Choose ${required} modular sets`] : []),
   ].join(" · ");
 }
 
@@ -654,9 +717,12 @@ export function mountFreePlay() {
       await Promise.all([
         document.fonts.load("96px Bangers"),
         document.fonts.load("900 40px 'Public Sans'"),
-        ...[...CAMPAIGNS.map((c) => c.scan), ...HEROES.flatMap((hero) => heroScan(hero.id) ?? [])].map(async (url) =>
-          art.set(url, await loadImage(url)),
-        ),
+        ...[
+          ...VILLAINS.flatMap(
+            ({ id }) => CAMPAIGNS.find((campaign) => campaign.villain === id)?.scan ?? scenarioScan(id) ?? [],
+          ),
+          ...HEROES.flatMap((hero) => heroScan(hero.id) ?? []),
+        ].map(async (url) => art.set(url, await loadImage(url))),
       ]);
       buildPanel(panel);
       buildPieces(group);
@@ -668,7 +734,7 @@ export function mountFreePlay() {
       const open = openVillains();
       if (!open.some((v) => v.id === built.villain) && open[0]) {
         built.villain = open[0].id;
-        if (!modulePicked) built.modules = [recommendedModule(built.villain)];
+        modulesFollowVillain();
         paintPiece("villain");
         paintPiece("module");
       }

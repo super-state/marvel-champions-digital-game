@@ -35,7 +35,7 @@ import {
   type GameState,
   type InstanceId,
 } from "@mc/engine";
-import { CORE_DEPS } from "@mc/cards";
+import { gameDeps } from "./inherited/content/game-deps.js";
 import { watchQuestions } from "./question-watch.js";
 import { observeCommits, type BattleBeat, type BattleCard, type BattleSnapshot, type CommittedMove } from "./model.js";
 
@@ -62,11 +62,13 @@ export const BEAT_FIELDS: Record<string, { cls: "table" | "meta"; where: string 
   returnedFrom: { cls: "meta", where: "with returned: where the cards fly from" },
   nemesis: { cls: "meta", where: "with intoEncounterDeck: the nemesis set's cards" },
   removedFromGame: { cls: "meta", where: "with leftPlay: the card evaporates instead of going to a pile" },
+  offTableMill: { cls: "meta", where: "with milled: identifies the inactive encounter pile on the board" },
   millSource: { cls: "meta", where: "with milled: the card that did it, and the miss line" },
   droneWas: { cls: "meta", where: "with defeatedCard: the card under the Drone, named" },
   gameEnded: { cls: "meta", where: "ends the play-out; the game-over panel follows" },
   phase: { cls: "table", where: "the phase banner (Your turn / Villain phase)" },
   statusChange: { cls: "table", where: "a status card added to or taken off the card, with a ring" },
+  activeCounter: { cls: "table", where: "the Active badge moves between the two villains and its new holder rings" },
   enemyActivation: { cls: "table", where: "the enemy activates: it lifts and is stamped" },
   scheming: { cls: "table", where: "the enemy is stamped Schemes" },
   discardEvent: { cls: "table", where: "the event card flies to the discard pile" },
@@ -110,10 +112,12 @@ export const BEAT_FIELDS: Record<string, { cls: "table" | "meta"; where: string 
   milled: { cls: "table", where: "the deck's top cards turn up and go to the discard pile" },
   encounterMilled: { cls: "table", where: "the encounter deck's top cards turn up and go to its discard pile" },
   tucked: { cls: "table", where: "the cards go facedown under the card" },
+  playerShuffle: { cls: "table", where: "the deck shows Shuffling beside its count" },
   deckReset: { cls: "table", where: "the discard pile shuffles into a new deck" },
   intoEncounterDeck: { cls: "table", where: "the cards are shown and shuffled into the encounter deck" },
   encounterReset: { cls: "table", where: "the encounter discard pile shuffles into a new deck" },
   acceleration: { cls: "table", where: "an acceleration token on the main scheme, stamped" },
+  threatTransfer: { cls: "table", where: "the moved threat or converted damage travels to the destination scheme" },
   overkill: { cls: "table", where: "the Overkill stamp on the card the damage spills onto" },
   discount: { cls: "table", where: "the cost stamp on the card that gave it" },
   nothingFound: { cls: "table", where: "the No target stamp on the card" },
@@ -313,8 +317,11 @@ export const EVENT_RULES: Record<string, Rule> = {
   cardTurnedFacedown: state(),
   // Nothing in the state to see: a beat must name the card.
   abilityResolved: beat("the ability fired"),
+  ownershipChanged: beat("the player takes ownership of the card", ["returned", "entersPlay"]),
+  activeVillainChanged: beat("the active counter changes hands", ["activeCounter"]),
   enemyActivated: beat("the enemy activates", ["enemyActivation", "scheming", "attackAim", "stunnedAttempt"]),
   surgeTriggered: beat("surge", ["surge"]),
+  excessDamageAsThreat: beat("excess damage becomes threat", ["threatTransfer"]),
   overkillSpilled: beat("overkill", ["overkill"]),
   damagePrevented: beat("damage prevented"),
   threatPrevented: beat("threat prevented"),
@@ -346,7 +353,12 @@ export const EVENT_RULES: Record<string, Rule> = {
   deckTopShown: beat("the deck's top card shown"),
   encounterTopShown: beat("the encounter deck's top card shown"),
   cardFound: beat("a card found by a search"),
-  deckShuffled: beat("a deck shuffled", undefined, ["deckReset", "encounterReset", "intoEncounterDeck"]),
+  deckShuffled: beat("a deck shuffled", undefined, [
+    "playerShuffle",
+    "deckReset",
+    "encounterReset",
+    "intoEncounterDeck",
+  ]),
   lastingEffectAdded: beat("an effect that lasts begins"),
   lastingEffectEnded: beat("an effect that lasts ends"),
   playCostReduced: beat("a cost reduced", ["discount"]),
@@ -530,15 +542,15 @@ function rowKey(state: GameState, owner: Owner | null): string {
 const CHARACTER_TYPES = new Set(["hero_identity", "alter_ego", "ally", "minion", "villain"]);
 
 function statsOf(state: GameState, id: InstanceId) {
-  const profile = characterProfile(state, id, CORE_DEPS);
+  const profile = characterProfile(state, id, gameDeps());
   if (!profile) return null;
   return {
     stats: `ATK ${profile.atk} THW ${profile.thw} DEF ${profile.def} REC ${profile.rec} SCH ${profile.sch} HP ${profile.maxHp}`,
-    keywords: keywordsOf(state, id, CORE_DEPS)
+    keywords: keywordsOf(state, id, gameDeps())
       .map((k) => JSON.stringify(k))
       .sort()
       .join(","),
-    traits: [...traitsOf(state, id, CORE_DEPS)].sort().join(","),
+    traits: [...traitsOf(state, id, gameDeps())].sort().join(","),
   };
 }
 
@@ -938,7 +950,7 @@ export function judge(
     player &&
     sameFace &&
     !after.outcome &&
-    handSize(before, player.playerId, CORE_DEPS) !== handSize(after, player.playerId, CORE_DEPS)
+    handSize(before, player.playerId, gameDeps()) !== handSize(after, player.playerId, gameDeps())
   )
     results.push({
       row: `${cardOf(after, player.identity.instanceId)?.id ?? "?"} | hand size`,
@@ -977,7 +989,7 @@ export function judge(
   for (const card of [snapAfter.hero, snapAfter.villain, ...snapAfter.inPlay, ...snapAfter.enemyCards]) {
     const id = card.id as InstanceId;
     const printed = printedProfile(after, id);
-    const profile = printed && characterProfile(after, id, CORE_DEPS);
+    const profile = printed && characterProfile(after, id, gameDeps());
     if (!printed || !profile || card.drone) continue;
     for (const stat of ["atk", "thw", "def", "sch"] as const) {
       if ((printed.missing as readonly string[]).includes(stat)) continue;

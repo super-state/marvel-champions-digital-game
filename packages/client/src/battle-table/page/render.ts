@@ -81,10 +81,11 @@ import {
 import { paintReading } from "./layout.js";
 import { table } from "./deal.js";
 import { act, discarding, spendSources, stagedAttachment } from "./picking.js";
-import { resourcePieceId } from "./game-view.js";
+import { encounterDiscards, resourcePieceId } from "./game-view.js";
 import { paintDock, story, tagPlainQuestion } from "./dock.js";
 import { defenseQuestionDecline, dockView, offerIndex } from "./questions.js";
 import { announceCrises, announceGuards, dropGuardHint, synchronizeLabels, unmarkPicks } from "./nameplates.js";
+import { syncEncounterPiles } from "./encounter-piles.js";
 import { showOutcome } from "./outcome.js";
 import { phaseIndicator } from "./present-effects.js";
 
@@ -157,7 +158,7 @@ function renderNow() {
     }
   }
   for (const id of table?.parkedEncounters() ?? [])
-    if (state.encounterDiscard.some((c) => c.id === id))
+    if (encounterDiscards().some((c) => c.id === id))
       table?.retireEncounter(
         id,
         state.encounterDiscard.find((c) => c.id === id),
@@ -219,6 +220,7 @@ function renderNow() {
     menuCard,
     hero: state.hero,
     villain: state.villain,
+    ...(state.villainGroup ? { villainGroup: state.villainGroup } : {}),
     inPlay: state.inPlay,
     enemyCards: state.enemyCards,
     under: state.under,
@@ -232,7 +234,7 @@ function renderNow() {
       state.choice &&
       !defenseQuestion &&
       // An either-or's spend step too: the boost card asking steps aside so every card that can pay shows.
-      (state.choice.max <= 1 || state.choice.eitherOr === "spend") &&
+      (state.choice.max <= 1 || state.choice.spending) &&
       !state.choice.discardFromHand &&
       !state.choice.mulligan
         ? state.choice.options.flatMap((item) =>
@@ -281,6 +283,7 @@ function renderNow() {
   pile.setAttribute("aria-label", `${discardOpen ? "Stack" : "Inspect"} discard pile, ${plural(count, "card")}`);
   pileCount.textContent = String(state.discard.length);
   element("encounter-count").textContent = String(state.encounterCount);
+  syncEncounterPiles(state, presenting || flying || discarding || discardOpen);
   deckCount.textContent = String(state.deckCount);
   renderCardMenu();
   // While paying for a reaction (Enhanced Spider-Sense) Undo still goes back to its question; paying for a card from
@@ -308,8 +311,7 @@ function renderNow() {
   // A question answered only with the dock's buttons softens the table behind it, so it reads as the game waiting on
   // that answer; the card asking it (or the encounter card held up with it) stays sharp.
   // An either-or's spend step lets the whole table be reached: the hand and the cards in play that can pay.
-  const waiting =
-    state.choice?.eitherOr !== "spend" && waitsOnDock(state.choice, (id) => onTable(id) && actionCard !== id);
+  const waiting = !state.choice?.spending && waitsOnDock(state.choice, (id) => onTable(id) && actionCard !== id);
   const keep = heldEncounter ?? state.choiceSource ?? null;
   // An either-or's "Choose one" keeps the whole hand and the cards in play that could pay sharp: the player reads
   // what they could spend before choosing (issue 217).

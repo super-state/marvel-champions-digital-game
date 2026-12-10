@@ -1,6 +1,6 @@
 /**
- * The deck builder's model (room plan step 0.9.0, `docs/project/room-plan.md` "Deck building"): the Core Set pool, a
- * hero, one aspect, copies in and out, and what the engine says about the result. Pure and DOM-free, so the screen
+ * The deck builder's model (room plan step 0.9.0, `docs/project/room-plan.md` "Deck building"): the released player cards, a
+ * hero, their aspects, copies in and out, and what the engine says about the result. Pure and DOM-free, so the screen
  * (`decks-page.ts`) only draws what this returns.
  *
  * The builder never decides a rule itself. Whether a card may go in is `cardOfferedToDeck` (the aspect, the identity
@@ -11,7 +11,7 @@
  * A draft is the engine's own `DeckContents` (identity, chosen aspects, card lines with quantities, the hero's own
  * cards included), so it goes to `validateDeck` untouched and is what the saved-deck store keeps.
  */
-import { CORE_CARDS, CORE_STARTER_DECKS } from "@mc/content";
+import { CATALOG_REPRINTS, CORE_CARDS, CORE_STARTER_DECKS, TRORS_CARDS, TRORS_STARTER_DECKS } from "@mc/content";
 import type {
   AnyCard,
   CardId,
@@ -37,8 +37,9 @@ import type { CorePlayer } from "@mc/cards";
 
 export { DECK_MAX_CARDS, DECK_MIN_CARDS };
 
-/** The card pool the builder offers: the Core Set only, for now (room plan 0.9.0). */
-export const BUILDER_POOL: readonly AnyCard[] = CORE_CARDS;
+/** The sets with player cards released on the table. */
+export const BUILDER_POOL: readonly AnyCard[] = [...CORE_CARDS, ...TRORS_CARDS];
+const starters = [...CORE_STARTER_DECKS, ...TRORS_STARTER_DECKS];
 
 const byId = new Map<string, AnyCard>(BUILDER_POOL.map((card) => [card.id as string, card]));
 
@@ -82,19 +83,20 @@ export interface HeroChoice {
   readonly alterEgo: string;
   readonly starterDeckId: string;
   readonly starterAspect: CoreAspect;
+  readonly starterAspects: readonly CoreAspect[];
   readonly identity: HeroIdentityCard;
 }
 
-/** The pool's heroes, each with their starter deck, in the order the Core Set numbers them. */
+/** The pool's heroes, each with their starter deck, ordered by collector number. */
 export const BUILDER_HEROES: readonly HeroChoice[] = BUILDER_POOL.filter(
   (card): card is HeroIdentityCard => card.type === "hero_identity",
 )
   .flatMap((identity) => {
     // Captain Marvel also has the Learn to Play tutorial deck (Aggression); her starter is the Leadership one.
-    const starter = CORE_STARTER_DECKS.find(
+    const starter = starters.find(
       (deck) => deck.identityCardId === identity.id && !(deck.id as string).endsWith("-tutorial"),
     );
-    if (!starter || starter.aspects.length !== 1) return [];
+    if (!starter || !starter.aspects.length) return [];
     return [
       {
         identityCardId: identity.id as string,
@@ -102,6 +104,7 @@ export const BUILDER_HEROES: readonly HeroChoice[] = BUILDER_POOL.filter(
         alterEgo: identity.alterEgo.faceName,
         starterDeckId: starter.id as string,
         starterAspect: starter.aspects[0]!,
+        starterAspects: starter.aspects,
         identity,
       },
     ];
@@ -119,7 +122,7 @@ export type Draft = DeckContents;
 /** The hero's starter deck, exactly as printed. */
 export function starterDraft(identityCardId: string): Draft {
   const hero = heroOf(identityCardId);
-  const starter = CORE_STARTER_DECKS.find((deck) => deck.id === hero.starterDeckId)!;
+  const starter = starters.find((deck) => deck.id === hero.starterDeckId)!;
   return { identityCardId: starter.identityCardId, aspects: [...starter.aspects], cards: sortLines(starter.cards) };
 }
 
@@ -185,15 +188,22 @@ export const isBuilderHero = (identityCardId: string): boolean =>
   BUILDER_HEROES.some((hero) => hero.identityCardId === identityCardId);
 
 /**
- * Choose the deck's one aspect. Whatever the engine no longer offers under it (the old aspect's cards) comes out, and
+ * Choose the deck’s aspect, or toggle a choice for an identity with multiple aspects. Unavailable cards come out, and
  * `removed` says how many copies went, so the screen can say so.
  */
 export function chooseAspect(draft: Draft, aspect: CoreAspect): { readonly draft: Draft; readonly removed: number } {
   // Only an aspect the builder offers: Basic is not an aspect, and 'Pool has no cards here.
   if (!BUILDER_ASPECTS.includes(aspect)) return { draft, removed: 0 };
-  if (draft.aspects.length === 1 && draft.aspects[0] === aspect) return { draft, removed: 0 };
+
   const hero = heroOf(draft.identityCardId);
-  const aspects = [aspect];
+  const count = hero.identity.deckbuilding?.aspectCount ?? 1;
+  if (count === 1 && draft.aspects[0] === aspect) return { draft, removed: 0 };
+  let aspects: readonly CoreAspect[] = [aspect];
+  if (count > 1) {
+    if (draft.aspects.includes(aspect)) aspects = draft.aspects.filter((selected) => selected !== aspect);
+    else if (draft.aspects.length < count) aspects = [...draft.aspects, aspect];
+    else return { draft, removed: 0 };
+  }
   let removed = 0;
   const cards = draft.cards.filter((line) => {
     const card = byId.get(line.cardId);
@@ -228,10 +238,20 @@ export interface BinderCard {
 export function binderPage(draft: Draft, tab: BinderTab, aspect?: CoreAspect): readonly BinderCard[] {
   const shown = (card: PlayerCard): boolean => {
     if (tab === "basic") return card.aspect === "basic";
-    const wanted = aspect ?? draft.aspects[0];
-    return wanted !== undefined && card.aspect === wanted;
+    return aspect ? card.aspect === aspect : draft.aspects.some((chosen) => card.aspect === chosen);
   };
-  const cards = BUILDER_POOL.filter(isDeckCard).filter(shown);
+  // Keep each printing already in the deck editable. For a new title the binder needs just one copy of its face.
+  const printings = new Map<string, PlayerCard[]>();
+  for (const card of poolCards.filter(shown)) {
+    const original = CATALOG_REPRINTS[card.id] ?? card.id;
+    const prints = printings.get(original) ?? [];
+    prints.push(card);
+    printings.set(original, prints);
+  }
+  const cards = [...printings.values()].flatMap((prints) => {
+    const inDeck = prints.filter((card) => quantityOf(draft, card.id) > 0);
+    return inDeck.length ? inDeck : [prints[0]!];
+  });
   return cards
     .sort((a, b) => kindOrder(a) - kindOrder(b) || costOf(a) - costOf(b) || a.name.localeCompare(b.name))
     .map((card) => {
@@ -283,9 +303,11 @@ export function poolPage(draft: Draft, filter: PoolFilter = NO_FILTER): readonly
     );
 }
 
+const poolCards = BUILDER_POOL.filter(isDeckCard).filter((card) => !card.specificTo && !card.separateDeck);
+
 /** How many different cards an aspect brings to the pool, for the aspect choice ("8 Justice cards"). */
 export const aspectCardCount = (aspect: CoreAspect): number =>
-  BUILDER_POOL.filter((card) => isDeckCard(card) && card.aspect === aspect).length;
+  new Set(poolCards.filter((card) => card.aspect === aspect).map((card) => CATALOG_REPRINTS[card.id] ?? card.id)).size;
 
 /** How many copies choosing `aspect` would take out of this deck (the old aspect's cards), before choosing it. */
 export const copiesLeavingFor = (draft: Draft, aspect: CoreAspect): number => chooseAspect(draft, aspect).removed;

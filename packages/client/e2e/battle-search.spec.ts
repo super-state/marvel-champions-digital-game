@@ -18,6 +18,32 @@ const hook = (page: Page) => page.evaluate(() => !!(window as unknown as { __bat
 const moves = (page: Page) =>
   page.evaluate(() => (window as unknown as { __battlePlay: PlayHook }).__battlePlay.moves().map((m) => m.label));
 
+test("Jessica Drew reads a deck's top card and dismisses it without taking it", async ({ page }, testInfo) => {
+  await page.goto("/battle/?hero=spider-woman&villain=rhino&seed=7");
+  await expect.poll(() => hook(page), { timeout: 60_000 }).toBe(true);
+  await page.getByRole("button", { name: "Keep hand", exact: true }).click();
+  const peek = /^Jessica Drew: (?!Change to |Recover)/i;
+  await expect.poll(() => moves(page)).toEqual(expect.arrayContaining([expect.stringMatching(peek)]));
+  const ability = (await moves(page)).find((label) => peek.test(label))!;
+  await page.evaluate((move) => (window as unknown as { __battlePlay: PlayHook }).__battlePlay.play(move), ability);
+  await page.getByRole("button", { name: "The encounter deck", exact: true }).click();
+  const card = page.locator(".dock-card");
+  await expect(card).toHaveCount(1);
+  await expect(card).toHaveAttribute("aria-label", /encounter deck/i);
+  await card.click();
+  await expect(card).not.toHaveAttribute("aria-pressed", /.+/);
+  await expect(page.locator("#dock-title")).toHaveText("Look at these cards");
+  expect(await moves(page)).not.toEqual(expect.arrayContaining([expect.stringMatching(/^(Pick|Choose) /)]));
+  await testInfo.attach("Jessica Drew reads the encounter deck", {
+    body: await page.screenshot(),
+    contentType: "image/png",
+  });
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(card).toHaveCount(0);
+  await expect.poll(() => moves(page)).toContain("End Turn");
+  expect(await moves(page)).not.toContain(ability);
+});
+
 test("Masters of Mayhem's search shows the minions as cards to read, pick and confirm", async ({ page }) => {
   test.setTimeout(180_000);
   await page.goto("/battle/?scene=klawsearch&seed=7");

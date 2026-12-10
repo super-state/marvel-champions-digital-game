@@ -330,6 +330,22 @@ const dealt = (scenario: string) => campaigns.some((c) => c.id === scenario && c
  * one-off games once the road reaches its box, and any other box's not on the table.
  */
 function rowsOf(product: ShelfProduct): readonly ShelfRow[] {
+  if (product.code === "trors") {
+    const lock = boxLock(product, road);
+    return product.scenarios.map((scenario, index) => {
+      const previous = product.scenarios[index - 1];
+      const why =
+        lock ?? (!road.allOpen && previous && !road.beaten.has(previous.id) ? `Complete ${previous.name}` : null);
+      const state = sideStoryStep(scenario.id, road, why);
+      return {
+        key: scenario.id,
+        scenario,
+        name: scenario.name,
+        ...state,
+        line: state.status === "open" ? "Standalone scenario" : state.line,
+      };
+    });
+  }
   if (product.code !== "core") {
     const lock = boxLock(product, road);
     return product.scenarios.map((scenario) => ({

@@ -1,6 +1,7 @@
 /**
  * Where every card, pile and the camera go for the current state (`layout`).
  */
+import { isStoredEvent } from "../hand-flow.js";
 import * as THREE from "three";
 import { fitBoard, fitToBox, type BoardFit, type TableBox } from "../board-fit.js";
 import { revealAside } from "../dock-spot.js";
@@ -240,7 +241,16 @@ export function layout(this: BattleTable): void {
       z1: center.z + halfZ + scale * 0.3,
     });
   };
-  const enemies = state.enemyCards.filter((c) => !c.attachedTo);
+  // Several villains in play at once (The Wrecking Crew's four) stand in the villain's place as a block of two by two,
+  // in the scenario's order, each the size of any other enemy card (Adam, 2026-12-04: "regular sized and ... in 2 by
+  // 2 formation"). They never change places: the active one is marked where he stands.
+  // A defeated villain leaves his place empty (`null`), so the others stay where they were.
+  const groupIds = new Set((state.villainGroup ?? []).filter((id): id is string => id !== null));
+  const groupSlots: (TableCard | null)[] = (state.villainGroup ?? []).map((id) =>
+    id === null ? null : id === state.villain.id ? state.villain : (state.enemyCards.find((c) => c.id === id) ?? null),
+  );
+  const villainGroup = groupSlots.filter((card): card is TableCard => card !== null);
+  const enemies = state.enemyCards.filter((c) => !c.attachedTo && !groupIds.has(c.id));
   const enemyPoses = new Map<string, { x: number; y: number; width: number }>();
   const poseEnemy = (host: TableCard, x: number, y: number, width: number) => {
     enemyPoses.set(host.id, { x, y, width });
@@ -258,12 +268,51 @@ export function layout(this: BattleTable): void {
     rest(resting.center, resting.scale, host.landscape);
   };
   const villainTabs = state.enemyCards.filter((c) => c.attachedTo === state.villain.id).length;
-  this._villainShadow.visible = villainTabs > 0;
+  this._villainShadow.visible = villainTabs > 0 && !villainGroup.length;
   // Under the whole stack, not just the host: drawn above the cards tucked beneath, it darkened their bottom edges
   // as if they sank into the mat (Adam, 2026-11-22).
   this._villainShadow.position.z = -0.006 * villainTabs - 0.004;
-  const villainWidth = Math.min(boardWidth, (w * 0.3) / (1 + 2 * TAB * villainTabs));
-  poseEnemy(state.villain, w * 0.5, h * 0.237, villainWidth);
+  const enemyCardWidth = Math.min(w * 0.117, h * 0.145);
+  // One gap between neighbours in the villain's row, schemes and minions alike, upright or sideways (Adam,
+  // 2026-11-23: "every card, when placed on a row, has the same gap regardless of what it is").
+  const rowGap = enemyCardWidth * 0.25;
+  const groupWidth = enemyCardWidth;
+  const groupTabsOf = (card: TableCard) => state.enemyCards.filter((c) => c.attachedTo === card.id).length;
+  // Two columns: each as wide as its widest card with the tabs (attachments) sticking out on its left.
+  const groupColumns = groupSlots.length > 1 ? 2 : 1;
+  const columnAcross = (column: number) =>
+    Math.max(
+      0,
+      ...groupSlots
+        .filter((_, i) => i % groupColumns === column)
+        .map((card) => groupWidth * (1 + TAB * (card ? groupTabsOf(card) : 0))),
+    );
+  const groupSpan = columnAcross(0) + (groupColumns > 1 ? rowGap + columnAcross(1) : 0);
+  const groupLeft = w * 0.5 - groupSpan / 2;
+  const villainWidth = villainGroup.length ? groupWidth : Math.min(boardWidth, (w * 0.3) / (1 + 2 * TAB * villainTabs));
+  if (villainGroup.length) {
+    // A block of two rows centred on the villain's place, laid out on the table so the back row stands in line with
+    // the front one (as a block of schemes does): a card's depth apart, with room under each for its health.
+    const middle = this._point(w * 0.5, h * 0.237, 0.05);
+    const across = this._point(w * 0.5 + groupWidth, h * 0.237, 0.05).x - middle.x;
+    const step = across * (HEIGHT + 0.42);
+    const rows = Math.ceil(groupSlots.length / groupColumns);
+    const perPixel = across / groupWidth;
+    groupSlots.forEach((card, i) => {
+      if (!card) return;
+      const column = i % groupColumns;
+      const row = Math.floor(i / groupColumns);
+      const slotLeft = groupLeft + (column ? columnAcross(0) + rowGap : 0);
+      const slotRight = slotLeft + (column ? columnAcross(1) : columnAcross(0));
+      const centerX = middle.x + (slotRight - groupWidth / 2 - w * 0.5) * perPixel;
+      const z = middle.z + ((rows - 1) * step) / 2 - row * step;
+      const at = this._scratch.set(centerX, 0.05, z).project(this._camera);
+      const x = (at.x + 1) * w * 0.5;
+      const y = (1 - at.y) * this._canvasHeight * 0.5 - this._extension;
+      const right = (this._scratch.set(centerX + across, 0.05, z).project(this._camera).x + 1) * w * 0.5;
+      poseEnemy(card, x, y, right - x);
+    });
+  } else poseEnemy(state.villain, w * 0.5, h * 0.237, villainWidth);
   const isScheme = (card: TableCard) => card.type === "main_scheme" || card.type === "side_scheme";
   // An environment (Ultron Drones) is no minion: it stands with the schemes on the villain's other side, after
   // them, with anything attached to it tucked under it (Upgraded Drones), so the block beside the villain is the
@@ -273,13 +322,10 @@ export function layout(this: BattleTable): void {
   const schemes = [...enemies.filter(isScheme), ...enemies.filter(isScenarioCard)];
   const otherEnemies = enemies.filter((card) => !isScheme(card) && !isScenarioCard(card));
   const enemyRow = h * 0.242;
-  const enemyCardWidth = Math.min(w * 0.117, h * 0.145);
   // The schemes stand a set gap left of the villain (and any cards under it), however wide the screen.
-  const villainLeft = w * 0.5 - villainWidth * (0.5 + TAB * villainTabs);
-  // One gap between neighbours in the villain's row, schemes and minions alike, upright or sideways (Adam,
-  // 2026-11-23: "every card, when placed on a row, has the same gap regardless of what it is").
-  const rowGap = enemyCardWidth * 0.25;
-  const schemeX = Math.max(w * 0.255, villainLeft - rowGap - (enemyCardWidth * HEIGHT) / 2);
+  const villainLeft = villainGroup.length ? groupLeft : w * 0.5 - villainWidth * (0.5 + TAB * villainTabs);
+  // Beside a group of villains the schemes go as far left as the group needs: the floor would stand them under it.
+  const schemeX = Math.max(villainGroup.length ? 0 : w * 0.255, villainLeft - rowGap - (enemyCardWidth * HEIGHT) / 2);
   const schemeElevation = 0.05;
   const schemeOrigin = this._point(schemeX, enemyRow, schemeElevation);
   const schemeScale = this._point(schemeX + enemyCardWidth, enemyRow, schemeElevation).x - schemeOrigin.x;
@@ -375,7 +421,9 @@ export function layout(this: BattleTable): void {
     ).length;
     const boostWidth = boostCardWidth(villainWidth, w, h);
     const left =
-      bounds(state.villain, w * 0.5, h * 0.237, villainWidth, villainTabs).right +
+      (villainGroup.length
+        ? w - groupLeft
+        : bounds(state.villain, w * 0.5, h * 0.237, villainWidth, villainTabs).right) +
       (villainBoosts ? boostWidth * (0.7 + (villainBoosts - 1) * 0.3) : 0);
     const minionStep = schemeScale * (HEIGHT + 0.36);
     // The row ends at the encounter piles' edge, taken as far back as a pile or a second row of minions stands: the
@@ -539,7 +587,7 @@ export function layout(this: BattleTable): void {
     (card) => card.id !== this._revealing && !this._parked.has(card.id) && !card.boostFor,
   ).length;
   const waitingWidth = waitingCardWidth(w, h);
-  const standing = [state.villain, ...schemes, ...rowEnemies].flatMap((card) => {
+  const standing = [state.villain, ...villainGroup, ...schemes, ...rowEnemies].flatMap((card) => {
     const pose = enemyPoses.get(card.id);
     if (!pose) return [];
     const across = pose.width * (card.landscape ? HEIGHT : 1);
@@ -554,9 +602,15 @@ export function layout(this: BattleTable): void {
   let playerRowLeft = w / 2;
   {
     const permanents = state.inPlay.filter((c) => c.id !== state.staged?.id);
-    const shown = [state.hero, ...permanents.filter((card) => card.type !== "upgrade" || card.showAsFullCard)];
+    const shown = [
+      state.hero,
+      ...permanents.filter((card) => !isStoredEvent(card) && (card.type !== "upgrade" || card.showAsFullCard)),
+    ];
     const footprints = shown.map((card) => (card.exhausted !== card.landscape ? HEIGHT : 1));
-    const tabs = permanents.filter(isTuckedUpgrade).length * TAB * (state.hero.exhausted ? 1 / HEIGHT : 1);
+    const tabs =
+      permanents.filter((card) => isTuckedUpgrade(card) || isStoredEvent(card)).length *
+      TAB *
+      (state.hero.exhausted ? 1 / HEIGHT : 1);
     const gap = shown.length > 5 ? 0.16 : 0.28;
     const across = tabs + footprints.reduce((total, width) => total + width, 0) + gap * (shown.length - 1);
     const playWidth = Math.min(w * 0.1134, h * 0.133, (w * 0.62) / across);
@@ -778,11 +832,18 @@ export function layout(this: BattleTable): void {
     ...onYours.filter((card) => card.attachedTo === state.hero.id),
   ];
   const allyUpgrades = new Map<string, TableCard[]>();
-  for (const card of [...permanents.filter((each) => isTuckedUpgrade(each) && onAlly(each)), ...onYours])
+  for (const card of [
+    ...permanents.filter((each) => (isTuckedUpgrade(each) || isStoredEvent(each)) && onAlly(each)),
+    ...onYours,
+  ])
     if (card.attachedTo !== state.hero.id)
       allyUpgrades.set(card.attachedTo!, [...(allyUpgrades.get(card.attachedTo!) ?? []), card]);
   const visibleUpgrades = permanents.filter((card) => card.type === "upgrade" && card.showAsFullCard);
-  const row = [state.hero, ...visibleUpgrades, ...permanents.filter((card) => card.type !== "upgrade")];
+  const row = [
+    state.hero,
+    ...visibleUpgrades,
+    ...permanents.filter((card) => card.type !== "upgrade" && !isStoredEvent(card)),
+  ];
   const tabsOf = (card: TableCard) =>
     (allyUpgrades.get(card.id)?.length ?? 0) * TAB * (card.exhausted ? 1 / HEIGHT : 1);
   const allyTabs = row.reduce((total, card) => total + tabsOf(card), 0);

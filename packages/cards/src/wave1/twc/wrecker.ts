@@ -1,4 +1,5 @@
 import {
+  activatingEnemy,
   activationIs,
   after,
   allOf,
@@ -37,6 +38,7 @@ import {
   option,
   placeThreat,
   query,
+  refMatches,
   remainingHpOf,
   removeThreat,
   revealCard,
@@ -209,8 +211,8 @@ export const WRECKER_SET = defineAbilities({
           placeThreat(countOf(query("upgrade", { controller: "you" })), signatureSideSchemeOf(theVillain)),
         ),
       ),
-      surge(),
     ),
+    ifThen(not(exists(query("upgrade", { controller: "you" }))), surge()),
   ),
   // [star] Boost: If this attack is undefended, discard an upgrade you control.
   "07011.boost": boost(
@@ -260,7 +262,10 @@ export const WRECKER_SET = defineAbilities({
   "07015.boost": boost(
     chooseOne(
       option("Place 2 threat on Wrecker's side scheme", placeThreat(2, signatureSideSchemeOf(named("Wrecker")))),
-      option("Wrecker gets +3 ATK for this activation", modifyAttack({ atkBonus: 3 })),
+      option(
+        "Wrecker gets +3 ATK for this activation",
+        ifThen(refMatches(activatingEnemy, WRECKER), modifyAttack({ atkBonus: 3 })),
+      ),
     ),
   ),
 

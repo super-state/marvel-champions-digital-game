@@ -78,7 +78,12 @@ function liveFacts(card: Partial<BattleCard> & { id?: string }): HTMLElement[] {
   if (card.threat !== null && card.threat !== undefined) {
     const shown = plate?.querySelector<HTMLElement>(".scheme-threat")?.dataset.count;
     facts.push(
-      threatPill(shown !== undefined ? Number(shown) : card.threat, card.threatTarget ?? null, card.threatLock),
+      threatPill(
+        shown !== undefined ? Number(shown) : card.threat,
+        card.threatTarget ?? null,
+        card.threatLock,
+        card.schemeOwner,
+      ),
     );
   }
   for (const { name, count } of card.markers ?? []) {

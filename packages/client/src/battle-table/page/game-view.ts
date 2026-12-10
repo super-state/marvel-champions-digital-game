@@ -13,6 +13,10 @@ export function resourcePieceId(source: ResourceSource) {
   return onBoard && options?.length === 1 ? source.cardId : `ability:${source.id}`;
 }
 
+export function encounterDiscards() {
+  return state.encounterPiles?.flatMap((pile) => pile.discard) ?? state.encounterDiscard;
+}
+
 export function cards() {
   return [
     state.hero,
@@ -21,7 +25,7 @@ export function cards() {
     ...displayedHand,
     ...state.inPlay,
     ...state.discard,
-    ...state.encounterDiscard,
+    ...encounterDiscards(),
     // Last: a card on its way to the hand (Black Cat's pick-up) is named before it gets there.
     ...state.hand,
     // An event paid for and waiting on the mat for its target is in no zone, but is read like any card when pointed

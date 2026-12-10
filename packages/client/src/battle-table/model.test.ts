@@ -2,12 +2,13 @@ import { beforeEach, describe, expect, test } from "vitest";
 import * as engine from "@mc/engine";
 import {
   BattleModel,
+  allowedModules,
   boostAbilityText,
   formWhenRevealed,
   isModuleId,
   MODULES,
-  PACK_MODULES,
   recommendedModule,
+  recommendedModules,
   VILLAINS,
   whenRevealedMissesHeroes,
   whenRevealedAttacksYourHero,
@@ -613,7 +614,10 @@ describe("the difficulty and modules the deal takes", () => {
       "legions_of_hydra",
       "the_doomsday_chair",
     ]);
-    for (const villain of VILLAINS) expect(isModuleId(recommendedModule(villain.id))).toBe(true);
+    // Breakout (The Wrecking Crew) takes none: each villain brings his own encounter deck.
+    for (const villain of VILLAINS)
+      if (villain.id !== "breakout") expect(isModuleId(recommendedModule(villain.id))).toBe(true);
+    expect(recommendedModule("breakout")).toBeNull();
     expect(isModuleId("expert")).toBe(false);
   });
 });
@@ -692,16 +696,17 @@ describe("Searching a deck (Adam, 2026-11-25: Masters of Mayhem listed names, an
 });
 
 describe("every game the Free Play tray can build is dealt", () => {
-  // The tray offers every scenario with any of its modules on either difficulty (the Core Set's five and The Green
-  // Goblin's four), so each pairing must deal: a Core scenario with a Goblin module as much as Goblin's own.
-  const games = VILLAINS.flatMap((villain) =>
-    [...MODULES, ...PACK_MODULES].flatMap((module) =>
+  // Deal each selectable module on both difficulties. Fill the other printed slots for a multi-module scenario.
+  const games = VILLAINS.filter((villain) => recommendedModule(villain.id)).flatMap((villain) =>
+    allowedModules(villain.id).flatMap((module) =>
       (["standard", "expert"] as const).map((difficulty) => ({ villain: villain.id, module: module.id, difficulty })),
     ),
   );
   test.each(games)("$villain with $module on $difficulty", ({ villain, module, difficulty }) => {
     const battle = new BattleModel();
-    battle.reset({ villain, modules: [module], difficulty, seed: 75, mulligan: true });
+    const printed = recommendedModules(villain);
+    const modules = [module, ...printed.filter((id) => id !== module)].slice(0, printed.length);
+    battle.reset({ villain, modules, difficulty, seed: 75, mulligan: true });
     const state = battle.engineState;
     // The module's cards are in the encounter deck (or already out: setup can bring one in, a boost dealt).
     const encounter = Object.values(state.instances).filter((instance) => {
@@ -709,8 +714,14 @@ describe("every game the Free Play tray can build is dealt", () => {
       return !!card && "encounterSetIds" in card && (card.encounterSetIds as readonly string[]).includes(module);
     });
     expect(encounter.length).toBeGreaterThan(0);
-    expect(battle.encounter).toEqual({ difficulty, modules: [module] });
+    expect(battle.encounter).toEqual({ difficulty, modules });
     expect(battle.matchup.villain).toBe(villain);
+  });
+  test.each(["standard", "expert"] as const)("breakout with no module on %s", (difficulty) => {
+    const battle = new BattleModel();
+    battle.reset({ villain: "breakout", modules: [], difficulty, seed: 75, mulligan: true });
+    expect(battle.encounter).toEqual({ difficulty, modules: [] });
+    expect(battle.engineState.villains).toHaveLength(4);
   });
 });
 

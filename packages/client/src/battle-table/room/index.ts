@@ -243,7 +243,7 @@ function frame(now: number) {
   }
   // Never backwards: a frame's time can come before `last` when `last` was read from `performance.now()` (a headless
   // browser's frames run seconds behind it), and a negative step flung the boxes off the table.
-  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
+  const dt = Math.max(0, (now - last) / 1000);
   last = now;
   stepOutro(dt);
   if (play.stopped) {

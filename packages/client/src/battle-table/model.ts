@@ -1,16 +1,22 @@
 import {
   PLAYABLE_ENCOUNTER_SETS,
   PLAYABLE_SCENARIO_RECORDS,
+  TRORS_BUILTIN_PACK,
   WAVE1_DEPS,
+  mergeRegistries,
+  modularPickProblem,
   coreScenario,
   type CorePlayer,
 } from "@mc/cards";
-import type { wave1Scenario } from "@mc/cards";
+import type { packGame } from "./pack-builder.js";
 import {
   RESOURCE_TYPES,
   applyCommand,
   activeEncounterDeck,
+  activeEncounterDeckId,
+  encounterDeckOf,
   activeAbilityRefs,
+  attackForbiddenBy,
   canAttack,
   cardOf,
   encounterFace,
@@ -44,6 +50,7 @@ import {
   villainStageOf,
   type Command,
   type GameEvent,
+  type EncounterDeckId,
   type GameState,
   type InstanceId,
   type LegalAction,
@@ -84,18 +91,19 @@ import { beginPayment, paymentView, togglePayment, type PaymentState } from "./i
 import { paymentSheetView } from "./inherited/view/payment-sheet.js";
 
 /**
- * The scripts the table plays by: the Core Set's and wave 1's (Green Goblin, The Wrecking Crew and their heroes),
- * a superset of the Core Set's, so a Core game plays exactly as before.
+ * The rules and card pool for the Core Set, wave one and The Rise of Red Skull.
  */
-const TABLE_DEPS = WAVE1_DEPS;
+const TABLE_DEPS = { abilities: mergeRegistries(WAVE1_DEPS.abilities, TRORS_BUILTIN_PACK.abilities) };
+const TABLE_CARDS = [...WAVE1_CARDS, ...TRORS_BUILTIN_PACK.cards];
+export const TABLE_STARTER_DECKS = [...CORE_STARTER_DECKS, ...TRORS_BUILTIN_PACK.decks];
 
 // The old game's view models the table borrows (board-model, log-lines, visibility) read the game's deps and encounter
 // set names through `game-deps.ts`: on the table, the table's own, never the 2D game's whole pool (every box's cards,
 // which the table would otherwise download before it can draw).
 const TABLE_POOL = {
   deps: TABLE_DEPS,
-  cards: WAVE1_CARDS,
-  cardsById: new Map(WAVE1_CARDS.map((card) => [card.id as string, card])),
+  cards: TABLE_CARDS,
+  cardsById: new Map(TABLE_CARDS.map((card) => [card.id as string, card])),
 };
 useGamePool({
   view: () => TABLE_POOL,
@@ -104,25 +112,25 @@ useGamePool({
 });
 
 /**
- * Wave 1's scenario builder (Green Goblin's scenarios, and a Core villain given a pack's module in Free Play) deals from
- * every box's cards (`PLAYABLE_CARDS`), so it loads only when such a game is dealt (`loadPackBuilder`), not with the page:
+ * The scenario-pack builders (including a Core villain given a pack's module in Free Play) deal from
+ * every box's cards (`PLAYABLE_CARDS`), so the table loads them only when such a game is dealt (`loadPackBuilder`):
  * a Core game, the table's first, needs none of it. Dealing one before it has loaded throws `PackBuilderNotLoaded`.
  */
-let packScenario: typeof wave1Scenario | undefined;
+let packScenario: typeof packGame | undefined;
 let packLoading: Promise<void> | undefined;
 
-/** Thrown by a deal that needs wave 1's builder (`needsPackBuilder`) before `loadPackBuilder` has finished. */
+/** Thrown by a deal that needs a scenario-pack builder (`needsPackBuilder`) before `loadPackBuilder` has finished. */
 export class PackBuilderNotLoaded extends Error {
   constructor() {
     super("This box's cards are still loading.");
   }
 }
 
-/** Loads wave 1's scenario builder, once; a failed load (offline, a stale page after a deploy) can be tried again. */
+/** Loads the scenario-pack builders once; a failed load (offline, a stale page after a deploy) can be tried again. */
 export function loadPackBuilder(): Promise<void> {
   packLoading ??= import("./pack-builder.js").then(
     (builder) => {
-      packScenario = builder.wave1Scenario;
+      packScenario = builder.packGame;
     },
     (error: unknown) => {
       packLoading = undefined;
@@ -132,14 +140,14 @@ export function loadPackBuilder(): Promise<void> {
   return packLoading;
 }
 
-/** True once wave 1's builder has loaded. */
+/** True once the scenario-pack builders have loaded. */
 export function packBuilderLoaded(): boolean {
   return packScenario !== undefined;
 }
 
-/** Whether dealing `villain` with `modules` (the villain's own module when unset) needs wave 1's builder. */
+/** Whether dealing `villain` with `modules` (the villain's own module when unset) needs a scenario-pack builder. */
 export function needsPackBuilder(villain: VillainId, modules?: readonly string[]): boolean {
-  return !isCoreDeal(villain, modules ?? (isVillainId(villain) ? [recommendedModule(villain)] : []));
+  return !isCoreDeal(villain, modules ?? (isVillainId(villain) ? recommendedModules(villain) : []));
 }
 
 /** A Core scenario with Core modules: built by the Core Set's own builder, always at hand. */
@@ -195,6 +203,28 @@ function droneCard(id: string): BattleCard {
   };
 }
 
+/** A card lying facedown under a scheme. Its back is public; its identity and printed stats stay hidden. */
+function facedownUnder(state: GameState, id: InstanceId, host: InstanceId): BattleCard {
+  const back = ENCOUNTER_TYPES.has(cardOf(state, id)?.type ?? "") ? CARD_BACKS.encounter : CARD_BACKS.player;
+  return {
+    id,
+    under: host,
+    name: "Facedown card",
+    art: back.url,
+    type: "facedown",
+    landscape: false,
+    exhausted: false,
+    reverseArt: null,
+    threat: null,
+    threatTarget: null,
+    markers: [],
+    playable: false,
+    requiresHeroForm: false,
+    cost: null,
+    reason: null,
+  };
+}
+
 /** The type a card in play shows as: a facedown Drone is a minion, whatever the card underneath is. */
 function shownType(state: GameState, id: InstanceId): string | undefined {
   return isFacedownMinion(state, id) ? "minion" : cardOf(state, id)?.type;
@@ -208,6 +238,16 @@ const optionLabelOf: typeof printedOptionLabelOf = (state, option) =>
   state && option.ref.kind === "card" && option.ref.instanceId && isFacedownMinion(state, option.ref.instanceId)
     ? DRONE_NAME
     : printedOptionLabelOf(state, option);
+
+/** A mill that the single visible encounter stack cannot animate at both ends. */
+export function offTableMill(state: GameState, active: EncounterDeckId, from: EncounterDeckId, to: EncounterDeckId) {
+  if (from === active && to === active) return undefined;
+  const ownerName = (id: EncounterDeckId) => {
+    const owner = state.villains.find((v) => v.encounterDeckId === id);
+    return owner ? faceUpName(state, owner.instanceId) : "Encounter";
+  };
+  return { source: ownerName(from), destination: ownerName(to), fromVisibleDeck: from === active };
+}
 
 export interface BattleCard {
   attachedTo?: string | null;
@@ -243,6 +283,8 @@ export interface BattleCard {
    * lock, and a thwart never offers it.
    */
   threatLock?: string;
+  /** The villain whose signature scheme carries this threat. */
+  schemeOwner?: string;
   /**
    * On a side scheme with a crisis icon (printed or gained): while it is in play, player cards can't remove threat from
    * the main scheme (RRG 1.8 "Crisis Icon", p. 14). Its plate wears the crisis icon, it is called out "Crisis" as it
@@ -423,6 +465,8 @@ export interface BattleChoice {
   id: string;
   prompt: string;
   explanation?: string;
+  /** A short instruction displayed while the player picks a target on the table. */
+  targetHelp?: string;
   sourceTitle?: string;
   offers?: { id: string; cardId: string; question: string; effect: string | null }[];
   /** What a reaction window is about: the card it touches and the amount at stake, before (interrupt) or after. */
@@ -448,6 +492,8 @@ export interface BattleChoice {
    * can pay are picked, and Cancel goes back to "choose".
    */
   eitherOr?: "choose" | "spend";
+  /** The player is choosing resource sources for a printed cost. */
+  spending?: true;
   /**
    * An either-or's "choose" step: the cards that could pay its spend, in the order the "spend" step offers them. The
    * table keeps them (and the whole hand) readable while the player decides, and puts the asking card where the
@@ -466,7 +512,7 @@ export interface BattleChoice {
    * Pumpkin Bombs; RRG 1.8 "Indirect Damage", p. 24): each pick is 1 damage on that card, a card offered once per hit
    * point it has left, and exactly `amount` are picked. The table counts the damage on each card as it is assigned.
    */
-  indirect?: { amount: number };
+  indirect?: { amount: number; threat?: true };
   /**
    * Picking whom to attack while guard stops an attack on the villain: the villains the player cannot attack, and the
    * guard minions stopping it. The pick is asked even when the guard minion is the only enemy left to attack, so the
@@ -475,7 +521,7 @@ export interface BattleChoice {
    * `why`: a rule, not guard, keeps the villain out of reach (Ultron (III) "cannot take damage while a Drone minion
    * is in play"): the rule in its card's words, with no guard minions. The pick is asked the same way.
    */
-  guard?: { blocked: string[]; guards: string[]; why?: string };
+  guard?: { blocked: string[]; guards: string[]; why?: string; forbidden?: true };
   /**
    * The cards a "Choose one" question's options would change (Ultron's "Place 1 threat on the main scheme": the main
    * scheme), kept in focus while it is asked so their numbers can be read (`choice-affects.ts`; issue 210).
@@ -514,16 +560,26 @@ const PILE_NAMES: Partial<Record<NonNullable<ReturnType<typeof locateCard>>["kin
   deck: "Your deck",
   discard: "Your discard pile",
   setAside: "Set aside",
-  separateDeck: "Deck",
-  separateDiscard: "Discard pile",
   encounterDeck: "Encounter deck",
   encounterDiscard: "Encounter discard pile",
   encounterSetAside: "Set aside",
-  scenarioDeck: "Deck",
-  scenarioDiscard: "Discard pile",
   victoryDisplay: "Victory display",
   removedFromGame: "Out of the game",
 };
+
+/** The name on a pile, including the scenario or identity's own deck when a search offers its cards. */
+function pileName(zone: NonNullable<ReturnType<typeof locateCard>>): string | undefined {
+  switch (zone.kind) {
+    case "scenarioDeck":
+    case "separateDeck":
+      return /deck$/i.test(zone.name) ? zone.name : `${zone.name} deck`;
+    case "scenarioDiscard":
+    case "separateDiscard":
+      return `${zone.name.replace(/ deck$/i, "")} discard pile`;
+    default:
+      return PILE_NAMES[zone.kind];
+  }
+}
 
 export interface BattleBeat {
   text: string;
@@ -620,14 +676,17 @@ export interface BattleBeat {
    * discarded", Secret Rendezvous's "until a minion"): turned up off the encounter deck, then to its discard pile.
    */
   encounterMilled?: string[];
+  offTableMill?: ReturnType<typeof offTableMill>;
   /** Cards from the hand put facedown under a card (Highway Robbery's When Revealed), and that card. */
-  tucked?: { ids: string[]; host: string; count: number };
+  tucked?: { ids: string[]; host: string; count: number; setAside?: BattleCard[] };
   /** The cards this beat moves out of the hand (`tucked`, `handDiscard`) were picked at random. */
   random?: true;
   /** An encounter card dealt as the price of a player deck that ran out (RRG "Player Deck"). */
   penalty?: boolean;
   /** Where `returned` cards were lying facedown before (the card they were under: Highway Robbery). */
   returnedFrom?: string;
+  /** The player shuffles the existing draw pile, without refilling it from the discard. */
+  playerShuffle?: true;
   /** The player's deck ran out: the discard pile is shuffled into a new deck (a facedown encounter card follows). */
   deckReset?: number;
   /** Set-aside cards shuffled into the encounter deck (Shadow of the Past: the rest of the nemesis set). */
@@ -640,6 +699,8 @@ export interface BattleBeat {
   acceleration?: number;
   /** Overkill: damage past a defeated minion spilling onto `to`. */
   overkill?: { to: string; amount: number };
+  /** A number travels to a scheme, from another scheme or from the character that took the excess hit. */
+  threatTransfer?: { from: string; to: string; amount: number; kind: "threat" | "damage" };
   /** A cost discount waiting for the next card played (Helicarrier), from `source` when a card's ability gave it. */
   discount?: { amount: number; source: string | null };
   /** An effect that needed something to choose and found nothing (Spider-Tracer with no scheme in play). */
@@ -687,9 +748,12 @@ export interface BattleBeat {
     noHeroToAttack?: { instead: string | null };
     /** The card whose ability revealed it, when it was not dealt (Shadow of the Past bringing in Vulture). */
     broughtBy?: string;
+    fromDeck?: string;
     /** It belongs to a nemesis set. */
     nemesis?: true;
   };
+  /** The active counter passes between two villains, in engine event order. */
+  activeCounter?: { from: string; to: string; pile?: { count: number; discard: BattleCard[] } };
   /** A revealed encounter card that has fully resolved going to the encounter discard pile (Assault, after its attack). */
   encounterResolved?: string;
   actor?: string | null;
@@ -716,6 +780,10 @@ export interface BattleSnapshot {
   deckCount: number;
   encounterCount: number;
   encounterDiscard: BattleCard[];
+  /** Public information from each personal encounter deck, in scenario order. */
+  encounterPiles?: { villainId: string; name: string; defeated: boolean; count: number; discard: BattleCard[] }[];
+  /** These decks are facedown. Only the count, discard rule and publicly discarded faces leave the model. */
+  scenarioPiles?: { name: string; count: number; discardPile: "own" | "encounter" | "none"; discard: BattleCard[] }[];
   facedownEncounters: readonly string[];
   /** The facedown boost cards waiting beside their enemies, until an activation turns them up. */
   facedownBoosts: readonly { id: string; enemy: string }[];
@@ -723,6 +791,12 @@ export interface BattleSnapshot {
   drawn: readonly string[];
   hero: BattleCard;
   villain: BattleCard;
+  /**
+   * Every villain of a scenario with more than one (The Wrecking Crew's four), in its order, `null` where one is
+   * defeated: they stand two by two in places that never move, and `villain` is the active one among them. The others
+   * still in play are in `enemyCards` too.
+   */
+  villainGroup?: readonly (string | null)[];
   /** The hero's powers and its own Action abilities (an ability says whether it exhausts the hero). */
   heroActions: { kind: string; label: string; exhausts?: boolean }[];
   heroHp: number;
@@ -746,7 +820,7 @@ export interface BattleSnapshot {
  * physical, or exhaust each character you control?", where the bare "Spend 3 resources?" hid what declining does.
  */
 function eitherOrTitle(state: GameState, pending: NonNullable<GameState["pendingChoice"]>): string | null {
-  if (pending.prompt.kind !== "spendResources" || pending.prompt.formChangeCost) return null;
+  if (pending.prompt.kind !== "spendResources" || pending.prompt.formChangeCost || pending.prompt.required) return null;
   const source = choiceSourceOf(state, pending)?.instanceId;
   const card = source ? cardOf(state, source) : undefined;
   const otherwise = card && /\bEither spend\b[^.]*?\bor ([^.]+)\./i.exec(plainRulesTextOf(card))?.[1];
@@ -1127,13 +1201,15 @@ function attachQuestion(
   };
 }
 
-/** The heroes the table can deal, each with their Core Set starter deck. */
+/** The heroes the table can deal and their printed starter decks. */
 export const HEROES = [
   { id: "spider-man", name: "Spider-Man", starterDeckId: "core-spider-man-justice" },
   { id: "captain-marvel", name: "Captain Marvel", starterDeckId: "core-captain-marvel-leadership" },
   { id: "she-hulk", name: "She-Hulk", starterDeckId: "core-she-hulk-aggression" },
   { id: "black-panther", name: "Black Panther", starterDeckId: "core-black-panther-protection" },
   { id: "iron-man", name: "Iron Man", starterDeckId: "core-iron-man-aggression" },
+  { id: "hawkeye", name: "Hawkeye", starterDeckId: "hawkeye-leadership" },
+  { id: "spider-woman", name: "Spider-Woman", starterDeckId: "spider-woman-aggression-justice" },
 ] as const;
 export type HeroId = (typeof HEROES)[number]["id"];
 
@@ -1142,16 +1218,21 @@ export function isHeroId(id: unknown): id is HeroId {
 }
 
 /**
- * The scenarios the table can deal, with the module each recommends and the box it came in: the Core Set's three
- * (named by their villain, as they always were) and The Green Goblin pack's two (named by the scenario: the same
- * villain fronts both). The id is `@mc/content`'s scenario id; the type keeps its old name, `VillainId`.
+ * The scenarios the table can deal, grouped by their box. Each id is the scenario id from @mc/content.
  */
 export const VILLAINS = [
-  { id: "rhino", name: "Rhino", module: "bomb_scare", box: "core" },
-  { id: "klaw", name: "Klaw", module: "masters_of_evil", box: "core" },
-  { id: "ultron", name: "Ultron", module: "under_attack", box: "core" },
-  { id: "risky-business", name: "Risky Business", module: "power_drain", box: "gob" },
-  { id: "mutagen-formula", name: "Mutagen Formula", module: "goblin_gimmicks", box: "gob" },
+  { id: "rhino", name: "Rhino", box: "core" },
+  { id: "klaw", name: "Klaw", box: "core" },
+  { id: "ultron", name: "Ultron", box: "core" },
+  { id: "risky-business", name: "Risky Business", box: "gob" },
+  { id: "mutagen-formula", name: "Mutagen Formula", box: "gob" },
+  // Four villains share the Breakout scenario.
+  { id: "breakout", name: "Breakout", box: "twc", foes: "The Wrecking Crew" },
+  { id: "crossbones", name: "Crossbones", box: "trors" },
+  { id: "absorbing-man", name: "Absorbing Man", box: "trors" },
+  { id: "taskmaster", name: "Taskmaster", box: "trors" },
+  { id: "zola", name: "Zola", box: "trors" },
+  { id: "red-skull", name: "Red Skull", box: "trors" },
 ] as const;
 export type VillainId = (typeof VILLAINS)[number]["id"];
 
@@ -1167,15 +1248,15 @@ export const MODULES = [
   { id: "legions_of_hydra", name: "Legions of Hydra" },
   { id: "the_doomsday_chair", name: "The Doomsday Chair" },
 ] as const;
-/**
- * The Green Goblin pack's four modular sets. A game can be dealt with them (its scenarios recommend two), but the
- * Free Play tray offers `MODULES` only until the road opens these.
- */
+/** The modular sets added by The Green Goblin and The Rise of Red Skull. */
 export const PACK_MODULES = [
   { id: "power_drain", name: "Power Drain" },
   { id: "goblin_gimmicks", name: "Goblin Gimmicks" },
   { id: "a_mess_of_things", name: "A Mess of Things" },
   { id: "running_interference", name: "Running Interference" },
+  { id: "hydra_assault", name: "Hydra Assault" },
+  { id: "hydra_patrol", name: "Hydra Patrol" },
+  { id: "weap_master", name: "Weapon Master" },
 ] as const;
 export type ModuleId = (typeof MODULES)[number]["id"] | (typeof PACK_MODULES)[number]["id"];
 
@@ -1193,8 +1274,31 @@ export function isDifficulty(id: unknown): id is Difficulty {
   return id === "standard" || id === "expert";
 }
 
-/** The module the villain's scenario recommends: what a game adds unless another is chosen. */
-export const recommendedModule = (villain: VillainId): ModuleId => VILLAINS.find((each) => each.id === villain)!.module;
+/**
+ * Whom the player fights, in words: the villain on the table, or for a scenario with several villains the name they go
+ * by together (Breakout's four are "The Wrecking Crew"), so the end of the game names all of them, not the last one.
+ */
+export const foesOf = (villain: VillainId, onTable: string): string => {
+  const entry = VILLAINS.find((each) => each.id === villain);
+  return entry && "foes" in entry ? entry.foes : onTable;
+};
+
+const scenarioOf = (villain: VillainId) => PLAYABLE_SCENARIO_RECORDS.find((scenario) => scenario.id === villain)!;
+
+/** The printed encounter sets, in setup order. Breakout takes none, Crossbones takes three. */
+export function recommendedModules(villain: VillainId): ModuleId[] {
+  const printed: readonly string[] = scenarioOf(villain).recommendedModularSetIds;
+  return printed.filter(isModuleId);
+}
+
+/** Do not offer sets already built into the scenario (Hydra Patrol belongs to Taskmaster's encounter deck). */
+export function allowedModules(villain: VillainId) {
+  const scenario = scenarioOf(villain);
+  if (scenario.modularSetCount === 0) return [];
+  return [...MODULES, ...PACK_MODULES].filter(({ id }) => !modularPickProblem(scenario, id, PLAYABLE_ENCOUNTER_SETS));
+}
+
+export const recommendedModule = (villain: VillainId): ModuleId | null => recommendedModules(villain)[0] ?? null;
 
 /**
  * A step the player took towards a move that isn't one yet (`BattleModel.openSteps`): the call they made, to make again
@@ -1285,9 +1389,18 @@ function setupNotesOf(state: GameState, events: readonly GameEvent[]): string[] 
 /** The hero's seat: their starter deck, or the deck built for them (`coreScenario` refuses one that isn't legal). */
 function seatOf(hero: HeroId, deck: BuiltDeck | undefined): CorePlayer {
   const starterDeckId = HEROES.find((each) => each.id === hero)!.starterDeckId;
-  if (!deck) return { starterDeckId };
-  const identity = CORE_STARTER_DECKS.find((each) => each.id === starterDeckId)?.identityCardId;
-  if (deck.identityCardId !== identity) throw Error(`The deck "${deck.name}" is not a deck for ${hero}.`);
+  const starter = TABLE_STARTER_DECKS.find((each) => each.id === starterDeckId)!;
+  // The pack builders know the starters from their own wave. An explicit seat also plays the box heroes
+  // against the older Core, Goblin and Wrecking Crew scenarios.
+  if (!deck) {
+    if (starter.packCode === "core") return { starterDeckId };
+    return {
+      identityCardId: starter.identityCardId,
+      deck: starter.cards.flatMap(({ cardId, quantity }) => Array<string>(quantity).fill(cardId)),
+      aspects: starter.aspects,
+    };
+  }
+  if (deck.identityCardId !== starter.identityCardId) throw Error(`The deck "${deck.name}" is not a deck for ${hero}.`);
   return {
     identityCardId: deck.identityCardId,
     deck: deck.cards,
@@ -1309,10 +1422,12 @@ function openingTurn({
 }: DealOptions = {}): {
   state: GameState;
   setup: string[];
+  arrangeAfterSetup?: (state: GameState) => GameState;
 } {
+  const seat = seatOf(hero, deck);
   const options = {
     seed,
-    players: [seatOf(hero, deck)],
+    players: [seat],
     ...(difficulty ? { difficulty } : {}),
     ...(modules ? { modularSetIds: modules } : {}),
   };
@@ -1321,15 +1436,21 @@ function openingTurn({
   // holds the pack's cards.
   const core = isCoreDeal(villain, modules);
   if (!core && !packScenario) throw new PackBuilderNotLoaded();
-  const created = perfTime("engine.create", () =>
-    createGame(core ? coreScenario(villain, options) : packScenario!(villain, options), TABLE_DEPS),
-  );
+  const created = perfTime("engine.create", () => {
+    // A built deck or a box starter can include cards outside Core even when Rhino is the opponent.
+    const setup = core
+      ? coreScenario(villain, { ...options, ...("starterDeckId" in seat ? {} : { cardPool: TABLE_CARDS }) })
+      : packScenario!(villain, options);
+    return createGame(setup, TABLE_DEPS);
+  });
   if (!created.ok) throw Error(created.error.message);
   const state = created.state;
   const setup = setupNotesOf(state, created.events);
   const mulligan = state.pendingChoice;
-  if (mulligan?.prompt.kind !== "mulligan") throw Error("Expected the hero's opening hand.");
   if (ask) return { state, setup };
+  // Scenario setup can ask before the opening hand (Zola searches for Ultimate Bio-Servant).
+  // The player answers in the ordinary dock. A debug scene waits for the first player phase.
+  if (mulligan?.prompt.kind !== "mulligan") return { state, setup, ...(arrange ? { arrangeAfterSetup: arrange } : {}) };
   const turn = apply(state, {
     type: "resolveChoice",
     playerId: mulligan.playerId,
@@ -1491,7 +1612,7 @@ export class BattleModel {
   #seed = PRACTICE_SEED;
   #encounter: { difficulty: Difficulty; modules: readonly ModuleId[] } = {
     difficulty: "standard",
-    modules: [recommendedModule("rhino")],
+    modules: recommendedModules("rhino"),
   };
 
   #beats: BattleBeat[] = [];
@@ -1544,6 +1665,8 @@ export class BattleModel {
    */
   #dronesDefeated = new Map<string, string>();
   #setup: string[] = [];
+  #arrangeAfterSetup: DealOptions["arrange"];
+  #keepOpeningHand = true;
   /** What the scenario's setup put on the table before the first hand was drawn, for the log. */
   /**
    * Every picture this game can show: each card's faces (a hero's two, a villain's stages, a main scheme's stages and
@@ -1660,7 +1783,7 @@ export class BattleModel {
     this.#seed = options.seed ?? PRACTICE_SEED;
     this.#encounter = {
       difficulty: options.difficulty ?? "standard",
-      modules: options.modules ?? [recommendedModule(this.#matchup.villain)],
+      modules: options.modules ?? recommendedModules(this.#matchup.villain),
     };
     this.#history = [];
     this.#events = [];
@@ -1684,10 +1807,14 @@ export class BattleModel {
     this.#dronesDefeated = new Map();
     const opening = openingTurn(options);
     this.#setup = opening.setup;
+    this.#keepOpeningHand = !options.mulligan;
+    this.#arrangeAfterSetup = opening.arrangeAfterSetup;
     this.#setGame(opening.state, opening.state.players[0]!.hand);
   }
 
   #setGame(state: GameState, drawn: readonly string[]): void {
+    if (this.#arrangeAfterSetup && state.step.phase === "player" && this.#game?.step.phase === "setup")
+      state = this.#arrangeAfterSetup(state);
     const hand = state.players[0]!.hand;
     const newCards = hand.filter((id) => drawn.includes(id)).sort((a, b) => drawn.indexOf(b) - drawn.indexOf(a));
     this.#handOrder = [...new Set([...newCards, ...this.#handOrder.filter((id) => hand.includes(id)), ...hand])];
@@ -1756,24 +1883,23 @@ export class BattleModel {
     const events = [...result.events];
     for (;;) {
       const choice = result.state.pendingChoice;
-      if (
-        !choice ||
-        !["chooseTarget", "chooseAttachmentTarget", "chooseBasicPowerTarget", "choosePlayer"].includes(
+      if (!choice) break;
+      const keepHand = this.#keepOpeningHand && choice.prompt.kind === "mulligan";
+      const onlyTarget =
+        ["chooseTarget", "chooseAttachmentTarget", "chooseBasicPowerTarget", "choosePlayer"].includes(
           choice.prompt.kind,
-        ) ||
-        choice.minSelections !== 1 ||
-        choice.maxSelections !== 1 ||
-        choice.options.length !== 1 ||
-        // An attack card guard narrows to its minion still asks, to say why the villain can't be chosen.
-        this.#attackPickGuard(result.state, choice)
-      )
-        break;
-      const only = choice.options[0]!;
+        ) &&
+        choice.minSelections === 1 &&
+        choice.maxSelections === 1 &&
+        choice.options.length === 1 &&
+        // Guard still needs the question: it tells the player why only the minion can be attacked.
+        !this.#attackPickGuard(result.state, choice);
+      if (!keepHand && !onlyTarget) break;
       const next = engineApply(result.state, {
         type: "resolveChoice",
         playerId: choice.playerId,
         choiceId: choice.choiceId,
-        selectedOptionIds: [only.optionId],
+        selectedOptionIds: keepHand ? [] : [choice.options[0]!.optionId],
       });
       if (!next.ok) break;
       events.push(...next.events);
@@ -1781,6 +1907,7 @@ export class BattleModel {
     }
     const drawn = events.flatMap((event) => (event.type === "cardDrawn" ? [event.instanceId] : []));
     let enemy = this.#game.step.phase === "villain";
+    let displayedDeck = activeEncounterDeckId(this.#game);
     // Facedown Drones, from before this move or put into play during it: each is "Drone" in every line until it is
     // defeated, even when it is already faceup in the discard pile by the end of the move (it attacks, then dies to
     // the answer, all in one villain phase).
@@ -1885,6 +2012,9 @@ export class BattleModel {
     let shuffledDeck: number | null = null;
     // An encounter deck shuffle is a run-out reset when an acceleration token follows it (effects.ts
     // resetEncounterDeckIfEmpty); other shuffles (a search, a card shuffled in) are not.
+    const playerRefills = new Set(
+      events.filter((event, index) => event.type === "deckShuffled" && events[index + 1]?.type === "playerDeckReset"),
+    );
     const resets = new Set(
       events.filter(
         (e, i) =>
@@ -2080,7 +2210,29 @@ export class BattleModel {
 
       let text: string | undefined;
       let actor: InstanceId | null = null;
-      if (e.type === "cardDrawn") {
+      if (e.type === "activeVillainChanged") {
+        const incoming = result.state.villains.find((v) => v.instanceId === e.to);
+        if (incoming) displayedDeck = incoming.encounterDeckId;
+        this.#beats.push({
+          enemy: true,
+          text:
+            e.reason === "activeVillainDefeated"
+              ? `${name(e.from)} is defeated. ${name(e.to)} takes the active counter.`
+              : `Move the active counter from ${name(e.from)} to ${name(e.to)}`,
+          activeCounter: {
+            from: e.from,
+            to: e.to,
+            ...(e.encounterPile
+              ? {
+                  pile: {
+                    count: e.encounterPile.count,
+                    discard: e.encounterPile.discard.map((id) => this.#shownCard(id)).reverse(),
+                  },
+                }
+              : {}),
+          },
+        });
+      } else if (e.type === "cardDrawn") {
         const last = this.#beats.at(-1);
         if (last?.draw) last.draw.push(e.instanceId);
         else this.#beats.push({ text: "Draw into hand", enemy, draw: [e.instanceId] });
@@ -2251,14 +2403,22 @@ export class BattleModel {
           e.type === "encounterCardRevealed" && resolving && resolving.card !== e.instanceId && !dealt.has(e.instanceId)
             ? name(resolving.card)
             : "";
+        const fromDeck =
+          e.type === "encounterCardRevealed" && e.scenarioDeck
+            ? pileName({ kind: "scenarioDeck", name: e.scenarioDeck })
+            : undefined;
         const nemesis = isNemesisCard(card);
         this.#beats.push({
           enemy,
-          text: e.type === "boostCardFlipped" ? `Boost card · ${title}` : `Reveal ${title}`,
+          text:
+            e.type === "boostCardFlipped"
+              ? `Boost card · ${title}`
+              : `Reveal ${title}${fromDeck ? ` from the ${fromDeck}` : ""}`,
           reveal: {
             id: e.instanceId,
             name: title,
             ...(broughtBy ? { broughtBy } : {}),
+            ...(fromDeck ? { fromDeck } : {}),
             ...(nemesis ? { nemesis: true as const } : {}),
             boost: e.type === "boostCardFlipped" ? { icons: e.boostIcons, enemy: e.enemyInstanceId } : null,
             ...(card &&
@@ -2342,14 +2502,39 @@ export class BattleModel {
           });
       } else if (e.type === "cardMoved" && e.from.kind === "encounterDeck" && e.to.kind === "encounterDiscard") {
         const last = this.#beats.at(-1);
-        if (last?.encounterMilled) last.encounterMilled.push(e.instanceId);
+        const route = offTableMill(result.state, displayedDeck, e.from.deckId, e.to.deckId);
+        if (
+          last?.encounterMilled &&
+          last.offTableMill?.source === route?.source &&
+          last.offTableMill?.destination === route?.destination
+        )
+          last.encounterMilled.push(e.instanceId);
         else
           this.#beats.push({
             enemy,
             text: "Discard from the top of the encounter deck",
             encounterMilled: [e.instanceId],
+            ...(route ? { offTableMill: route } : {}),
             ...(resolving ? { millSource: millSourceOf(resolving) } : {}),
           });
+      } else if (
+        e.type === "cardMoved" &&
+        e.from.kind === "encounterSetAside" &&
+        e.to.kind === "tucked" &&
+        !getInstance(result.state, e.instanceId)?.faceup
+      ) {
+        const host = e.to.hostInstanceId;
+        this.#beats.push({
+          enemy,
+          actor: host,
+          text: `A card set aside goes facedown under ${name(host)}`,
+          tucked: {
+            ids: [e.instanceId],
+            host,
+            count: result.state.instances[host]?.tucked.length ?? 0,
+            setAside: [facedownUnder(result.state, e.instanceId, host)],
+          },
+        });
       } else if (e.type === "cardMoved" && e.from.kind === "hand" && e.to.kind === "tucked") {
         const host = e.to.hostInstanceId;
         const last = this.#beats.at(-1);
@@ -2376,6 +2561,8 @@ export class BattleModel {
             returned: [e.instanceId],
             ...(from ? { returnedFrom: from } : {}),
           });
+      } else if (e.type === "deckShuffled" && e.zone.kind === "deck" && !playerRefills.has(e)) {
+        this.#beats.push({ enemy, text: "Shuffle your deck", playerShuffle: true });
       } else if (e.type === "playerDeckReset") {
         this.#beats.push({
           enemy,
@@ -2420,6 +2607,13 @@ export class BattleModel {
           actor: e.schemeInstanceId ?? result.state.mainScheme.instanceId,
           text: `${added ? "+1" : "−1"} acceleration token (${e.total} in all)`,
           acceleration: e.total,
+        });
+      } else if (e.type === "excessDamageAsThreat") {
+        this.#beats.push({
+          enemy,
+          actor: e.sourceInstanceId,
+          text: `${name(e.sourceInstanceId)}’s ${e.amount} excess damage to ${name(e.targetInstanceId)} becomes threat on ${schemeName(e.schemeInstanceId)}`,
+          threatTransfer: { from: e.targetInstanceId, to: e.schemeInstanceId, amount: e.amount, kind: "damage" },
         });
       } else if (e.type === "overkillSpilled") {
         this.#beats.push({
@@ -2633,14 +2827,25 @@ export class BattleModel {
         });
       } else if (e.type === "threatPlaced" || e.type === "threatRemoved") {
         const placed = e.type === "threatPlaced";
+        const from = placed ? e.movedFromSchemeId : undefined;
+        const scheme = schemeName(e.schemeInstanceId);
+        let description = `Remove ${e.amount} threat from ${scheme}`;
+        if (from) {
+          const action = e.sourceInstanceId ? name(e.sourceInstanceId) + " moves" : "Move";
+          description = `${action} ${e.amount} threat from ${schemeName(from)} to ${scheme}`;
+        } else if (placed) {
+          description =
+            e.sourceInstanceId && e.sourceInstanceId !== e.schemeInstanceId
+              ? `${name(e.sourceInstanceId)} places ${e.amount} threat on ${scheme}`
+              : `${scheme} gains ${e.amount} threat`;
+        }
         this.#beats.push({
           enemy,
           actor: e.sourceInstanceId ?? e.schemeInstanceId,
-          text: placed
-            ? e.sourceInstanceId && e.sourceInstanceId !== e.schemeInstanceId
-              ? `${name(e.sourceInstanceId)} places ${e.amount} threat on ${schemeName(e.schemeInstanceId)}`
-              : `${schemeName(e.schemeInstanceId)} gains ${e.amount} threat`
-            : `Remove ${e.amount} threat from ${schemeName(e.schemeInstanceId)}`,
+          ...(from
+            ? { threatTransfer: { from, to: e.schemeInstanceId, amount: e.amount, kind: "threat" } as const }
+            : {}),
+          text: description,
           threat: {
             scheme: e.schemeInstanceId,
             delta: placed ? e.amount : -e.amount,
@@ -2740,7 +2945,10 @@ export class BattleModel {
         .map((id) => cardOf(result.state, id as InstanceId)?.name ?? "a card")
         .join(", ");
       const by = beat.millSource ? `${beat.millSource.by ?? name(beat.millSource.card as InstanceId)}: d` : "D";
-      beat.text = `${by}iscard ${count === 1 ? "the top card" : `the top ${count} cards`} of the encounter deck (${names})`;
+      const source = beat.offTableMill ? `${beat.offTableMill.source}’s encounter deck` : "the encounter deck";
+      beat.text = `${by}iscard ${count === 1 ? "the top card" : `the top ${count} cards`} of ${source} (${names})`;
+      if (beat.offTableMill && beat.offTableMill.destination !== beat.offTableMill.source)
+        beat.text += ` to ${beat.offTableMill.destination}’s discard pile`;
     }
     // The attack waits on a question (whether to defend): it is aimed now, as the question asks. With no question
     // waiting, the attack never came (Norman Osborn's was replaced by his infamy interrupt): nothing to aim.
@@ -2865,7 +3073,7 @@ export class BattleModel {
     for (const { cardId } of options) {
       if (!cardId || found.some((each) => each.id === cardId)) continue;
       const zone = locateCard(state, cardId as InstanceId);
-      const from = zone ? PILE_NAMES[zone.kind] : undefined;
+      const from = zone ? pileName(zone) : undefined;
       if (!from) continue;
       found.push({ id: cardId, card: this.#shownCard(cardId as InstanceId), from });
     }
@@ -2930,7 +3138,9 @@ export class BattleModel {
     const player = state.players[0]!;
     const hero = player.identity.instanceId;
     if (threatCannotBeRemoved(state, TABLE_DEPS, id, true, player.playerId, hero, [hero]))
-      return "Threat cannot be removed from this scheme";
+      return threatCannotBeRemoved(state, TABLE_DEPS, id, false, player.playerId, hero, [hero])
+        ? "Threat cannot be removed from this scheme"
+        : "Threat cannot be removed by thwarting this scheme";
     if (id !== state.mainScheme.instanceId) return null;
     const [crisis] = this.#crisisSchemes();
     return crisis ? `Crisis: no threat comes off the main scheme while ${faceUpName(state, crisis)} is in play` : null;
@@ -2978,6 +3188,8 @@ export class BattleModel {
       this.#actions.illegal.find((entry) => entry.action.kind === "playCard" && entry.action.instanceId === id);
     const instance = getInstance(state, id);
     const lock = card?.type === "main_scheme" || card?.type === "side_scheme" ? this.#threatLock(id) : null;
+    const schemeOwner =
+      card?.type === "side_scheme" ? state.villains.find((v) => v.signatureSideSchemeId === id) : undefined;
     const showAsFullCard =
       card?.type === "upgrade" &&
       (card.keywords.some((keyword) => keyword.name === "uses") ||
@@ -3009,7 +3221,8 @@ export class BattleModel {
         ? [...markers, ...statModifiers(state, id), ...traitMarkers(state, id)]
         : markers,
       name: shortIdentityNameOf(state, id) ?? faceUpName(state, id),
-      ...(card?.type === "minion" || card?.type === "ally"
+      // A villain's own (the active one's plate reads `villainHp`; the others in a group of villains read this).
+      ...(card?.type === "minion" || card?.type === "ally" || card?.type === "villain"
         ? { hp: Math.max(0, remainingHitPoints(state, id, TABLE_DEPS) ?? 0) }
         : {}),
       ...(card?.type === "minion" && instance?.engagedWith && hasKeyword(state, id, "guard", TABLE_DEPS)
@@ -3041,6 +3254,7 @@ export class BattleModel {
             ? playerReason(card, blocked.message)
             : null,
       ...(lock ? { threatLock: lock } : {}),
+      ...(schemeOwner ? { schemeOwner: faceUpName(state, schemeOwner.instanceId) } : {}),
       ...(card?.type === "side_scheme" && iconsOn(state, TABLE_DEPS, id, "crisis") > 0
         ? { crisis: true as const }
         : {}),
@@ -3129,7 +3343,33 @@ export class BattleModel {
   #snapshotNow(): BattleSnapshot {
     const state = this.#game;
     const player = state.players[0]!;
-    const villain = state.villains[0]!;
+    // The villain in the middle is the active one (The Wrecking Crew: the active counter moves between four); any
+    // other villain still in play stands among the enemies (`rivals`).
+    const villain = state.villains.find((v) => v.instanceId === state.activeVillainId) ?? state.villains[0]!;
+    const inPlay = state.villains.filter((v) => !v.defeated && state.instances[v.instanceId]);
+    const rivals = inPlay.filter((v) => v !== villain).map((v) => v.instanceId);
+    const discardCards = (ids: readonly InstanceId[]) =>
+      ids.map((id) => ({ ...this.#card(id), art: artFor(cardOf(state, id), { kind: "front" })?.url ?? "" })).reverse();
+    const encounterPiles =
+      new Set(state.villains.map((v) => v.encounterDeckId)).size > 1
+        ? state.villains.map((v) => {
+            const pile = encounterDeckOf(state, v.encounterDeckId);
+            return {
+              villainId: v.instanceId,
+              name: faceUpName(state, v.instanceId),
+              defeated: v.defeated,
+              count: pile.deck.length,
+              discard: discardCards(pile.discard),
+            };
+          })
+        : undefined;
+    const scenarioPiles = Object.entries(state.scenarioDecks ?? {}).map(([name, pile]) => ({
+      name,
+      count: pile.deck.length,
+      discardPile: pile.discardPile,
+      // Scenario discard piles are top first, unlike the renderer’s bottom-to-top encounter discard fan.
+      discard: pile.discard.map((id) => this.#shownCard(id)),
+    }));
     const priced = this.#priced();
     // "Spend X [energy] resources →" (Energy Channel): X is what is paid, so more can always go in, of that type.
     const spendX =
@@ -3231,6 +3471,10 @@ export class BattleModel {
         ? faceUpName(state, boostSource.instanceId)
         : null;
     const trigger = pending && triggerWindowContextOf(state, pending, player.playerId, TABLE_DEPS);
+    const activeCounterTie =
+      pending?.prompt.kind === "chooseTarget" &&
+      ((pending.prompt.slot === "_nextActiveVillain" && state.villains.some((v) => v.signatureSideSchemeId)) ||
+        (pending.prompt.slot === "twc-villain-pick" && panel?.instanceId === state.mainScheme.instanceId));
     const costDiscard = this.#costDiscard;
     const choice = costDiscard
       ? {
@@ -3284,6 +3528,12 @@ export class BattleModel {
                     },
                   }
                 : {}),
+              ...(pending.prompt.kind === "divide" &&
+              pending.prompt.what === "threat" &&
+              !pending.prompt.maxTargets &&
+              pending.minSelections === pending.maxSelections
+                ? { indirect: { amount: pending.prompt.amount, threat: true as const } }
+                : {}),
               ...(pending.prompt.kind === "assignIndirectDamage"
                 ? {
                     prompt: `Divide ${pending.prompt.amount} damage among your characters`,
@@ -3305,6 +3555,12 @@ export class BattleModel {
                         }
                       : {}),
                     explanation: revealed.rulesText.split(/\n+/)[0]!.replace(/^When Revealed\s*:\s*/i, ""),
+                  }
+                : {}),
+              ...(activeCounterTie
+                ? {
+                    prompt: "Choose the active villain",
+                    targetHelp: "These villains’ side schemes are tied for the most threat.",
                   }
                 : {}),
               ...(boosted ? { sourceTitle: `${boosted} · Boost` } : {}),
@@ -3390,10 +3646,12 @@ export class BattleModel {
                 pending.ordered && pending.maxSelections > 1 && !(trigger && pending.prompt.kind === "chooseTriggers"),
             }
           : null;
-    // The player's cards attached to the hero, and to the player's allies (Inspired): the table tucks each under its host.
-    const attached = [player.identity.instanceId, ...player.playArea].flatMap((host) =>
-      (getInstance(state, host)?.attachments ?? []).filter((id) => !ENCOUNTER_TYPES.has(cardOf(state, id)?.type ?? "")),
-    );
+    // A player attachment can have attachments of its own (Hawkeye → Quiver → Arrow).
+    const playerCards = new Set([player.identity.instanceId, ...player.playArea]);
+    for (const host of playerCards)
+      for (const id of getInstance(state, host)?.attachments ?? [])
+        if (!ENCOUNTER_TYPES.has(cardOf(state, id)?.type ?? "")) playerCards.add(id);
+    playerCards.delete(player.identity.instanceId);
     const hostile = player.playArea.filter((id) =>
       ["minion", "attachment", "side_scheme", "environment", "obligation", "treachery"].includes(
         shownType(state, id) ?? "",
@@ -3408,6 +3666,7 @@ export class BattleModel {
       state.mainScheme.instanceId,
       ...state.villainArea,
       ...(getInstance(state, villain.instanceId)?.attachments ?? []),
+      ...rivals,
       ...hostile,
       ...onYours,
     ]);
@@ -3415,24 +3674,20 @@ export class BattleModel {
     for (const host of enemyIds) for (const id of getInstance(state, host)?.attachments ?? []) enemyIds.add(id);
     const searched = choice ? this.#searched(choice.options) : undefined;
     const asked = this.#eitherOrStep(choice && searched ? { ...choice, searched } : choice);
+    const facedownBoosts = [...inPlay.map((v) => v.instanceId), ...player.playArea].flatMap((enemy) =>
+      (getInstance(state, enemy)?.boostCards ?? []).map((id) => ({ id, enemy })),
+    );
     this.#view = {
       beats: this.#beats,
       choiceSource: pending ? (choiceSourceOf(state, pending)?.instanceId ?? null) : null,
-      facedownEncounters: [
-        ...player.dealtEncounter,
-        ...[villain.instanceId, ...player.playArea].flatMap((id) => getInstance(state, id)?.boostCards ?? []),
-      ],
-      facedownBoosts: [villain.instanceId, ...player.playArea].flatMap((enemy) =>
-        (getInstance(state, enemy)?.boostCards ?? []).map((id) => ({ id, enemy })),
-      ),
+      facedownEncounters: [...player.dealtEncounter, ...facedownBoosts.map((boost) => boost.id)],
+      facedownBoosts,
       enemyCards: [...enemyIds].map((id) => this.#card(id)),
+      ...(state.villains.length > 1
+        ? { villainGroup: state.villains.map((v) => (inPlay.includes(v) ? v.instanceId : null)) }
+        : {}),
       under: [...enemyIds].flatMap((host) =>
-        (getInstance(state, host)?.tucked ?? []).map((id) => ({
-          ...this.#card(id),
-          name: "Facedown card",
-          art: (ENCOUNTER_TYPES.has(cardOf(state, id)?.type ?? "") ? CARD_BACKS.encounter : CARD_BACKS.player).url,
-          under: host,
-        })),
+        (getInstance(state, host)?.tucked ?? []).map((id) => facedownUnder(state, id, host)),
       ),
       hero: this.#card(player.identity.instanceId),
       villain: this.#card(villain.instanceId),
@@ -3461,17 +3716,14 @@ export class BattleModel {
       hand: this.#handOrder.map((id) => this.#card(id)),
       deckCount: player.deck.length,
       encounterCount: activeEncounterDeck(state).deck.length,
-      encounterDiscard: activeEncounterDeck(state)
-        .discard.map((id) => ({
-          ...this.#card(id),
-          art: artFor(cardOf(state, id), { kind: "front" })?.url ?? "",
-        }))
-        .reverse(),
+      encounterDiscard:
+        encounterPiles?.find((pile) => pile.villainId === villain.instanceId)?.discard ??
+        discardCards(activeEncounterDeck(state).discard),
+      ...(encounterPiles ? { encounterPiles } : {}),
+      ...(scenarioPiles.length ? { scenarioPiles } : {}),
       drawn: this.#drawn,
       discard: player.discard.map((id) => this.#card(id)).reverse(),
-      inPlay: [...new Set([...player.playArea, ...attached])]
-        .filter((id) => !enemyIds.has(id))
-        .map((id) => this.#card(id)),
+      inPlay: [...playerCards].filter((id) => !enemyIds.has(id)).map((id) => this.#card(id)),
       payment,
       choice: asked,
       turn: state.outcome
@@ -3773,6 +4025,15 @@ export class BattleModel {
     return attached.length ? attached : sources;
   }
 
+  /** The sentence of `by`'s text that forbids an attack ("Players cannot attack other villains."), with its name. */
+  #forbiddenText(by: InstanceId): string {
+    const sentence = this.cardFacts(by)
+      .split(/(?<=[.!?])\s+|\s+·\s+|\n/)
+      .find((part) => /cannot attack/i.test(part));
+    const name = faceUpName(this.#game, by);
+    return sentence ? `${name}: ${sentence.trim().replace(/[.]?$/, ".")}` : `${name} stops this attack.`;
+  }
+
   /**
    * Why a villain can't take damage now, in its rule's own words ("Ultron cannot take damage while a Drone minion is
    * in play."): the sentence of that rule's card, else a plain line.
@@ -3887,6 +4148,8 @@ export class BattleModel {
   #setupAbilityTitle(pending: NonNullable<GameState["pendingChoice"]>): string | undefined {
     if (this.#game.step.phase !== "setup" || pending.prompt.kind === "mulligan") return undefined;
     const identity = this.#game.players[0]!.identity;
+    const source = choiceSourceOf(this.#game, pending)?.instanceId;
+    if (source && source !== identity.instanceId) return undefined;
     const card = cardOf(this.#game, identity.instanceId) as unknown as Record<string, unknown> | undefined;
     const face = card?.[identity.form === "hero" ? "hero" : "alterEgo"] as Parameters<typeof plainRulesTextOf>[0];
     const name = face ? /([A-Z][\w' -]*?) — Setup:/.exec(plainRulesTextOf(face))?.[1] : undefined;
@@ -4042,7 +4305,7 @@ export class BattleModel {
     attacker: InstanceId,
     offered: readonly string[],
     basic: boolean,
-  ): { blocked: InstanceId[]; guards: InstanceId[]; why?: string } | null {
+  ): { blocked: InstanceId[]; guards: InstanceId[]; why?: string; forbidden?: true } | null {
     const villains = state.villains.filter((villain) => !villain.defeated).map((villain) => villain.instanceId);
     // A villain a rule keeps from taking damage (Ultron (III) while a Drone is in play) is out of reach as a guarded
     // one is, and the pick says so the same way.
@@ -4050,6 +4313,21 @@ export class BattleModel {
       (id) => !offered.includes(id) && cannotTakeDamage(state, TABLE_DEPS, id, [attacker]),
     );
     if (immune.length) return { blocked: immune, guards: [], why: this.#immuneText(immune[0]!) };
+    // A villain a card's rule forbids attacking ("Players cannot attack other villains", Distracting Taunts) is out of
+    // reach the same way, and the pick says so in that card's words: the attack went straight to Piledriver with no
+    // word why (Wrecking Crew test plays, 2026-12-04).
+    const forbidden = villains.flatMap((id) => {
+      if (offered.includes(id)) return [];
+      const by = attackForbiddenBy(state, attacker, id, TABLE_DEPS, basic)?.byInstanceId;
+      return by ? [{ id, by }] : [];
+    });
+    if (forbidden.length)
+      return {
+        blocked: forbidden.map(({ id }) => id),
+        guards: [],
+        why: this.#forbiddenText(forbidden[0]!.by),
+        forbidden: true,
+      };
     const blocked = villains.filter(
       (id) =>
         !offered.includes(id) &&
@@ -4068,7 +4346,9 @@ export class BattleModel {
   }
 
   /** A basic attack that guard narrows (`#guardFacts`). Null for any other power. */
-  #guardBlocked(entry: LegalAction): { blocked: InstanceId[]; guards: InstanceId[]; why?: string } | null {
+  #guardBlocked(
+    entry: LegalAction,
+  ): { blocked: InstanceId[]; guards: InstanceId[]; why?: string; forbidden?: true } | null {
     if (entry.action.kind !== "basicAttack") return null;
     return this.#guardFacts(this.#game, entry.action.instanceId, entry.targets, true);
   }
@@ -4092,7 +4372,7 @@ export class BattleModel {
 
   /** The guard fields of a question (`BattleChoice.guard`), with the reason said in words. */
   #guardFields(
-    guard: { blocked: InstanceId[]; guards: InstanceId[]; why?: string } | null,
+    guard: { blocked: InstanceId[]; guards: InstanceId[]; why?: string; forbidden?: true } | null,
   ): Pick<BattleChoice, "guard" | "explanation" | "prompt"> | Record<string, never> {
     if (!guard) return {};
     if (guard.why) return { prompt: "Choose an enemy to attack", guard, explanation: guard.why };
@@ -4140,12 +4420,20 @@ export class BattleModel {
    */
   #eitherOrStep(choice: BattleChoice | null): BattleChoice | null {
     const pending = this.#game.pendingChoice;
-    if (!choice || !pending || pending.prompt.kind !== "spendResources" || pending.prompt.required) return choice;
+    if (!choice || !pending || pending.prompt.kind !== "spendResources") return choice;
     if (choice.id !== pending.choiceId) return choice;
+    if (pending.prompt.required) return pending.prompt.distinctTypes ? choice : { ...choice, spending: true };
     const halves = /^Spend (.+?), or (.+)\?$/.exec(choice.prompt);
     if (!halves) return choice;
     if (this.#eitherOrSpending === pending.choiceId)
-      return { ...choice, prompt: `Spend ${halves[1]}`, eitherOr: "spend", canSkip: false, canCancel: true };
+      return {
+        ...choice,
+        prompt: `Spend ${halves[1]}`,
+        eitherOr: "spend",
+        spending: true,
+        canSkip: false,
+        canCancel: true,
+      };
     return {
       ...choice,
       prompt: "Choose one",
@@ -4214,9 +4502,10 @@ export class BattleModel {
    */
   spendPays(ids: readonly string[]): boolean | null {
     const choice = this.#game.pendingChoice;
-    if (choice?.prompt.kind !== "spendResources" || choice.prompt.required) return null;
+    if (choice?.prompt.kind !== "spendResources" || (choice.prompt.required && choice.prompt.distinctTypes))
+      return null;
     if (ids.includes(EITHER_SPEND) || ids.includes(EITHER_OTHERWISE)) return null;
-    if (!ids.length) return true;
+    if (!ids.length) return !choice.prompt.required;
     const prompt = choice.prompt;
     const pays = (picks: readonly string[]) => {
       const pool = paymentOptionsPool(this.#game, TABLE_DEPS, choice.playerId, picks, null);
@@ -4236,7 +4525,7 @@ export class BattleModel {
    */
   spendMeter(ids: readonly string[]): SpendMeter | null {
     const choice = this.#game.pendingChoice;
-    if (choice?.prompt.kind !== "spendResources" || choice.prompt.required || choice.prompt.distinctTypes) return null;
+    if (choice?.prompt.kind !== "spendResources" || choice.prompt.distinctTypes) return null;
     const picks = ids.filter((id) => id !== EITHER_SPEND && id !== EITHER_OTHERWISE);
     const req = combineRequirements(choice.prompt.requirement, 0);
     const poolOf = (list: readonly string[]) =>
