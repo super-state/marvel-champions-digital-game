@@ -25,6 +25,11 @@ async function pictureCheck(page: Page): Promise<void> {
     .toBe(true);
 }
 
+/** The deck's size, from the tray's total ("43 cards"). */
+async function deckSize(page: Page): Promise<number> {
+  return Number((await total(page).textContent())?.split(" ")[0] ?? 0);
+}
+
 /**
  * Clicks every card on the open binder page up to `times` times, while the engine still lets a copy in (a card that
  * can't take one more is `aria-disabled`, which Playwright won't click).
@@ -33,6 +38,8 @@ async function clickEveryCard(page: Page, times: number): Promise<void> {
   const cards = page.locator(".binder-card");
   const count = await cards.count();
   for (let i = 0; i < count; i++) {
+    // The pool grows with each box that comes in: stop once the deck is legal rather than run past 50.
+    if ((await deckSize(page)) >= 44) return;
     for (let t = 0; t < times; t++) {
       if ((await cards.nth(i).getAttribute("aria-disabled")) === "true") break;
       await cards.nth(i).click();
@@ -44,6 +51,7 @@ async function clickEveryCard(page: Page, times: number): Promise<void> {
 async function enterEveryCard(page: Page, times: number): Promise<void> {
   const count = await page.locator(".binder-card").count();
   for (let i = 0; i < count; i++) {
+    if ((await deckSize(page)) >= 44) return;
     for (let t = 0; t < times; t++) await page.keyboard.press("Enter");
     await page.keyboard.press("Tab");
   }
@@ -59,7 +67,6 @@ test("build a legal deck by mouse, save it, and open it again", async ({ page })
   await page.getByRole("button", { name: /Spider-Man/ }).click();
   await page.getByRole("button", { name: /New deck/ }).click();
   await expect(total(page)).toHaveText("15 cards");
-  await expect(page.locator("#tray-split")).toHaveText("15 Spider-Man + 0 yours · 40 to 50");
   await expect(legality(page)).toContainText("The deck has 15 cards; a deck must have between 40 and 50");
 
   // A new deck chooses its aspect first; the pool is then that aspect's cards and Basic's, together.
@@ -74,15 +81,14 @@ test("build a legal deck by mouse, save it, and open it again", async ({ page })
   await expect(legality(page)).toHaveText(/Legal deck: 4\d cards\./);
   const built = await total(page).textContent();
 
-  // A click on a tray line takes a copy out; a click in the binder puts it back.
-  const line = page.locator(".tray-line").first();
+  // Each copy in the deck is its own card: a click on one takes that copy out.
+  const line = page.locator("#tray-groups .deck-card:not(.own)").first();
   const cardId = await line.getAttribute("data-deck-card");
-  const copies = page.locator(`.tray-line[data-deck-card="${cardId}"] .tray-qty`);
-  const before = Number((await copies.textContent())!.replace("×", ""));
+  const copies = page.locator(`#tray-groups .deck-card[data-deck-card="${cardId}"]`);
+  const before = await copies.count();
   await line.click();
   await expect(total(page)).not.toHaveText(built!);
-  if (before > 1) await expect(copies).toHaveText(`${before - 1}×`);
-  else await expect(copies).toHaveCount(0);
+  await expect(copies).toHaveCount(before - 1);
 
   await page.getByLabel("Deck name").fill("Spidey Smash");
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -105,8 +111,7 @@ test("build a legal deck by keyboard alone", async ({ page }) => {
   await page.keyboard.press("ArrowRight");
   await expect(page.locator(":focus")).toContainText("She-Hulk");
   await page.keyboard.press("Enter");
-  await expect(page.locator(":focus")).toContainText("Starter deck");
-  await page.keyboard.press("ArrowRight");
+  // New deck first, at the top of her decks (Adam, 2026-12-01).
   await expect(page.locator(":focus")).toContainText("New deck");
   await page.keyboard.press("Enter");
   await expect(total(page)).toHaveText("15 cards");
@@ -124,9 +129,11 @@ test("build a legal deck by keyboard alone", async ({ page }) => {
   // ] narrows the pool to the next kind (Allies), [ goes back to All; Page Down steps through the costs.
   await page.keyboard.press("BracketRight");
   await expect(page.getByRole("button", { name: "Allies" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator("#pool-count")).toHaveText(/^\d+ of 25 cards match$/);
+  await expect(page.locator("#pool-count")).toHaveText(/^\d+ of \d+ cards match$/);
   await page.keyboard.press("BracketLeft");
-  await expect(page.getByRole("button", { name: "All", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page.getByRole("group", { name: "Kind" }).getByRole("button", { name: "All", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("PageDown");
   await expect(page.getByRole("button", { name: "Cost 0" })).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("PageUp");
@@ -164,37 +171,68 @@ test("build a legal deck by keyboard alone", async ({ page }) => {
 });
 
 test("an illegal deck says, in the engine's words, the one thing to fix first", async ({ page }) => {
+  // The starter deck is view only (Adam, 2026-12-01): Duplicate makes a copy to edit.
   await page.goto("/battle/decks.html?hero=01001a&deck=starter");
+  await page.getByRole("button", { name: "Duplicate" }).click();
+  await expect(page.locator("#deck-save")).toHaveText("Save");
   await expect(legality(page)).toHaveText("✓Legal deck: 40 cards.");
   await expect(legality(page)).toHaveAttribute("data-legal", "true");
 
   // Changing the aspect takes out the old aspect's cards, says so, and leaves the deck short.
-  // The aspect choice says first what changing would take out.
+  // The aspect choice marks the deck's own; a pick asks first, showing the cards that would go.
   await page.locator("#deck-aspect").click();
+  await expect(page.locator('#aspect-tiles [data-aspect="justice"]')).toContainText("Current");
   const aggression = page.locator("#aspect-dialog").getByRole("button", { name: /Aggression/ });
-  await expect(aggression).toContainText("Takes out 14 Justice cards");
   await aggression.click();
+  await expect(page.locator("#confirm")).toHaveAttribute("open", "");
+  await expect(page.locator("#confirm-text")).toHaveText("Change to Aggression?");
+  await expect(page.locator("#confirm-more")).toHaveText("14 Justice cards leave your deck.");
+  await expect(page.locator("#confirm-fan .confirm-card")).toHaveCount(7);
+  // Keep Justice leaves the deck as it was.
+  await expect(page.locator("#confirm-no")).toHaveText("Keep Justice");
+  await page.locator("#confirm-no").click();
+  await expect(page.locator("#deck-aspect")).toContainText("Justice");
+  await expect(legality(page)).toHaveText("✓Legal deck: 40 cards.");
+  await aggression.click();
+  await page.locator("#confirm-yes").click();
   await expect(page.locator("#builder-notice")).toHaveText(/Aggression chosen: took out \d+ cards of the old aspect\./);
   await expect(legality(page)).toHaveAttribute("data-legal", "false");
   await expect(legality(page)).toContainText(/The deck has \d+ cards; a deck must have between 40 and 50/);
+  // Undo puts them back (the button, or Ctrl+Z); the change is made again for the rest of the test.
+  await page.locator("#deck-undo").click();
+  await expect(page.locator("#deck-aspect")).toContainText("Justice");
+  await expect(legality(page)).toHaveText("✓Legal deck: 40 cards.");
+  await expect(page.locator("#deck-undo")).toBeDisabled();
+  await page.locator("#deck-aspect").click();
+  await aggression.click();
+  await page.locator("#confirm-yes").click();
+  await expect(page.locator("#deck-aspect")).toContainText("Aggression");
+  await page.locator(".binder-card").first().focus();
+  await page.keyboard.press("Control+z");
+  await expect(page.locator("#deck-aspect")).toContainText("Justice");
+  await page.locator("#deck-aspect").click();
+  await aggression.click();
+  await page.locator("#confirm-yes").click();
+  await expect(legality(page)).toHaveAttribute("data-legal", "false");
 
-  // The hero's own cards are apart, in the deck's locked band (never in the binder): one opens full size, and can't
-  // be added or taken out.
-  await expect(page.locator("#hero-band")).toContainText("Comes with Spider-Man · 15");
-  await expect(page.locator("#hero-band")).toContainText("Not in the deck: Eviction Notice (obligation) and Vulture");
+  // The hero's own cards are among the deck's in the All view (never in the binder): they can't be taken out, so a
+  // press only says so, with no box to close.
+  await expect(page.locator("#tray-groups .deck-card.own")).toHaveCount(15);
   const count = await total(page).textContent();
-  await page.locator(".hero-mini").first().click();
-  await expect(page.locator("#zoom")).toHaveAttribute("open", "");
-  await expect(page.locator("#zoom-count")).toContainText("one of Spider-Man's own cards");
-  await expect(page.locator("#zoom-add")).toBeDisabled();
-  await expect(page.locator("#zoom-remove")).toBeDisabled();
-  await page.locator("#zoom-close").click();
+  await expect(page.locator(".deck-card.own").first()).toHaveAttribute("data-hint", "Can't remove");
+  await page.locator(".deck-card.own").first().click();
+  await expect(page.locator("#zoom")).not.toHaveAttribute("open", "");
+  await expect(page.locator("#builder-notice")).toHaveText("Spider-Man's own cards stay in the deck.");
   await expect(total(page)).toHaveText(count!);
 
-  // An illegal deck saves all the same, and the deck choice says it is not legal yet.
+  // An illegal deck asks first, saying what is wrong; it saves all the same, and the deck choice says it is not legal
+  // yet.
   await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator("#confirm-text")).toHaveText("This deck isn't legal yet");
+  await expect(page.locator("#confirm-more")).toContainText(/The deck has \d+ cards/);
+  await page.locator("#confirm-yes").click();
   await expect(page.locator("#builder-notice")).toHaveText(/\(not legal yet\)/);
-  await page.getByRole("button", { name: /Heroes/ }).click();
+  await page.locator("#builder-back").click();
   await expect(page.locator(".deck-option", { hasText: "not legal yet" })).toBeVisible();
 });
 
@@ -236,11 +274,16 @@ test("a controller: D-pad through the binder, A adds, X takes out, Y full size, 
   await press(PAD.rb);
   await expect(page.getByRole("button", { name: "Allies" })).toHaveAttribute("aria-pressed", "true");
   await press(PAD.lb);
-  await expect(page.getByRole("button", { name: "All", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page.getByRole("group", { name: "Kind" }).getByRole("button", { name: "All", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
 });
 
-test("the list view sets copies straight, and the sample hand draws the hero's hand size", async ({ page }) => {
+test("the list view sets copies straight", async ({ page }) => {
+  // The starter deck is view only (Adam, 2026-12-01): Duplicate makes a copy to edit.
   await page.goto("/battle/decks.html?hero=01001a&deck=starter");
+  await page.getByRole("button", { name: "Duplicate" }).click();
+  await expect(page.locator("#deck-save")).toHaveText("Save");
   // V switches the pool to a list; the same cards, a row each, with cost, kind, aspect, resources and traits.
   await page.locator(".binder-card").first().focus();
   await page.keyboard.press("v");
@@ -258,38 +301,24 @@ test("the list view sets copies straight, and the sample hand draws the hero's h
   await haymaker.getByRole("button", { name: "0 copies" }).click();
   await expect(total(page)).toHaveText("39 cards");
   await expect(legality(page)).toHaveAttribute("data-legal", "false");
-
-  // The sample hand: five cards as Spider-Man, six as Peter Parker, one more on request, and the odds in words.
-  await page.getByRole("button", { name: "Test hand" }).click();
-  await expect(page.locator("#tray-tab-hand")).toHaveAttribute("aria-selected", "true");
-  const hand = page.locator(".hand-card");
-  await expect(hand).toHaveCount(5);
-  await page.getByRole("button", { name: "As Peter Parker · 6" }).click();
-  await expect(hand).toHaveCount(6);
-  await page.getByRole("button", { name: "+1 card" }).click();
-  await expect(hand).toHaveCount(7);
-  await page.getByRole("button", { name: "Draw again" }).click();
-  await expect(hand).toHaveCount(6);
-  await expect(page.locator("#tray-hand")).toContainText("In an opening hand of 6: at least one ally");
-  // A card in the hand opens full size.
-  await hand.first().click();
-  await expect(page.locator("#zoom")).toHaveAttribute("open", "");
-  await page.keyboard.press("Escape");
-  // T goes back to the deck.
-  await page.keyboard.press("t");
-  await expect(page.locator("#tray-tab-deck")).toHaveAttribute("aria-selected", "true");
 });
 
 test("save, rename, duplicate and delete a deck", async ({ page }) => {
-  await page.goto("/battle/decks.html?hero=01001a&deck=starter");
+  await page.goto("/battle/decks.html?hero=01001a&deck=new");
+  await page.locator("#aspect-close").click();
   const name = page.getByLabel("Deck name");
   const notice = page.locator("#builder-notice");
   // Duplicate copies a saved deck, so it waits for the first save.
   await expect(page.getByRole("button", { name: "Duplicate" })).toBeDisabled();
+  await page.goto("/battle/decks.html?hero=01001a&deck=starter");
+  // The starter deck is view only (Adam, 2026-12-01): its Save is Exit, and Duplicate makes the copy to edit.
+  await expect(page.locator("#deck-save")).toHaveText("Exit");
+  await expect(name).not.toBeEditable();
+  await page.getByRole("button", { name: "Duplicate" }).click();
+  await expect(notice).toHaveText(/Saved a copy as “Spider-Man Justice copy”/);
   await name.fill("Webs");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(notice).toHaveText("Saved as “Webs”.");
-  await expect(page.getByRole("button", { name: "Duplicate" })).toBeEnabled();
+  await expect(notice).toHaveText("Renamed and saved as “Webs”.");
 
   // Rename: a new name and Save keeps the one deck, under the new name.
   await name.fill("Webs Deluxe");
@@ -302,8 +331,8 @@ test("save, rename, duplicate and delete a deck", async ({ page }) => {
   await expect(name).toHaveValue("Webs Deluxe copy");
 
   const options = page.locator(".deck-option");
-  await page.getByRole("button", { name: /Heroes/ }).click();
-  await expect(options).toHaveText([/Starter deck/, /Webs Deluxe copy/, /Webs Deluxe/, /New deck/]);
+  await page.locator("#builder-back").click();
+  await expect(options).toHaveText([/New deck/, /Starter deck/, /Webs Deluxe copy/, /Webs Deluxe/]);
 
   // Delete asks first; Cancel keeps it, Delete removes it.
   await options.filter({ hasText: "Webs Deluxe copy" }).click();
@@ -314,15 +343,15 @@ test("save, rename, duplicate and delete a deck", async ({ page }) => {
   await expect(name).toHaveValue("Webs Deluxe copy");
   await page.getByRole("button", { name: "Delete" }).click();
   await page.locator("#confirm-yes").click();
-  await expect(options).toHaveText([/Starter deck/, /Webs Deluxe/, /New deck/]);
+  await expect(options).toHaveText([/New deck/, /Starter deck/, /Webs Deluxe/]);
 
   // Unsaved changes ask before leaving.
   await options.filter({ hasText: "Webs Deluxe" }).click();
   await page.locator('.binder-card[aria-disabled="false"]').first().click();
-  await page.getByRole("button", { name: /Heroes/ }).click();
+  await page.locator("#builder-back").click();
   await expect(page.locator("#confirm-text")).toHaveText("Leave without saving your changes?");
   await page.locator("#confirm-yes").click();
-  await expect(options).toHaveText([/Starter deck/, /Webs Deluxe40 cards/, /New deck/]);
+  await expect(options).toHaveText([/New deck/, /Starter deck/, /Webs Deluxe40 cards/]);
 });
 
 test.describe("at phone width", () => {
@@ -330,7 +359,7 @@ test.describe("at phone width", () => {
 
   test("a card opens full size from its magnifier, with add and take out", async ({ page }) => {
     await page.goto("/battle/decks.html?hero=01001a&deck=new");
-    await page.locator("#aspect-cancel").tap();
+    await page.locator("#aspect-close").tap();
     await page.locator(".zoom-btn").first().tap();
     await expect(page.locator("#zoom")).toHaveAttribute("open", "");
     await page.locator("#zoom-add").tap();
@@ -344,7 +373,7 @@ test.describe("at phone width", () => {
 
   test("a swipe through the binder that ends over a card or its magnifier presses nothing", async ({ page }) => {
     await page.goto("/battle/decks.html?hero=01001a&deck=new");
-    await page.locator("#aspect-cancel").tap();
+    await page.locator("#aspect-close").tap();
     const scroller = page.locator("#binder-cards");
     await expect(page.locator(".binder-card")).toHaveCount(14);
     const zoom = (await page.locator(".zoom-btn").nth(1).boundingBox())!;
@@ -367,8 +396,121 @@ test.describe("at phone width", () => {
   });
 });
 
+test("the screen is shared between the deck and the card pool, and the deck shows all at once or by type", async ({
+  page,
+}) => {
+  await page.goto("/battle/decks.html?hero=01001a&deck=starter");
+  await expect(page.locator("#deck-save")).toHaveText("Exit");
+  await page.getByRole("button", { name: "Duplicate" }).click();
+  await expect(page.locator("#deck-save")).toHaveText("Save");
+  const body = page.locator("#builder-body");
+  test.skip((page.viewportSize()?.width ?? 0) < 900, "a phone shows one column, with no layout guide");
+  // Half and half at first: the deck as its cards, each copy shown, beside the card pool; the card pointed at in the
+  // preview.
+  await expect(body).toHaveAttribute("data-split", "even");
+  await expect(page.locator("#tray-groups .deck-card").first()).toBeVisible();
+  await page.locator(".binder-card").nth(1).hover();
+  await expect(page.locator("#preview-name")).toHaveText(/Mockingbird/);
+  await expect(page.locator("#card-panel")).toBeHidden();
+  const cardWidth = async () => (await page.locator(".binder-card").first().boundingBox())!.width;
+  const evenWidth = await cardWidth();
+  // Each copy is a card of its own: Great Responsibility (two in the starter) shows two, and all 40 are there.
+  await expect(page.locator('#tray-groups .deck-card[data-deck-card="01061"]')).toHaveCount(2);
+  await expect(page.locator("#tray-groups .deck-card")).toHaveCount(40);
+  const deckCardWidth = (await page.locator("#tray-groups .deck-card").first().boundingBox())!.width;
+  expect(Math.abs(deckCardWidth - evenWidth)).toBeLessThan(2);
+  // Q gives the deck more room; E twice gives the card pool most of it.
+  await page.locator(".binder-card").first().focus();
+  await page.keyboard.press("q");
+  await expect(body).toHaveAttribute("data-split", "deck");
+  await page.keyboard.press("e");
+  await page.keyboard.press("e");
+  await expect(body).toHaveAttribute("data-split", "cards");
+  // The cards keep their one size; more of them fit across.
+  await expect.poll(cardWidth).toBe(evenWidth);
+  await expect(page.locator("#tray-groups .deck-card").first()).toBeVisible();
+  // The little screens in the guide pick a layout straight.
+  await page.locator('.layout-pick[data-split="even"]').click();
+  await expect(body).toHaveAttribute("data-split", "even");
+  // The line between the deck and the card pool drags anywhere between; a double-click puts it back half and half.
+  const handle = (await page.locator("#col-resize").boundingBox())!;
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x - 150, handle.y + handle.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await expect(body).toHaveAttribute("data-split", "custom");
+  expect((await page.locator("#tray").boundingBox())!.width).toBeLessThan(handle.x - 100);
+  await page.locator("#col-resize").dblclick();
+  await expect(body).toHaveAttribute("data-split", "even");
+  // By type: the player's own picks under their kinds, without the hero's cards; kept after a reload.
+  await page.locator("#deck-view-type").click();
+  await expect(page.locator("#deck-view-type")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#tray-groups .deck-card.own")).toHaveCount(0);
+  await expect(page.locator("#tray-groups .deck-card")).toHaveCount(25);
+  await expect(page.locator("#tray-groups .tray-group h3").first()).toHaveText("Allies");
+  await page.reload();
+  await expect(page.locator("#deck-view-type")).toHaveAttribute("aria-pressed", "true");
+  // The reload opens the starter deck again, view only: a copy of it to drag cards in and out of below.
+  await expect(page.locator("#deck-save")).toHaveText("Exit");
+  await page.getByRole("button", { name: "Duplicate" }).click();
+  await expect(page.locator("#deck-save")).toHaveText("Save");
+  await page.locator("#deck-view-all").click();
+  await expect(page.locator("#tray-groups .deck-card")).toHaveCount(40);
+  // All shows the hero's own cards first, since they can't change; they hide at a press.
+  await expect(page.locator("#tray-groups .deck-card").first()).toHaveClass(/own/);
+  await page.locator("#deck-hide-hero").click();
+  await expect(page.locator("#tray-groups .deck-card")).toHaveCount(25);
+  await expect(page.locator("#deck-hide-hero")).toHaveText("Show Spider-Man's cards");
+  await page.locator("#deck-hide-hero").click();
+  await expect(page.locator("#tray-groups .deck-card")).toHaveCount(40);
+  // A card dragged from the card pool onto the deck goes in; one dragged from the deck onto the pool comes out.
+  const pool = page.locator(".binder-card:not([aria-disabled='true'])").first();
+  const added = await pool.getAttribute("data-deck-card");
+  await pool.dragTo(page.locator("#tray"));
+  await expect(page.locator("#tray-groups .deck-card")).toHaveCount(41);
+  await page
+    .locator(`#tray-groups .deck-card[data-deck-card="${added}"]`)
+    .first()
+    .dragTo(page.locator("#binder-cards"));
+  await expect(page.locator("#tray-groups .deck-card")).toHaveCount(40);
+});
+
+test("in the card pool left click puts a copy in, right click takes one out, and the deck scrolls to show a new copy", async ({
+  page,
+}) => {
+  await page.goto("/battle/decks.html?hero=01001a&deck=new");
+  await page.locator("#aspect-close").click();
+  const pool = page.locator(".binder-card:not([aria-disabled='true'])");
+  // Mockingbird is unique: in, her tile is full (1/1), and a right click still takes her out.
+  const first = page.locator(`.binder-card[data-deck-card="${await pool.first().getAttribute("data-deck-card")}"]`);
+  await first.click();
+  await expect(total(page)).toHaveText("16 cards");
+  await first.click({ button: "right", force: true }); // a full tile is aria-disabled for adding
+  await expect(total(page)).toHaveText("15 cards");
+  // Each is heard: a card put in, a card taken out (Adam, 2026-12-01: "add some sound").
+  const heard = () =>
+    page.evaluate(() => (window as { __battleSounds?: { name: string }[] }).__battleSounds?.map((s) => s.name) ?? []);
+  await expect.poll(heard).toEqual(expect.arrayContaining(["place", "discard"]));
+  // A right click on a card that isn't in the deck does nothing.
+  await first.click({ button: "right", force: true }); // a full tile is aria-disabled for adding
+  await expect(total(page)).toHaveText("15 cards");
+
+  // Enough copies that the deck runs off its window: the last one put in is in sight each time.
+  for (let i = 0; i < 12; i++) {
+    const card = pool.nth(i % 6);
+    const id = await card.getAttribute("data-deck-card");
+    if ((await card.getAttribute("aria-disabled")) === "true") continue;
+    await card.click();
+    const copies = page.locator(`#tray-groups .deck-card[data-deck-card="${id}"]`);
+    await expect(copies.last()).toBeInViewport({ ratio: 0.5 });
+  }
+});
+
 test("Spider-Woman can swap one of her two aspects and keep the other in the binder", async ({ page }) => {
   await page.goto("/battle/decks.html?hero=04031a&deck=starter");
+  // The starter deck is view only: Duplicate makes her own copy to change.
+  await page.getByRole("button", { name: "Duplicate" }).click();
+  await expect(page.locator("#deck-save")).toHaveText("Save");
   await expect(page.locator("#legality")).toContainText("Legal deck");
   await expect(page.locator("#deck-aspect")).toContainText("Aggression + Justice");
   await page.locator("#deck-aspect").click();

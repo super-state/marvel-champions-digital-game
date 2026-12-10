@@ -10,6 +10,7 @@ import "./question-check.js";
 // The game's printed symbols as letters (resource icons in a spend's bar and on the cards picked to pay it).
 import "./inherited/fonts/champions-icons.css";
 import "./design.css";
+import "./cursors.css";
 import "./battle.css";
 import { startController } from "./pad/controller.js";
 import "./dock-spot.js";
