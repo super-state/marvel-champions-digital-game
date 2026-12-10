@@ -69,7 +69,7 @@ export function showOutcome(outcome: Snapshot["outcome"]) {
       result: outcome.result === "win" ? "win" : "loss",
       reason: outcome.reason,
       rounds: state.round,
-      ...gameOnTable(model.game, model.events, gameSaved.undone),
+      ...gameOnTable(model.game, model.events, gameSaved.undone, model.encounter.modules),
       whole: model.replay ? { v: 1, replay: model.replay, log: story.slice(storyFrom) } : null,
     });
   element("game-over-title").textContent = won ? "Victory" : "Defeat";

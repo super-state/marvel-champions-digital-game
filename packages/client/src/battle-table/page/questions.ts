@@ -25,7 +25,7 @@ import {
   viewedPile,
 } from "./state.js";
 import { presenting } from "./present.js";
-import { onTable, setDiscardOpen, viewingEncounterDiscard } from "./reading.js";
+import { inspect, onTable, setDiscardOpen, viewingEncounterDiscard } from "./reading.js";
 import { start } from "./deal.js";
 import {
   act,
@@ -199,21 +199,31 @@ function choiceView(choice: Choice): DockView {
   if (choice.indirect) {
     // Dividing indirect damage: the characters that can take it are lit; each click puts 1 on one, counted on its card.
     const left = choice.indirect.amount - n;
+    const threat = choice.indirect.threat;
+    const icon = threat ? "threat" : "damage";
     return {
-      tone: "villain",
+      tone: threat ? "hero" : "villain",
       asking: true,
       eyebrow: {
-        text: choice.sourceTitle?.replace(/ · When Revealed$/, "") ?? "Indirect damage",
-        icon: "damage",
-        tone: "villain",
+        text: choice.sourceTitle?.replace(/ · When Revealed$/, "") ?? (threat ? "Remove threat" : "Indirect damage"),
+        icon,
+        tone: threat ? "hero" : "villain",
       },
       title: choice.prompt,
-      help: left
-        ? `Click your hero or an ally to put 1 damage on it: ${left} left to place.`
-        : "Click a character again to take its damage back.",
+      help: threat
+        ? "Pick a scheme once for each threat to remove. Pick it again after assigning all points to clear its share."
+        : left
+          ? `Click your hero or an ally to put 1 damage on it: ${left} left to place.`
+          : "Click a character again to take its damage back.",
       primary: {
-        label: left ? `${left} to place` : `Take ${choice.indirect.amount} damage`,
-        icon: "damage",
+        label: threat
+          ? left
+            ? `${left} to assign`
+            : `Remove ${n} threat`
+          : left
+            ? `${left} to place`
+            : `Take ${choice.indirect.amount} damage`,
+        icon,
         disabled: left > 0,
         attention: left === 0,
         onClick: confirmChoice,
@@ -277,6 +287,24 @@ function choiceView(choice: Choice): DockView {
       },
     };
   }
+  // A look (Jessica Drew) shows the top card without taking it. Only acknowledging the look answers the engine.
+  if (choice.max === 0 && choice.canSkip) {
+    return {
+      tone,
+      asking: true,
+      title: choice.prompt,
+      eyebrow: choice.sourceTitle ? { text: choice.sourceTitle, icon: "action", tone } : null,
+      cards: (choice.searched ?? []).map(({ id, card, from }) => ({
+        id,
+        cardId: id,
+        name: card.name,
+        art: card.art,
+        from,
+        onClick: () => inspect(id),
+      })),
+      primary: { label: "Done", icon: "check", attention: true, onClick: () => choose(null) },
+    };
+  }
   const multiple = choice.max > 1;
   // Cards found in a deck or discard pile are laid out as cards in the bar, not buttons with their names.
   const searched = new Map((choice.searched ?? []).map((found) => [found.id, found]));
@@ -296,7 +324,7 @@ function choiceView(choice: Choice): DockView {
   const asked = choice.searched?.length ? searchQuestion(choice.prompt, choice.max) : null;
   const heading = asked?.title ?? (/^choose one[.:]?$/i.test(choice.prompt.trim()) ? "Choose one" : choice.prompt);
   // An either-or spend's second step: the cards that pay it are picked, and Back returns to its two halves.
-  const spending = choice.eitherOr === "spend";
+  const spending = choice.spending === true;
   const paysSpend = model.spendPays([...choicePicks]) !== false;
   const spendMeter = spending ? model.spendMeter([...choicePicks]) : null;
   const order = pickOrder(choice, choicePicks);

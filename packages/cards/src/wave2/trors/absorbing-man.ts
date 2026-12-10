@@ -155,22 +155,26 @@ export const ABSORBING_MAN_SET = defineAbilities({
   // [star] Boost: Put this card into play.
   "04080.dense-forest-forced-response": forcedResponse(
     on.villainAttacks({ againstYou: true }),
-    ifThen(undefendedAttack, dealIndirectDamage(you, ifElse(HIGH_DELAY, 2, 1))),
+    { while: undefendedAttack },
+    dealIndirectDamage(you, ifElse(HIGH_DELAY, 2, 1)),
   ),
   "04080.boost": boost(putIntoPlay(self, firstPlayer)),
   "04081.snowy-hillside-forced-response": forcedResponse(
     on.villainAttacks({ againstYou: true }),
-    ifThen(undefendedAttack, placeThreat(ifElse(HIGH_DELAY, 2, 1), theMainScheme)),
+    { while: undefendedAttack },
+    placeThreat(ifElse(HIGH_DELAY, 2, 1), theMainScheme),
   ),
   "04081.boost": boost(putIntoPlay(self, firstPlayer)),
   "04082.rocky-outcrop-forced-response": forcedResponse(
     on.villainAttacks({ againstYou: true }),
-    ifThen(undefendedAttack, heal(ifElse(HIGH_DELAY, 2, 1), theVillain)),
+    { while: undefendedAttack },
+    heal(ifElse(HIGH_DELAY, 2, 1), theVillain),
   ),
   "04082.boost": boost(putIntoPlay(self, firstPlayer)),
   "04083.abandoned-facility-forced-response": forcedResponse(
     on.villainAttacks({ againstYou: true }),
-    ifThen(undefendedAttack, discardFromHand(ifElse(HIGH_DELAY, 2, 1), you, { filter: ANY_RESOURCE })),
+    { while: undefendedAttack },
+    discardFromHand(ifElse(HIGH_DELAY, 2, 1), you, { filter: ANY_RESOURCE }),
   ),
   "04083.boost": boost(putIntoPlay(self, firstPlayer)),
 

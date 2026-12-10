@@ -14,7 +14,7 @@ import {
   moduleName,
   needsPackBuilder,
   packBuilderLoaded,
-  recommendedModule,
+  recommendedModules,
   VILLAINS,
   type BuiltDeck,
   type DealOptions,
@@ -198,7 +198,8 @@ export function chooseFreePlay(game: RoomGame | null) {
  */
 export function encounterNote(): string {
   const { difficulty, modules } = model.encounter;
-  const recommended = modules.length === 1 && modules[0] === recommendedModule(villainDealt);
+  const printed = recommendedModules(villainDealt);
+  const recommended = printed.length === modules.length && printed.every((id) => modules.includes(id));
   return [
     ...(deckDealt ? [deckDealt] : []),
     ...(difficulty === "expert" ? ["Expert"] : []),
@@ -273,7 +274,7 @@ function deal(kept: InProgress | null = null) {
   const hero = kept
     ? kept.replay.deal.hero
     : arrange && !scene.anyHero
-      ? "spider-man"
+      ? (scene.heroId ?? "spider-man")
       : (freePlayHero ?? initialHero());
   const deck = arrange || kept ? null : chosenBuiltDeck(hero);
   // A kept game is played back, its log from the beats each move made (no beats shown): the table opens settled.
@@ -402,13 +403,13 @@ export function pickUp(kept: InProgress): boolean {
   }
 }
 
-/** A kept game that deals from wave 1's builder before it has loaded (`model.ts`, `loadPackBuilder`). */
+/** A kept game that deals from a scenario-pack builder before it has loaded (`model.ts`, `loadPackBuilder`). */
 function packNotReady(kept: InProgress): boolean {
   return !packBuilderLoaded() && needsPackBuilder(kept.replay.deal.villain, kept.replay.deal.modules);
 }
 
 /**
- * Loads wave 1's builder before `then` when `kept` needs it; `then` runs either way (a failed load leaves the kept game
+ * Loads the scenario-pack builders before `then` when `kept` needs it; `then` runs either way (a failed load leaves the kept game
  * for the next try: `pickUp` refuses it without dropping it).
  */
 export function waitForPack(kept: InProgress | null, then: () => void): void {
@@ -429,7 +430,7 @@ function nextDealt(): { villain: VillainId; modules: readonly string[] | undefin
 
 let packWaiting = false;
 export function start() {
-  // Green Goblin, or a Core villain with a pack's module, deals from every box's cards, which the page loads only for
+  // A scenario pack, or a Core villain with a pack's module, deals from every box's cards, which the page loads only for
   // such a game (`loadPackBuilder`): fetch them first. A second press while they load does nothing.
   const next = nextDealt();
   if (!packBuilderLoaded() && needsPackBuilder(next.villain, next.modules)) {

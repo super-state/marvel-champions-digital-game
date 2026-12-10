@@ -12,6 +12,7 @@
  * the 3D table as it was then: Spider-Man's starter deck, Standard, the villain's recommended module, so those are
  * filled in (`knownOf`). What it can't say (hit points, allies, Undo) earns nothing: an unknown never earns a feat.
  */
+import { villainName } from "../test-site/players.js";
 import { CORE_CARDS, CORE_SCENARIOS, CORE_STARTER_DECKS } from "@mc/content";
 import type { FinishedGame } from "./game.js";
 
@@ -483,12 +484,13 @@ export function statsOf(games: readonly FinishedGame[]): Stats {
     run = g.won ? run + 1 : 0;
     longest = Math.max(longest, run);
   }
+  const seenVillains = new Set([...VILLAINS.map(({ id }) => id), ...known.map((g) => g.game.villain)]);
   return {
     total: tally(known),
-    byVillain: VILLAINS.map((v) => ({
-      id: v.id,
-      name: v.name,
-      tally: tally(known.filter((g) => g.game.villain === v.id)),
+    byVillain: [...seenVillains].map((id) => ({
+      id,
+      name: villainName(id),
+      tally: tally(known.filter((g) => g.game.villain === id)),
     })),
     byHero: heroes.map((h) => ({
       ...h,
@@ -499,7 +501,7 @@ export function statsOf(games: readonly FinishedGame[]): Stats {
           rounds: fastest.game.rounds,
           minutes: minutes(fastest.game),
           hero: heroName(fastest),
-          villain: VILLAINS.find((v) => v.id === fastest!.game.villain)?.name ?? fastest.game.villain,
+          villain: villainName(fastest.game.villain),
           endedAt: fastest.game.endedAt,
         }
       : null,

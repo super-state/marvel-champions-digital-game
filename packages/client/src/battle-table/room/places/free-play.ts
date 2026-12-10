@@ -20,13 +20,12 @@
  * why, and can't be picked (`decks/deal-gate.ts`). Picking a hero at the bench picks them here too (`followHero`).
  */
 import * as THREE from "three";
-import { CORE_STARTER_DECKS } from "@mc/content";
 import {
+  TABLE_STARTER_DECKS,
   HEROES,
-  MODULES,
+  allowedModules,
   moduleName,
-  PACK_MODULES,
-  recommendedModule,
+  isModuleId,
   recommendedModules,
   VILLAINS,
   type Difficulty,
@@ -122,7 +121,7 @@ const DIFFICULTIES: readonly { id: Difficulty; name: string }[] = [
 
 /** The hero's starter deck in the card data: its identity card (its scan, as the boxes use the villain's) and aspect. */
 const starterOf = (hero: HeroId) =>
-  CORE_STARTER_DECKS.find((deck) => (deck.id as string) === heroOf(hero).starterDeckId);
+  TABLE_STARTER_DECKS.find((deck) => (deck.id as string) === heroOf(hero).starterDeckId);
 const heroScan = (hero: HeroId): string | null => {
   const identity = starterOf(hero)?.identityCardId as string | undefined;
   return identity ? `${CARDS}${identity}.png` : null;
@@ -141,7 +140,12 @@ function aspectOf(hero: HeroId) {
   const aspect = (starterOf(hero)?.aspects[0] as string | undefined) ?? id.slice(id.lastIndexOf("-") + 1);
   return ASPECTS[aspect] ?? { name: "Starter", colour: "#8d877d", ink: "#10100f" };
 }
-const deckName = (hero: HeroId) => `${aspectOf(hero).name} starter deck`;
+const deckName = (hero: HeroId) =>
+  `${
+    starterOf(hero)
+      ?.aspects.map((aspect) => ASPECTS[aspect]?.name ?? aspect)
+      .join(" + ") || aspectOf(hero).name
+  } starter deck`;
 
 const SAVED = "battle-free-play-tray";
 let built: Built = {
@@ -179,8 +183,17 @@ let modulePicked = false;
  * coming away from such a scenario with none in.
  */
 function modulesFollowVillain() {
-  if (!modulePicked || !recommendedModule(built.villain) || !built.modules.length)
-    built.modules = recommendedModules(built.villain);
+  const choices = allowedModules(built.villain);
+  const defaults = recommendedModules(built.villain);
+  if (
+    !modulePicked ||
+    !built.modules.length ||
+    built.modules.some((id) => !choices.some((each) => each.id === id)) ||
+    (defaults.length > 1 && built.modules.length !== defaults.length)
+  ) {
+    built.modules = defaults;
+    modulePicked = false;
+  }
 }
 try {
   const saved = JSON.parse(localStorage.getItem(SAVED) ?? "null") as
@@ -188,17 +201,18 @@ try {
     | null;
   // A tray saved before several modules could be in at once kept one (`module`).
   const modules = (Array.isArray(saved?.modules) ? saved.modules : [saved?.module]).filter((m): m is ModuleId =>
-    MODULES.some((each) => each.id === m),
+    isModuleId(m),
   );
   if (
     saved &&
     VILLAINS.some((v) => v.id === saved.villain) &&
-    modules.length > 0 &&
+    (modules.length > 0 || !recommendedModules(saved.villain).length) &&
     DIFFICULTIES.some((d) => d.id === saved.difficulty) &&
     HEROES.some((h) => h.id === saved.hero)
   ) {
     built = { villain: saved.villain, modules: [...new Set(modules)], difficulty: saved.difficulty, hero: saved.hero };
     modulePicked = !!saved.modulePicked;
+    modulesFollowVillain();
   }
 } catch {
   // A private window: the tray starts as new.
@@ -504,11 +518,11 @@ function optionsOf(slot: Slot): Option[] {
     case "module":
       // The Core Set's five, then The Green Goblin's four: its box is open on the road from the start (`road.ts`).
       // A scenario that takes no modular set (Breakout) has none to offer.
-      if (!recommendedModule(built.villain)) return [];
-      return [...MODULES, ...PACK_MODULES].map((m) => ({
+      if (!recommendedModules(built.villain).length) return [];
+      return allowedModules(built.villain).map((m) => ({
         value: m.id,
         label: m.name,
-        ...(m.id === recommendedModule(built.villain) ? { tag: "Recommended" } : {}),
+        ...(recommendedModules(built.villain).includes(m.id) ? { tag: "Recommended" } : {}),
       }));
     case "difficulty":
       return DIFFICULTIES.map((d) => ({ value: d.id, label: d.name }));
@@ -538,7 +552,7 @@ function choose(slot: Slot, value: string) {
     modulesFollowVillain();
   } else if (slot === "module") {
     // Each module is a toggle: in, or out again; a game keeps at least one. A scenario that takes none says so.
-    if (!recommendedModule(built.villain)) {
+    if (!recommendedModules(built.villain).length) {
       say(`${villainName(built.villain)} takes no modular set: each villain brings his own encounter deck.`);
       return;
     }
@@ -550,7 +564,8 @@ function choose(slot: Slot, value: string) {
       }
       built.modules = built.modules.filter((each) => each !== module);
     } else built.modules = [...built.modules, module];
-    modulePicked = !(built.modules.length === 1 && built.modules[0] === recommendedModule(built.villain));
+    const defaults = recommendedModules(built.villain);
+    modulePicked = built.modules.length !== defaults.length || defaults.some((id) => !built.modules.includes(id));
   } else if (slot === "difficulty") built.difficulty = value as Difficulty;
   else if (slot === "hero") built.hero = value as HeroId;
   else if (slot === "deck") {
@@ -608,10 +623,14 @@ function paint() {
   }
   if (keep) panelRoot?.querySelector<HTMLElement>(`[data-slot="${keep.replace(":", '"][data-value="')}"]`)?.focus();
   playButton.textContent = `Play vs ${villainName(built.villain)}`;
+  const required = recommendedModules(built.villain).length;
+  const wrongCount = required > 1 && required !== built.modules.length;
+  playButton.disabled = wrongCount;
   summary.textContent = [
     `${heroOf(built.hero).name} vs. ${villainName(built.villain)}`,
     DIFFICULTIES.find((d) => d.id === built.difficulty)!.name,
     built.modules.length ? built.modules.map(moduleName).join(" + ") : "No modular set",
+    ...(wrongCount ? [`Choose ${required} modular sets`] : []),
   ].join(" · ");
 }
 

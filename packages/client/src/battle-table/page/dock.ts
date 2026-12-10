@@ -73,7 +73,7 @@ interface DockCard {
   name: string;
   art: string;
   from: string;
-  pressed: boolean;
+  pressed?: boolean;
   order?: number;
   onClick(): void;
 }
@@ -160,7 +160,8 @@ function paintDockCards(list: readonly DockCard[]) {
     };
     const picture = button.querySelector("img")!;
     if (picture.getAttribute("src") !== card.art) picture.src = card.art;
-    button.setAttribute("aria-pressed", String(card.pressed));
+    if (card.pressed !== undefined) button.setAttribute("aria-pressed", String(card.pressed));
+    else button.removeAttribute("aria-pressed");
     button.setAttribute("aria-label", `${card.name}, from ${card.from.toLowerCase()}`);
     button.querySelector(".pick-order")?.remove();
     if (card.order !== undefined) button.append(orderBadge(card.order));

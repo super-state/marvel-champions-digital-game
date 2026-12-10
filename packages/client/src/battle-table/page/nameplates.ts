@@ -1,6 +1,7 @@
 /**
  * The nameplates over the cards (hit points, threat, guard, retaliate) and their badges and outlines.
  */
+import { isStoredEvent } from "../hand-flow.js";
 import { cardPlaces } from "../pick-order.js";
 import { icon } from "../icons.js";
 import { isTraitMarker, traitMarkerWords } from "../trait-marker.js";
@@ -356,7 +357,7 @@ export function synchronizeLabels() {
     label.toggleAttribute("data-dimmed", !!state.payment && !source && !displayedHand.some((c) => c.id === card.id));
     label.toggleAttribute(
       "data-tucked",
-      ((isTuckedUpgrade(card) && state.inPlay.some((c) => c.id === card.id)) ||
+      (((isTuckedUpgrade(card) || isStoredEvent(card)) && state.inPlay.some((c) => c.id === card.id)) ||
         (!!card.attachedTo && state.enemyCards.some((c) => c.id === card.id))) &&
         !discardOpen &&
         !source &&

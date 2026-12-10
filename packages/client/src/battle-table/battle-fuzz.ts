@@ -101,6 +101,16 @@ const BREAKOUT_SEEDS: readonly number[] = Array.from(
   (_, i) => 14000 + i * 61,
 );
 
+// In each block of ten games, both box heroes face each villain, once on each difficulty.
+const RISE_VILLAINS: readonly VillainId[] = ["crossbones", "absorbing-man", "taskmaster", "zola", "red-skull"];
+const RISE_GAMES = Array.from({ length: Number(process.env.RISE_FUZZ_GAMES ?? 0) }, (_, i) => ({
+  seed: 25000 + i * 71,
+  villain: RISE_VILLAINS[i % RISE_VILLAINS.length]!,
+  hero: i % 2 === 0 ? ("hawkeye" as const) : ("spider-woman" as const),
+  difficulty: Math.floor(i / RISE_VILLAINS.length) % 2 === 0 ? ("standard" as const) : ("expert" as const),
+  policy: POLICIES[i % POLICIES.length]!,
+}));
+
 /**
  * Free Play's deals: Expert, and the two modules no villain recommends, in turn against each villain and with each hero
  * (FREE_PLAY_FUZZ_GAMES=250 for the deep run).
@@ -793,6 +803,26 @@ function playGame(
       return false;
     }
 
+    if (ch.max === 0 && ch.canSkip) {
+      trace.push("done looking");
+      return choose(null, "choose(null)");
+    }
+
+    // Avalanche!'s "spend" is a required payment after the player has chosen that branch. The dock lights only
+    // sources that still pay a symbol, then enables Spend when all the required symbols are present.
+    if (ch.spending && !ch.canCancel) {
+      const picks: string[] = [];
+      while (picks.length < ch.max && !model.spendPays(picks)) {
+        const useful = [...(model.spendMeter(picks)?.useful ?? [])];
+        if (!useful.length) break;
+        picks.push(useful[int(useful.length)]!);
+      }
+      trace.push(`spend ${picks.length} sources`);
+      if (model.spendPays(picks) && chooseMany(picks, "chooseMany(spend)")) return true;
+      fail("choose-refused", "required-spend", `the lit sources could not pay the required cost; ${ctx}`);
+      return false;
+    }
+
     // Everything else. An option is reachable as a button (not on the table) or by clicking its card (on the table).
     const multiple = ch.discardFromHand || ch.max > 1;
     const options = ch.options;
@@ -1220,6 +1250,16 @@ export function fuzzSlice(slice: number): void {
     ({ seed, policy, hero, encounter }) => {
       const game = playGame(seed, policy, "breakout", hero, encounter);
       results.push(game);
+    },
+    120_000,
+  );
+
+  test.each(mine(RISE_GAMES))(
+    "Rise of Red Skull: $hero vs $villain, $difficulty, seed $seed ($policy)",
+    ({ hero, villain, difficulty, seed, policy }) => {
+      const game = playGame(seed, policy, villain, hero, { difficulty });
+      results.push(game);
+      expect(game.ended, game.failures.map((finding) => finding.detail).join("\n")).toMatch(/^(win|loss)$/);
     },
     120_000,
   );

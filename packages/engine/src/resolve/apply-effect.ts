@@ -4446,6 +4446,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         // A reveal whose effects are cancelled reports back (`preThenOf`, `resolve/reveal.ts`).
         frames.push({
           ...revealFrame(ctx, playerId, id, frame.frameId, effect.fromEncounterDeck ? "encounterDeck" : "elsewhere"),
+          ...(parked?.kind === "scenarioDeck" ? { sourceScenarioDeck: parked.name } : {}),
           ...(holder ? { heldBy: holder } : {}),
           ...reading,
         });

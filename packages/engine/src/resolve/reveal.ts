@@ -239,6 +239,7 @@ export function executeRevealFrame(ctx: Ctx, frame: Frame<"reveal">): void {
       updateInstance(ctx, frame.instanceId, (i) => ({ ...i, faceup: true }));
       emit(ctx, {
         type: "encounterCardRevealed",
+        ...(frame.sourceScenarioDeck ? { scenarioDeck: frame.sourceScenarioDeck } : {}),
         instanceId: frame.instanceId,
         cardId: card.id,
         playerId: frame.playerId,

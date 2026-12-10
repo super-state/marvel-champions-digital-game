@@ -227,20 +227,36 @@ export async function present(beats: Snapshot["beats"]) {
     if (beat.tucked) {
       // Highway Robbery: a card is picked from the hand (at random: a light hops across the hand and stops on it),
       // then slides facedown under it, where its back stays showing until When Defeated gives it back.
-      const { ids, host } = beat.tucked;
+      const { ids, host, setAside } = beat.tucked;
       narrate(beat, feedLineOf(beat), {
         eyebrow: { text: "When Revealed", icon: "forced", tone: "villain" },
-        title: `${plural(ids.length, "card")} from your hand under ${nameOf(host)}`,
+        title: `${plural(ids.length, "card")} ${setAside ? "from the set-aside cards" : "from your hand"} under ${nameOf(host)}`,
       });
       if (beat.random) await pickFromHandAtRandom(beat, ids, `Under ${nameOf(host)}`);
-      setDisplayedHand(displayedHand.filter((card) => !ids.includes(card.id)));
-      table?.tuckUnder(ids, host, displayedHand);
+      if (setAside) {
+        // Taskmaster's captive arrives facedown. Show only its back until the player frees the ally.
+        table?.showInRow(setAside);
+        await sleep(reducedMotion() ? 100 : 400);
+      } else {
+        setDisplayedHand(displayedHand.filter((card) => !ids.includes(card.id)));
+      }
+      table?.tuckUnder(ids, host, displayedHand, setAside);
       sfx.play("deal");
       if (beat.random) table?.spotlightHand([]);
       await sleep(reducedMotion() ? 200 : 760);
       table?.settleStash();
       table?.setUnder(host, beat.tucked.count);
       await sleep(reducedMotion() ? 100 : 300);
+      continue;
+    }
+    if (beat.playerShuffle) {
+      narrate(beat, feedLineOf(beat));
+      const notice = document.createElement("span");
+      notice.textContent = " Shuffling";
+      deckCount.after(notice);
+      sfx.play("shuffle", { maxMs: 700 });
+      await sleep(reducedMotion() ? 350 : 700);
+      notice.remove();
       continue;
     }
     if (beat.deckReset !== undefined) {

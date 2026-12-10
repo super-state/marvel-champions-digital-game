@@ -69,6 +69,32 @@ async function padTo(page: Page, name: RegExp, slot?: string): Promise<void> {
 }
 
 test.describe("battle table: Free Play", () => {
+  test("Red Skull and Crossbones select their printed modules and Spider-Woman can deal her two-aspect starter", async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    await page.goto("/battle/?unlock&room=free-play");
+    await at(page, "free-play");
+    await option(page, "Scenario", "Red Skull").click();
+    const modules = room(page).getByRole("group", { name: "Modules" });
+    await expect(modules.getByRole("button", { pressed: true })).toHaveCount(2);
+    await option(page, "Scenario", "Taskmaster").click();
+    await expect(modules.getByRole("button", { name: /Hydra Patrol/i })).toHaveCount(0);
+    await option(page, "Scenario", "Crossbones").click();
+    await expect(modules.getByRole("button", { pressed: true })).toHaveCount(3);
+    await option(page, "Hero", "Spider-Woman").click();
+    await expect(option(page, "Deck", "Aggression + Justice starter deck")).toHaveAttribute("aria-pressed", "true");
+    await page.reload();
+    await at(page, "free-play");
+    await expect(modules.getByRole("button", { pressed: true })).toHaveCount(3);
+    await option(page, "Modules", /Hydra Assault/).click();
+    await expect(room(page).getByRole("button", { name: "Play vs Crossbones" })).toBeDisabled();
+    await option(page, "Modules", /Hydra Assault/).click();
+    await room(page).getByRole("button", { name: "Play vs Crossbones" }).click();
+    await expect(room(page)).toBeHidden({ timeout: 60_000 });
+    await expect(page).toHaveTitle(/Spider-Woman vs\. Crossbones/);
+  });
+
   test("Breakout repaints the tray without a module and deals all four villains", async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));

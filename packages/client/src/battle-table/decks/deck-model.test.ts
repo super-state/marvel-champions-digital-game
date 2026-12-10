@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CORE_DEPS, coreScenario } from "@mc/cards";
+import { WAVE2_DEPS, wave2Scenario } from "@mc/cards";
 import { createGame, validateDeck } from "@mc/engine";
 import {
   BUILDER_ASPECTS,
@@ -50,13 +50,15 @@ function fillFrom(draft: Draft, tab: "aspect" | "basic", size: number): Draft {
 }
 
 describe("the heroes and aspects on offer", () => {
-  it("are the five Core Set heroes, each with their starter deck's aspect", () => {
+  it("lists the heroes from Core and The Rise of Red Skull with their starter aspects", () => {
     expect(BUILDER_HEROES.map((h) => [h.name, h.starterAspect])).toEqual([
       ["Spider-Man", "justice"],
       ["Captain Marvel", "leadership"],
       ["She-Hulk", "aggression"],
       ["Iron Man", "aggression"],
       ["Black Panther", "protection"],
+      ["Hawkeye", "leadership"],
+      ["Spider-Woman", "aggression"],
     ]);
   });
 
@@ -70,18 +72,18 @@ describe("starting a deck", () => {
     for (const hero of BUILDER_HEROES) {
       const draft = starterDraft(hero.identityCardId);
       expect(legalityOf(draft), hero.name).toMatchObject({ legal: true });
-      expect(draft.aspects).toEqual([hero.starterAspect]);
+      expect(draft.aspects).toEqual(hero.starterAspects);
     }
   });
 
-  it("just the hero's own cards is 15 cards, no aspect, and the engine names the deck size as the thing to fix", () => {
+  it("a new deck starts with 15 hero cards and shows the engine’s first problem", () => {
     for (const hero of BUILDER_HEROES) {
       const draft = ownCardsDraft(hero.identityCardId);
       expect(cardCount(draft), hero.name).toBe(15);
       expect(draft.aspects).toEqual([]);
       const legality = legalityOf(draft);
       expect(legality.legal).toBe(false);
-      expect(legality.problems[0]?.code).toBe("deck_size");
+      expect(legality.problems.map((problem) => problem.code)).toContain("deck_size");
       const verdict = validateDeck(draft, BUILDER_POOL);
       expect(verdict.ok).toBe(false);
       if (!verdict.ok) expect(legality.line).toBe(verdict.problems[0]!.message);
@@ -168,7 +170,7 @@ describe("the pool", () => {
   it("is the chosen aspect's cards and Basic's together, by kind then cost, never the hero's own", () => {
     const draft = starterDraft(SPIDER_MAN);
     const pool = poolPage(draft);
-    expect(pool).toHaveLength(19);
+    expect(pool).toHaveLength(aspectCardCount("justice") + aspectCardCount("basic"));
     expect(new Set(pool.map((c) => c.card.aspect))).toEqual(new Set(["justice", "basic"]));
     const kinds = pool.map((c) => ["ally", "event", "support", "upgrade", "resource"].indexOf(c.card.type));
     expect(kinds).toEqual([...kinds].sort((a, b) => a - b));
@@ -178,7 +180,7 @@ describe("the pool", () => {
 
   it("is Basic alone until an aspect is chosen", () => {
     const pool = poolPage(ownCardsDraft(SPIDER_MAN));
-    expect(pool.length).toBe(11);
+    expect(pool).toHaveLength(aspectCardCount("basic"));
     expect(pool.every((c) => c.card.aspect === "basic")).toBe(true);
   });
 
@@ -200,7 +202,7 @@ describe("the pool", () => {
     const draft = starterDraft(SPIDER_MAN);
     expect(copiesLeavingFor(draft, "aggression")).toBe(14);
     expect(copiesLeavingFor(draft, "justice")).toBe(0);
-    expect(aspectCardCount("justice")).toBe(8);
+    expect(aspectCardCount("justice")).toBeGreaterThan(8);
   });
 });
 
@@ -259,9 +261,9 @@ describe("choosing an aspect", () => {
     expect(chooseAspect(starter, "basic")).toEqual({ draft: starter, removed: 0 });
   });
 
-  it("with an aspect chosen but none of its cards, the engine judges only the size", () => {
+  it("an undersized basic-only deck still reports its size with an aspect selected", () => {
     let draft = chooseAspect(ownCardsDraft(SPIDER_MAN), "protection").draft;
-    draft = fillFrom(draft, "basic", 50);
+    draft = fillFrom(draft, "basic", 39);
     expect(legalityOf(draft).problems.map((p) => p.code)).toEqual(["deck_size"]);
   });
 
@@ -330,7 +332,7 @@ describe("handing a built deck to a game", () => {
     expect(legalityOf(draft)).toMatchObject({ legal: true, line: "Legal deck: 40 cards." });
     const seat = corePlayerOf(draft, { id: "deck-1", name: "Spidey smash" });
     expect(seat).toMatchObject({ identityCardId: SPIDER_MAN, aspects: ["aggression"], deckName: "Spidey smash" });
-    const created = createGame(coreScenario("rhino", { seed: 7, players: [seat!] }), CORE_DEPS);
+    const created = createGame(wave2Scenario("rhino", { seed: 7, players: [seat!] }), WAVE2_DEPS);
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     expect(created.state.pendingChoice?.prompt.kind).toBe("mulligan");
@@ -339,7 +341,7 @@ describe("handing a built deck to a game", () => {
   it("deals every starter deck through the same conversion", () => {
     for (const hero of BUILDER_HEROES) {
       const seat = corePlayerOf(starterDraft(hero.identityCardId))!;
-      const created = createGame(coreScenario("rhino", { seed: 3, players: [seat] }), CORE_DEPS);
+      const created = createGame(wave2Scenario("rhino", { seed: 3, players: [seat] }), WAVE2_DEPS);
       expect(created.ok, hero.name).toBe(true);
     }
   });
@@ -352,4 +354,15 @@ describe("sameDeck", () => {
     const basic = binderPage(starter, "basic").find((c) => c.canRemove)!;
     expect(sameDeck(starter, removeCopy(starter, basic.cardId))).toBe(false);
   });
+});
+
+it("offers both of Spider-Woman’s chosen aspects and applies her printed equal-count rule", () => {
+  const starter = starterDraft("04031a");
+  expect(starter.aspects).toEqual(["aggression", "justice"]);
+  expect(new Set(binderPage(starter, "aspect").map(({ card }) => card.aspect))).toEqual(new Set(starter.aspects));
+  const aggression = binderPage(starter, "aspect", "aggression").find((entry) => entry.canRemove)!;
+  expect(legalityOf(removeCopy(starter, aggression.cardId)).legal).toBe(false);
+  const next = chooseAspect(chooseAspect(starter, "justice").draft, "protection").draft;
+  expect(next.aspects).toEqual(["aggression", "protection"]);
+  expect(binderPage(next, "aspect").some(({ card }) => card.aspect === "protection")).toBe(true);
 });

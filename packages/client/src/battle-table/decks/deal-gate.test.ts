@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CORE_DEPS, coreScenario } from "@mc/cards";
+import { WAVE2_DEPS, wave2Scenario } from "@mc/cards";
 import { createGame } from "@mc/engine";
 import { STARTER, chooseDeck, chosenDeck } from "./chosen-deck.js";
 import { dealVerdict } from "./deal-gate.js";
@@ -21,7 +21,7 @@ describe("which saved decks can be dealt", () => {
     expect([...TABLE_ASPECTS].sort()).toEqual(["aggression", "justice", "leadership", "protection"]);
   });
 
-  it("passes a legal deck of an opened aspect, as one card id per copy, and coreScenario deals it", () => {
+  it("passes a legal deck of an opened aspect, as one card id per copy, and wave2Scenario deals it", () => {
     const deck = saved(filled(chooseAspect(ownCardsDraft("01001a"), "leadership").draft), "Spidey leads");
     const verdict = dealVerdict(deck);
     expect(verdict.ok).toBe(true);
@@ -29,11 +29,11 @@ describe("which saved decks can be dealt", () => {
     expect(verdict.deck).toMatchObject({ id: "d1", name: "Spidey leads", identityCardId: "01001a" });
     expect(verdict.deck.cards).toHaveLength(40);
     const game = createGame(
-      coreScenario("rhino", {
+      wave2Scenario("rhino", {
         seed: 2,
         players: [{ identityCardId: "01001a", deck: verdict.deck.cards, aspects: verdict.deck.aspects }],
       }),
-      CORE_DEPS,
+      WAVE2_DEPS,
     );
     expect(game.ok).toBe(true);
   });

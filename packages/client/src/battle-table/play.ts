@@ -12,6 +12,7 @@
  *
  * Driven through Surf: `browser_evaluate` with `await __battlePlay.play(3)`. Only on the dev server.
  */
+import { isStoredEvent } from "./hand-flow.js";
 import type { BattleCard, BattleSnapshot } from "./model.js";
 import { indirectClick, indirectShares } from "./indirect-split.js";
 import { isTraitMarker, traitMarkerWords } from "./trait-marker.js";
@@ -32,6 +33,7 @@ export interface PlayDock {
   eyebrow?: { text: string } | null;
   help?: string | null;
   options?: readonly (PlayButton & { id: string; detail?: string | null })[];
+  cards?: readonly { id: string; name: string; pressed?: boolean; onClick(): void }[];
   meter?: { paid: number; required: number } | null;
   primary?: PlayButton | null;
   secondary?: PlayButton | null;
@@ -241,8 +243,18 @@ export function createPlayer(hooks: PlayHooks): Player {
 
     // A question about cards on the table: those cards are picked on the table, the rest are buttons in the bar.
     const choice = state.choice;
-    if (choice && !state.payment && !choice.offers?.length && !(choice.defense && hooks.defenseAsked())) {
+    if (
+      choice &&
+      choice.max > 0 &&
+      !state.payment &&
+      !choice.offers?.length &&
+      !(choice.defense && hooks.defenseAsked())
+    ) {
       const listed = new Set((dock.options ?? []).map((option) => option.id));
+      for (const card of dock.cards ?? []) {
+        listed.add(card.id);
+        if (!card.pressed) out.push({ label: `Choose ${card.name}`, run: card.onClick });
+      }
       const picked = hooks.picked();
       const cards = new Set<string>();
       // Two cards of the same name in one question (two Hydra Mercenaries): told apart by what's left of them.
@@ -262,8 +274,11 @@ export function createPlayer(hooks: PlayHooks): Player {
           const on = indirectShares(choice, picked).get(option.cardId) ?? 0;
           if (click.did === "none") continue;
           out.push({
-            label:
-              click.did === "add"
+            label: choice.indirect.threat
+              ? click.did === "add"
+                ? `Assign 1 threat removal to ${name(option.cardId)}`
+                : `Clear threat removal from ${name(option.cardId)}`
+              : click.did === "add"
                 ? `Put 1 damage on ${name(option.cardId)}${on ? ` (${on} on it so far)` : ""}`
                 : `Take the ${on} damage back off ${name(option.cardId)}`,
             run: () => hooks.pick(option.cardId!),
@@ -303,11 +318,11 @@ export function createPlayer(hooks: PlayHooks): Player {
         /\((?:[^)]*\b)?attack\b/i.test(text) ? "attack" : /\((?:[^)]*\b)?thwart\b/i.test(text) ? "thwart" : null;
       const kindOfLabel = (label: string) =>
         /^attack$/i.test(label) ? "attack" : /^thwart$/i.test(label) ? "thwart" : null;
-      for (const card of state.hand)
+      for (const card of [...state.hand, ...state.inPlay.filter(isStoredEvent)])
         if (card.playable && !card.requiresHeroForm)
           out.push({
             label:
-              `Play ${card.name}${card.cost !== null ? ` (cost ${card.cost})` : ""}` +
+              `Play ${card.name}${isStoredEvent(card) ? ` from ${state.inPlay.find((host) => host.id === card.attachedTo)?.name ?? "the table"}` : ""}${card.cost !== null ? ` (cost ${card.cost})` : ""}` +
               (card.type === "event" ? warn(heroStatuses, kindOfText(hooks.cardFacts(card.id))) : ""),
             run: () => hooks.pick(card.id),
           });

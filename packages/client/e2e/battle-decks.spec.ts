@@ -68,7 +68,7 @@ test("build a legal deck by mouse, save it, and open it again", async ({ page })
   await aspects.getByRole("button", { name: /Aggression/ }).click();
   await expect(aspects).not.toHaveAttribute("open", "");
   await expect(page.locator("#deck-aspect")).toContainText("Aggression");
-  await expect(page.locator("#pool-count")).toHaveText("19 cards for Spider-Man · Aggression");
+  await expect(page.locator("#pool-count")).toHaveText("25 cards for Spider-Man · Aggression");
   await pictureCheck(page);
   await clickEveryCard(page, 2);
   await expect(legality(page)).toHaveText(/Legal deck: 4\d cards\./);
@@ -124,7 +124,7 @@ test("build a legal deck by keyboard alone", async ({ page }) => {
   // ] narrows the pool to the next kind (Allies), [ goes back to All; Page Down steps through the costs.
   await page.keyboard.press("BracketRight");
   await expect(page.getByRole("button", { name: "Allies" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator("#pool-count")).toHaveText(/^\d+ of 19 cards match$/);
+  await expect(page.locator("#pool-count")).toHaveText(/^\d+ of 25 cards match$/);
   await page.keyboard.press("BracketLeft");
   await expect(page.getByRole("button", { name: "All", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("PageDown");
@@ -246,7 +246,7 @@ test("the list view sets copies straight, and the sample hand draws the hero's h
   await page.keyboard.press("v");
   await expect(page.locator("#view-list")).toHaveAttribute("aria-pressed", "true");
   const rows = page.locator(".pool-row");
-  await expect(rows).toHaveCount(19);
+  await expect(rows).toHaveCount(25);
   const fury = rows.filter({ hasText: "Nick Fury" });
   await expect(fury).toContainText("S.H.I.E.L.D., Spy");
   // The copies picker: Haymaker from one copy to three, then none.
@@ -346,7 +346,7 @@ test.describe("at phone width", () => {
     await page.goto("/battle/decks.html?hero=01001a&deck=new");
     await page.locator("#aspect-cancel").tap();
     const scroller = page.locator("#binder-cards");
-    await expect(page.locator(".binder-card")).toHaveCount(11);
+    await expect(page.locator(".binder-card")).toHaveCount(14);
     const zoom = (await page.locator(".zoom-btn").nth(1).boundingBox())!;
     const card = (await page.locator(".binder-card").nth(7).boundingBox())!;
     // From a card low in the binder, up to where the second card's magnifier sits, and lift there.
@@ -365,4 +365,18 @@ test.describe("at phone width", () => {
     await expect(total(page)).toHaveText("15 cards");
     await expect(page.locator("#zoom")).not.toHaveAttribute("open", "");
   });
+});
+
+test("Spider-Woman can swap one of her two aspects and keep the other in the binder", async ({ page }) => {
+  await page.goto("/battle/decks.html?hero=04031a&deck=starter");
+  await expect(page.locator("#legality")).toContainText("Legal deck");
+  await expect(page.locator("#deck-aspect")).toContainText("Aggression + Justice");
+  await page.locator("#deck-aspect").click();
+  const tiles = page.locator("#aspect-tiles");
+  await expect(tiles.getByRole("button", { pressed: true })).toHaveCount(2);
+  await tiles.locator('[data-aspect="justice"]').click();
+  await tiles.locator('[data-aspect="leadership"]').click();
+  await expect(page.locator("#deck-aspect")).toContainText("Aggression + Leadership");
+  await expect(page.locator("#pool-filters")).toContainText("Aggression + Leadership");
+  await expect(page.locator("#legality")).not.toContainText("Legal deck:");
 });

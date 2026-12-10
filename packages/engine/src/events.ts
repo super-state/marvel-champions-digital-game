@@ -1564,6 +1564,8 @@ export type GameEvent =
     }
   | {
       readonly type: "encounterCardRevealed";
+      /** A reveal off a named scenario deck, even if its resolution spanned a player choice. */
+      readonly scenarioDeck?: string;
       readonly instanceId: InstanceId;
       readonly cardId: CardId;
       readonly playerId: PlayerId;

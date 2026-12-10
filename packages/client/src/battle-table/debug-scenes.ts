@@ -1,5 +1,5 @@
 import { activeEncounterDeck, activeEncounterDeckId, cardOf, type GameState, type InstanceId } from "@mc/engine";
-import type { ModuleId, VillainId } from "./model.js";
+import type { HeroId, ModuleId, VillainId } from "./model.js";
 
 /**
  * Table set-ups for looking at the presentation without playing a game to them: `/battle/?scene=crowded`.
@@ -18,6 +18,8 @@ interface Placement {
 }
 
 interface Scene {
+  /** A scene that needs the cards of a particular starter deck. */
+  heroId?: HeroId;
   /** The scenario it is dealt from: Rhino unless it says otherwise. */
   scenario?: VillainId;
   /** The modular sets dealt in, when not the scenario's recommended one (a card the scene needs is in another). */
@@ -36,6 +38,8 @@ interface Scene {
   /** Goes on the record like a real game when the address also says `&record=1` (the driven win's browser test). */
   recorded?: true;
   mainThreat?: number;
+  /** Named counters already on the main scheme, such as delay or test counters. */
+  mainCounters?: Record<string, number>;
   /** Starting threat on each villain’s existing signature side scheme. */
   signatureThreat?: number;
   /** Player cards in play (allies, supports, upgrades). */
@@ -77,6 +81,35 @@ interface Scene {
 }
 
 const SCENES: Record<string, Scene> = {
+  hawkeyequiver: {
+    heroId: "hawkeye",
+    hero: { form: "hero" },
+    play: [{ code: "04002" }],
+    hand: ["04003", "04023", "04024", "04025"],
+    deckTop: ["04005", "04007"],
+  },
+  spiderwomanagility: {
+    heroId: "spider-woman",
+    hero: { form: "hero" },
+    hand: ["04035", "04047", "04048", "04050", "04052"],
+  },
+  /** Step one advances the scheme and reveals Crossbones' first Experimental Weapon. */
+  crossbonesweapon: { scenario: "crossbones", anyHero: true, hero: { form: "hero" }, mainThreat: 2 },
+  /** Step one places the fifth delay counter on None Shall Pass, turning on the stronger terrain effects. */
+  absorbingdelay: { scenario: "absorbing-man", anyHero: true, hero: { form: "hero" }, mainCounters: { delay: 4 } },
+  /** A Captured by Hydra already dealt: end the turn to see a set-aside ally go facedown under it. */
+  taskmastercaptive: { scenario: "taskmaster", anyHero: true, hero: { form: "hero" }, dealt: ["04107"] },
+  /** A captive one thwart from freedom: the hidden ally comes to the hand when its scheme is defeated. */
+  taskmasterrescue: {
+    scenario: "taskmaster",
+    anyHero: true,
+    hero: { form: "hero" },
+    schemes: [{ code: "04107", threat: 1, tuck: ["04097"] }],
+  },
+  /** Step one places the third test counter and mills a minion into play. */
+  zolatests: { scenario: "zola", anyHero: true, hero: { form: "hero" }, mainCounters: { test: 2 } },
+  /** Step one reveals a card from Red Skull's side-scheme deck. */
+  redskullschemes: { scenario: "red-skull", anyHero: true, hero: { form: "hero" } },
   /** Everything at once: the layout's worst case for one hero. */
   crowded: {
     hero: { form: "hero", damage: 3, statuses: { tough: 1 } },
@@ -1019,9 +1052,19 @@ export function arrangeScene(name: string): ((state: GameState) => GameState) | 
 }
 
 /** Whether a scene is dealt for any hero and goes on the record (the finish); the others are Spider-Man's checks. */
-export function sceneOptions(name: string): { anyHero: boolean; recorded: boolean; modules?: ModuleId[] } {
+export function sceneOptions(name: string): {
+  anyHero: boolean;
+  heroId?: HeroId;
+  recorded: boolean;
+  modules?: ModuleId[];
+} {
   const modules = SCENES[name]?.modules;
-  return { anyHero: !!SCENES[name]?.anyHero, recorded: !!SCENES[name]?.recorded, ...(modules ? { modules } : {}) };
+  return {
+    ...(SCENES[name]?.heroId ? { heroId: SCENES[name]!.heroId } : {}),
+    anyHero: !!SCENES[name]?.anyHero,
+    recorded: !!SCENES[name]?.recorded,
+    ...(modules ? { modules } : {}),
+  };
 }
 
 /** The villain a scene is dealt against: it must be dealt from that scenario for its cards to be there. */
@@ -1186,6 +1229,8 @@ function arrange(state: GameState, scene: Scene): GameState {
     }
   }
   const main = state.mainScheme.instanceId;
+  if (scene.mainCounters)
+    instances[main] = { ...instances[main]!, counters: { ...instances[main]!.counters, ...scene.mainCounters } };
   if (scene.mainThreat !== undefined) instances[main] = { ...instances[main]!, threat: scene.mainThreat };
   const gone = (list: readonly InstanceId[]) => list.filter((id) => !used.has(id));
   const deckId = activeEncounterDeckId(state);

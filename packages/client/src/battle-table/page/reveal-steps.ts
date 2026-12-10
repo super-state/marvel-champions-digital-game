@@ -208,6 +208,8 @@ export async function waitToBeRead(beat: Beat, reveal: NonNullable<Beat["reveal"
 
 /** How a revealed card is introduced: dealt and turned over, or brought in by another card (your nemesis, by Shadow). */
 export function revealedBy(reveal: NonNullable<Beat["reveal"]>): string {
+  if (reveal.fromDeck)
+    return reveal.broughtBy ? `${reveal.broughtBy} reveals from the ${reveal.fromDeck}` : `From the ${reveal.fromDeck}`;
   if (!reveal.broughtBy) return "Revealed";
   return reveal.nemesis ? `${reveal.broughtBy} brings in your nemesis` : `${reveal.broughtBy} brings in`;
 }

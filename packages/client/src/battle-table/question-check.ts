@@ -61,7 +61,7 @@ export const QUESTION_HANDLING: Record<ChoicePrompt["kind"], "designed" | "dock"
   // Several options point at one card, or the question takes no picks at all: the bar would sit empty or stuck.
   orderKeywords: "unhandled",
   orderLoopKeywords: "unhandled",
-  lookAt: "unhandled",
+  lookAt: "dock", // preview cards in their original piles, then Done
   pairCards: "unhandled",
   divide: "unhandled",
 };
@@ -104,7 +104,7 @@ export function plainQuestion(snapshot: BattleSnapshot, game: GameState): PlainQ
   // The table's own picks have no engine question behind them, or can be cancelled back out of.
   if (!choice || !pending || choice.canCancel || snapshot.payment) return null;
   const kind = pending.prompt.kind;
-  const handling = QUESTION_HANDLING[kind];
+  const handling = kind === "divide" && choice.indirect?.threat ? "designed" : QUESTION_HANDLING[kind];
   const asker = choice.sourceTitle ?? choice.prompt;
   if (handling === "unhandled") return { key: `${kind}: unhandled`, kind, why: "unhandled", asker };
   // A boost card asking (Android Efficiency's spend or a Drone): the question names it, which is what keeps the card up

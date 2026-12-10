@@ -1,6 +1,7 @@
 /**
  * Where every card, pile and the camera go for the current state (`layout`).
  */
+import { isStoredEvent } from "../hand-flow.js";
 import * as THREE from "three";
 import { fitBoard, fitToBox, type BoardFit, type TableBox } from "../board-fit.js";
 import { revealAside } from "../dock-spot.js";
@@ -601,9 +602,15 @@ export function layout(this: BattleTable): void {
   let playerRowLeft = w / 2;
   {
     const permanents = state.inPlay.filter((c) => c.id !== state.staged?.id);
-    const shown = [state.hero, ...permanents.filter((card) => card.type !== "upgrade" || card.showAsFullCard)];
+    const shown = [
+      state.hero,
+      ...permanents.filter((card) => !isStoredEvent(card) && (card.type !== "upgrade" || card.showAsFullCard)),
+    ];
     const footprints = shown.map((card) => (card.exhausted !== card.landscape ? HEIGHT : 1));
-    const tabs = permanents.filter(isTuckedUpgrade).length * TAB * (state.hero.exhausted ? 1 / HEIGHT : 1);
+    const tabs =
+      permanents.filter((card) => isTuckedUpgrade(card) || isStoredEvent(card)).length *
+      TAB *
+      (state.hero.exhausted ? 1 / HEIGHT : 1);
     const gap = shown.length > 5 ? 0.16 : 0.28;
     const across = tabs + footprints.reduce((total, width) => total + width, 0) + gap * (shown.length - 1);
     const playWidth = Math.min(w * 0.1134, h * 0.133, (w * 0.62) / across);
@@ -825,11 +832,18 @@ export function layout(this: BattleTable): void {
     ...onYours.filter((card) => card.attachedTo === state.hero.id),
   ];
   const allyUpgrades = new Map<string, TableCard[]>();
-  for (const card of [...permanents.filter((each) => isTuckedUpgrade(each) && onAlly(each)), ...onYours])
+  for (const card of [
+    ...permanents.filter((each) => (isTuckedUpgrade(each) || isStoredEvent(each)) && onAlly(each)),
+    ...onYours,
+  ])
     if (card.attachedTo !== state.hero.id)
       allyUpgrades.set(card.attachedTo!, [...(allyUpgrades.get(card.attachedTo!) ?? []), card]);
   const visibleUpgrades = permanents.filter((card) => card.type === "upgrade" && card.showAsFullCard);
-  const row = [state.hero, ...visibleUpgrades, ...permanents.filter((card) => card.type !== "upgrade")];
+  const row = [
+    state.hero,
+    ...visibleUpgrades,
+    ...permanents.filter((card) => card.type !== "upgrade" && !isStoredEvent(card)),
+  ];
   const tabsOf = (card: TableCard) =>
     (allyUpgrades.get(card.id)?.length ?? 0) * TAB * (card.exhausted ? 1 / HEIGHT : 1);
   const allyTabs = row.reduce((total, card) => total + tabsOf(card), 0);

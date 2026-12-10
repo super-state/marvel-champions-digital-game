@@ -99,6 +99,28 @@ function playUntil(model: BattleModel, rnd: () => number, until: (s: BattleSnaps
 }
 
 describe("a game in progress kept in this browser", () => {
+  it("resumes Zola before and between the setup choices, then after a hero changes form", () => {
+    const model = deal({ hero: "hawkeye", villain: "zola", seed: 75 });
+    expect(model.snapshot().choice?.mulligan).toBe(false);
+    expectSame(reloaded(model), model, "before Zola's first setup choice");
+
+    const first = model.snapshot().choice!;
+    expect(model.choose(first.options[0]!.id)).toBe(true);
+    const between = reloaded(model);
+    expectSame(between, model, "between Zola's setup choices");
+    expect(between.snapshot().choice?.mulligan).toBe(false);
+    expect(between.replay!.moves).toHaveLength(1);
+
+    for (let i = 0; i < 8 && between.engineState.step.phase === "setup"; i++) {
+      const choice = between.snapshot().choice!;
+      expect(between.chooseMany(choice.options.slice(0, choice.min).map((option) => option.id))).toBe(true);
+    }
+    expect(between.engineState.step.phase).toBe("player");
+    expect(between.heroAction("changeForm")).toBe(true);
+    expect(between.snapshot().hero.name).toBe("Hawkeye");
+    expectSame(reloaded(between), between, "after Hawkeye changes form");
+  });
+
   it.each([
     { name: "Spider-Man against Rhino", deal: { hero: "spider-man", villain: "rhino" }, seed: 11 },
     { name: "Captain Marvel against Klaw", deal: { hero: "captain-marvel", villain: "klaw" }, seed: 22 },

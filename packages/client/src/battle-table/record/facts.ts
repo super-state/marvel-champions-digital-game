@@ -5,8 +5,9 @@
  * The old 2D game does the same for its achievements (`engine/game-summary.ts`, folded from `engine/game-record.ts`);
  * this is the table's own, smaller copy of what the table's record needs.
  */
-import { CORE_DEPS } from "@mc/cards";
-import { CORE_ENCOUNTER_SETS, CORE_SCENARIOS, CORE_STARTER_DECKS } from "@mc/content";
+import { gameDeps } from "../inherited/content/game-deps.js";
+import { MODULES, PACK_MODULES, TABLE_STARTER_DECKS } from "../model.js";
+import { CORE_ENCOUNTER_SETS, CORE_SCENARIOS } from "@mc/content";
 import { remainingHitPoints, type GameEvent, type GameState, type InstanceId } from "@mc/engine";
 import type { GameFacts } from "./game.js";
 
@@ -58,7 +59,7 @@ export function deckOf(state: GameState): {
     if ("aspect" in card && ASPECTS.has(card.aspect as string)) aspects.add(card.aspect as string);
   }
   const size = [...counts.values()].reduce((a, b) => a + b, 0);
-  const starter = CORE_STARTER_DECKS.find(
+  const starter = TABLE_STARTER_DECKS.find(
     (deck) =>
       deck.identityCardId === player.identity.cardId &&
       deck.cards.length === counts.size &&
@@ -74,13 +75,14 @@ export function deckOf(state: GameState): {
 
 /** The modular sets among the game's encounter cards. */
 export function modulesOf(state: GameState): string[] {
+  const pool = [...MODULES, ...PACK_MODULES].map(({ id }) => id as string);
   const found = new Set<string>();
   for (const instance of Object.values(state.instances)) {
     const card = state.cardPool[instance.cardId];
     const sets = card && "encounterSetIds" in card ? (card.encounterSetIds as readonly string[]) : [];
-    for (const set of sets) if (CORE_MODULES.includes(set)) found.add(set);
+    for (const set of sets) if (pool.includes(set)) found.add(set);
   }
-  return CORE_MODULES.filter((set) => found.has(set));
+  return pool.filter((set) => found.has(set));
 }
 
 /** What the table calls a player card in play facedown as a minion (Ultron's Drones), as `model.ts` does. */
@@ -111,7 +113,12 @@ function lastBlowAt(state: GameState, events: readonly GameEvent[], targets: (id
 }
 
 /** Everything the record keeps about a finished game besides who, whom, how and how long. */
-export function factsOf(state: GameState, events: readonly GameEvent[], undo: boolean): GameFacts {
+export function factsOf(
+  state: GameState,
+  events: readonly GameEvent[],
+  undo: boolean,
+  modules?: readonly string[],
+): GameFacts {
   const player = state.players[0]!;
   const deck = deckOf(state);
   const outcome = state.outcome;
@@ -124,12 +131,12 @@ export function factsOf(state: GameState, events: readonly GameEvent[], undo: bo
   return {
     v: 1,
     difficulty: state.scenarioRules.difficulty === "expert" ? "expert" : "standard",
-    modules: modulesOf(state),
+    modules: modules ? [...modules] : modulesOf(state),
     heroId: player.identity.cardId,
     aspects: deck.aspects,
     deckSize: deck.size,
     starterDeck: deck.starterDeck,
-    heroHp: Math.max(0, remainingHitPoints(state, player.identity.instanceId, CORE_DEPS) ?? 0),
+    heroHp: Math.max(0, remainingHitPoints(state, player.identity.instanceId, gameDeps()) ?? 0),
     form: player.identity.form === "hero" ? "hero" : "alterEgo",
     alliesPlayed: events.filter((e) => e.type === "cardPlayed" && state.cardPool[e.cardId]?.type === "ally").length,
     undo,
@@ -145,11 +152,12 @@ export function gameOnTable(
   state: GameState,
   events: readonly GameEvent[],
   undo: boolean,
+  modules?: readonly string[],
 ): { hero: string; deck: string[]; facts: GameFacts } {
   const deck = deckOf(state);
   return {
     hero: heroOf(state).name,
     deck: deck.starterDeck ? [deck.starterDeck] : deck.ids,
-    facts: factsOf(state, events, undo),
+    facts: factsOf(state, events, undo, modules),
   };
 }

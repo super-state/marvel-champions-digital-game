@@ -36,16 +36,38 @@ export interface D1Statement {
 }
 
 /** The order the villains open in. */
-export const VILLAIN_CHAIN = ["rhino", "klaw", "ultron"] as const;
+export const VILLAIN_CHAIN = [
+  "rhino",
+  "klaw",
+  "ultron",
+  "crossbones",
+  "absorbing-man",
+  "taskmaster",
+  "zola",
+  "red-skull",
+] as const;
 const VILLAIN_NAMES: Record<string, string> = {
   rhino: "Rhino",
   klaw: "Klaw",
   ultron: "Ultron",
+  breakout: "Breakout",
+  crossbones: "Crossbones",
+  "absorbing-man": "Absorbing Man",
+  taskmaster: "Taskmaster",
+  zola: "Zola",
+  "red-skull": "Red Skull",
   // The Green Goblin pack's scenarios, named by the scenario (one villain fronts both).
   "risky-business": "Risky Business",
   "mutagen-formula": "Mutagen Formula",
 };
 export const villainName = (id: string) => VILLAIN_NAMES[id] ?? id;
+
+/** Scenario packs open with their box. The Core and Red Skull scenarios advance in order. */
+export function villainLock(villain: string, open: readonly string[]): string | null {
+  const index = VILLAIN_CHAIN.findIndex((id) => id === villain);
+  if (index < 0 || open.includes(villain)) return null;
+  return index > 0 ? `Beat ${villainName(VILLAIN_CHAIN[index - 1]!)} to unlock` : "Locked";
+}
 
 export const PLAYER_COOKIE = "mc_table_player";
 export const ADMIN_COOKIE = "mc_table_admin";
