@@ -12,3 +12,9 @@ Hawkeye and Spider-Woman can bring their printed starters or a legal built deck 
 ## Remaining coverage
 
 Jessica Drew's deck peek offers the encounter deck and player decks. Extra scenario decks remain unavailable to this ability. The dedicated pile inspector exposes their counts and public discards during normal play. A complete audit of every boost, interrupt and standing ability across all possible board states remains open.
+
+## Final playtest results
+
+The ten Standard and Expert deals finished in 480 moves. Seven ended on the main scheme and three on player defeat. All ten replay and watcher summaries passed. The sweep found a missing scheme-allocation control for Spider-Woman's Inconspicuous. The table now shows the outstanding amount and records each scheme pick before confirmation.
+
+Chromium passed the Free Play entry test, including Spider-Woman's two-aspect starter and the printed module selections for Crossbones and Red Skull. The campaign-shelf test repeatedly timed out waiting for the room's opening transition to finish. Entry through that shelf remains unverified. The direct scenario links and Free Play provide tested entry points.
