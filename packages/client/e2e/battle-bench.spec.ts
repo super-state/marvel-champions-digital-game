@@ -50,11 +50,11 @@ test.describe("battle table: Deck Building at the bench", () => {
     await at(page, "decks");
     const bench = room(page).locator('[data-for="decks"]');
 
-    // A deck box (a button over it) for every hero in the game, in release order, the five the table deals among
+    // A deck box (a button over it) for every hero in the game, in release order, the seven the table deals among
     // them. Nothing up close until one is picked.
     await expect(bench.locator(".bench-card")).toBeHidden();
     expect(await bench.locator(".bench-hero").count()).toBeGreaterThan(60);
-    await expect(bench.locator('.bench-hero[data-bench^="hero:"]')).toHaveCount(5);
+    await expect(bench.locator('.bench-hero[data-bench^="hero:"]')).toHaveCount(7);
     await expect(bench.locator(".bench-hero").nth(0)).toHaveText("Spider-Man");
     await expect(bench.locator(".bench-hero").nth(1)).toHaveText("Captain Marvel");
     await expect.poll(() => focused(page)).toBe("Spider-Man");
@@ -168,18 +168,33 @@ test.describe("battle table: Deck Building at the bench", () => {
     await at(page, "title");
   });
 
+  test("one delayed frame lands the selected box and focuses its card", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+    await page.goto("/battle/?room=decks");
+    await at(page, "decks");
+    await page.clock.pauseAt(new Date("2026-01-01T00:10:00Z"));
+
+    const bench = room(page).locator('[data-for="decks"]');
+    await bench.getByRole("button", { name: "Captain Marvel", exact: true }).press("Enter");
+    await expect(bench.locator(".bench-card")).toHaveClass(/bench-waiting/);
+    // Deliver one animation frame after the half-second pull, as on a busy renderer.
+    await page.clock.fastForward(750);
+    await expect(bench.getByRole("button", { name: "Play as Captain Marvel" })).toBeFocused();
+  });
+
   test("the search, the sorts, favourites, and a hero not on the table yet", async ({ page }) => {
     await page.goto("/battle/?room=decks");
     await at(page, "decks");
     const bench = room(page).locator('[data-for="decks"]');
     const shown = bench.locator(".bench-hero:not([hidden])");
 
-    // The search finds her by her alter ego; Playable only leaves the five.
+    // The search finds her by her alter ego; Playable only leaves the seven.
     await bench.getByRole("searchbox", { name: "Find a hero" }).fill("carol");
     await expect(shown).toHaveText(["Captain Marvel"]);
     await bench.getByRole("searchbox", { name: "Find a hero" }).fill("");
     await bench.getByRole("button", { name: "Playable only" }).click();
-    await expect(shown).toHaveCount(5);
+    await expect(shown).toHaveCount(7);
     await bench.getByRole("button", { name: "Playable only" }).click();
 
     // A–Z puts Adam Warlock first: up close he is not on the table yet, with no Play, but can be a favourite.

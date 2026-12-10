@@ -10,8 +10,8 @@ import {
   toHero,
   P1,
 } from "../../testing/harness.js";
-import { driveEvents } from "../../testing/staging.js";
-import { expectResolved, traceAbilities } from "../../testing/trace.js";
+import { driveEvents, driveEventsPicking } from "../../testing/staging.js";
+import { expectNotResolved, expectResolved, traceAbilities } from "../../testing/trace.js";
 import { wave2Scenario } from "../setup.js";
 import { runWave2, startWave2Game, WAVE2_DEPS } from "../testing.js";
 
@@ -100,6 +100,27 @@ describe("Absorbing Man scenario", () => {
       (ENVIRONMENTS as readonly string[]).includes(revealed.instances[id]?.cardId ?? ""),
     );
     expect(after.map((id) => revealed.instances[id]?.cardId)).toEqual([nextEnvironment]);
+  });
+
+  it.each([true, false])("Dense Forest triggers only after an undefended attack (defend: %s)", (defend) => {
+    const start = startWave2Game(
+      wave2Scenario("absorbing-man", {
+        players: [{ starterDeckId: "core-spider-man-justice" }],
+        seed: 75,
+      }),
+    );
+    expect(environmentInPlay(start)).toBe("04080");
+    const { deps, trace } = traceAbilities(WAVE2_DEPS);
+    driveEventsPicking(
+      deps,
+      stackEncounterDeck(start, ADVANCE, "04091"),
+      (s) => (defend && s.pendingChoice?.prompt.kind === "declareDefender" ? [identityOf(s)] : firstLegal(s)),
+      toHero(),
+      endTurn(),
+    );
+    const ability = "04080.dense-forest-forced-response";
+    if (defend) expectNotResolved(trace, ability);
+    else expectResolved(trace, ability);
   });
 
   it("None Shall Pass: places 1 delay counter after resolving step one of the villain phase, every round", () => {

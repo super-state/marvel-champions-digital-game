@@ -15,7 +15,7 @@
  *                  L3 / R3 more deck / more cards · Y full size · B back
  *   Mouse          drag the line between the deck and the card pool to share the screen
  *
- * It lives in two places. On its own page (`decks-page.ts`, `battle/decks.html`) it offers the whole Core Set pool,
+ * It lives in two places. On its own page (`decks-page.ts`, `battle/decks.html`) it offers the released card pool,
  * for checking, with its own heroes view and its own controller loop. Laid over the room at the bench
  * (`room/places/decks.ts`, `mode: "room"`) it offers only what the 3D table has been checked with, opens straight
  * into the builder, and Back hands back to the bench; there the room has the keys (it passes them in through `key`)
@@ -492,6 +492,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   }
 
   const heroName = (identityCardId: string): string => heroOf(identityCardId).name;
+  const aspectNames = (aspects: readonly CoreAspect[]) => aspects.map((aspect) => ASPECT_NAMES[aspect]).join(" + ");
   const aspectOfDraft = (draft: Draft): CoreAspect | undefined => draft.aspects[0];
   const nowIso = (): string => new Date().toISOString();
   const newId = (): string =>
@@ -546,7 +547,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
           h("span", { class: "hero-box-name", text: hero.name }),
           h("span", {
             class: "hero-box-note",
-            text: saved === 0 ? ASPECT_NAMES[hero.starterAspect] : `${saved} saved deck${saved === 1 ? "" : "s"}`,
+            text: saved === 0 ? aspectNames(hero.starterAspects) : `${saved} saved deck${saved === 1 ? "" : "s"}`,
           }),
         );
         button.addEventListener("click", () => pickHero(hero.identityCardId));
@@ -604,8 +605,8 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
           ),
         ),
       ),
-      option("starter", "Starter deck", `${ASPECT_NAMES[hero.starterAspect]}, as printed`, () =>
-        openBuilder(starterDraft(hero.identityCardId), null, `${hero.name} ${ASPECT_NAMES[hero.starterAspect]}`, true),
+      option("starter", "Starter deck", `${aspectNames(hero.starterAspects)}, as printed`, () =>
+        openBuilder(starterDraft(hero.identityCardId), null, `${hero.name} ${aspectNames(hero.starterAspects)}`, true),
       ),
       ...saved.map((deck) => {
         const legal = legalityOf(deck).legal;
@@ -613,7 +614,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
         return option(
           deck.id,
           deck.name,
-          `${cardCount(deck)} cards${aspect ? `, ${ASPECT_NAMES[aspect]}` : ""}${legal ? "" : " · not legal yet"}`,
+          `${cardCount(deck)} cards${aspect ? `, ${aspectNames(deck.aspects)}` : ""}${legal ? "" : " · not legal yet"}`,
           () => openSaved(deck),
         );
       }),
@@ -663,12 +664,12 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     badge.dataset.focus = "deck-aspect";
     badge.replaceChildren(
       aspect ? h("span", { class: "aspect-mark" }, aspectIcon(aspect)) : h("i", { "aria-hidden": "true" }),
-      aspect ? ASPECT_NAMES[aspect] : "Choose an aspect",
+      aspect ? aspectNames(b.draft.aspects) : "Choose an aspect",
       h("em", { text: aspect ? "Change" : "" }),
     );
     badge.setAttribute(
       "aria-label",
-      aspect ? `Aspect: ${ASPECT_NAMES[aspect]}. Change it` : "Choose the deck's aspect",
+      aspect ? `Aspect: ${aspectNames(b.draft.aspects)}. Change it` : "Choose the deck's aspect",
     );
 
     renderFilters(b);
@@ -677,7 +678,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     const filtered = b.filter.kind !== null || b.filter.cost !== null || b.filter.source !== null;
     $("pool-count").textContent = filtered
       ? `${page.length} of ${everything.length} cards match`
-      : `${everything.length} cards for ${heroName(b.draft.identityCardId)}${aspect ? ` · ${ASPECT_NAMES[aspect]}` : ", Basic only until you choose an aspect"}`;
+      : `${everything.length} cards for ${heroName(b.draft.identityCardId)}${aspect ? ` · ${aspectNames(b.draft.aspects)}` : ", Basic only until you choose an aspect"}`;
     $("pool-clear").hidden = !filtered;
     $("view-cards").setAttribute("aria-pressed", String(b.view === "cards"));
     $("view-list").setAttribute("aria-pressed", String(b.view === "list"));
@@ -1248,7 +1249,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
           ? [
               chip(
                 "source:aspect",
-                ASPECT_NAMES[aspect],
+                aspectNames(b.draft.aspects),
                 b.filter.source === "aspect",
                 () => setFilter({ source: b.filter.source === "aspect" ? null : "aspect" }),
                 { "data-aspect": aspect },
@@ -1306,9 +1307,14 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
    */
   function openAspectChoice(): void {
     if (!builder || locked()) return;
-    const current = aspectOfDraft(builder.draft);
+    const draft = builder.draft;
+    const current = aspectOfDraft(draft);
+    const count = heroOf(draft.identityCardId).identity.deckbuilding?.aspectCount ?? 1;
     $("aspect-tiles").replaceChildren(
       ...offeredAspects.map((choice) => {
+        // A hero who takes two aspects (Spider-Woman) picks both here: each one chosen is marked, the rest wait.
+        const selected = draft.aspects.includes(choice);
+        const full = count > 1 && !selected && draft.aspects.length >= count;
         const tile = h(
           "button",
           {
@@ -1316,12 +1322,13 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
             class: "aspect-tile",
             "data-aspect": choice,
             "data-focus": `aspect:${choice}`,
-            "aria-pressed": String(choice === current),
+            "aria-pressed": String(selected),
+            disabled: full,
           },
           h("span", { class: "aspect-mark" }, aspectIcon(choice)),
           h("strong", { text: ASPECT_NAMES[choice] }),
           h("span", { class: "aspect-tile-line", text: ASPECT_LINES[choice] ?? "" }),
-          ...(choice === current ? [h("em", { class: "aspect-tile-now", text: "Current" })] : []),
+          ...(selected ? [h("em", { class: "aspect-tile-now", text: "Current" })] : []),
         );
         tile.addEventListener("click", () => void pickAspect(choice));
         return tile;
@@ -1339,9 +1346,10 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
   async function pickAspect(aspect: CoreAspect): Promise<void> {
     if (!builder) return;
     const old = aspectOfDraft(builder.draft);
+    const aspectCount = heroOf(builder.draft.identityCardId).identity.deckbuilding?.aspectCount ?? 1;
     const result = chooseAspect(builder.draft, aspect);
     // Changing the aspect takes the old aspect's cards out: ask first (Adam, 2026-12-01). Undo brings them back.
-    if (old && result.removed > 0) {
+    if (aspectCount === 1 && old && result.removed > 0) {
       // The cards that go, shown as a fanned hand above the question.
       const leaving = builder.draft.cards.flatMap((line) => {
         const after = result.draft.cards.find((kept) => kept.cardId === line.cardId)?.quantity ?? 0;
@@ -1360,6 +1368,11 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     // The old aspect's chip would show nothing now.
     if (builder.filter.source === "aspect") builder.filter = { ...builder.filter, source: null };
     const dialog = $<HTMLDialogElement>("aspect-dialog");
+    if (aspectCount > builder.draft.aspects.length) {
+      renderBuilder();
+      openAspectChoice();
+      return;
+    }
     if (dialog.open) dialog.close();
     notice(
       result.removed > 0
@@ -2135,7 +2148,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
     if (hero && offeredHeroes.some((h) => h.identityCardId === hero)) {
       const name = heroName(hero);
       if (deck === "starter")
-        openBuilder(starterDraft(hero), null, `${name} ${ASPECT_NAMES[heroOf(hero).starterAspect]}`, true);
+        openBuilder(starterDraft(hero), null, `${name} ${aspectNames(heroOf(hero).starterAspects)}`, true);
       else if (deck === "new") openBuilder(ownCardsDraft(hero), null, `${name} deck`);
       else if (deck && store.get(deck)?.identityCardId === hero) openSaved(store.get(deck)!);
       else pickHero(hero);
@@ -2157,7 +2170,7 @@ export function createDeckScreen(host: HTMLElement, options: DeckScreenOptions):
       if (inRoom) host.dataset.entering = "";
       host.hidden = false;
       if (deck === "starter")
-        openBuilder(starterDraft(identityCardId), null, `${hero.name} ${ASPECT_NAMES[hero.starterAspect]}`, true);
+        openBuilder(starterDraft(identityCardId), null, `${hero.name} ${aspectNames(hero.starterAspects)}`, true);
       else if (deck === "new")
         openBuilder(
           ownCardsDraft(identityCardId),

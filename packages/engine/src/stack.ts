@@ -987,6 +987,8 @@ export type StackFrame =
        * (docs/phase7-wave4.md §3.45).
        */
       readonly revealedFrom?: ZoneId | null;
+      /** The named deck a reveal effect drew this card from before parking it in dealtEncounter. */
+      readonly sourceScenarioDeck?: string;
       /**
        * Where the reveal was initiated, for "If this card was revealed from the encounter deck" (`Predicate
        * revealedFromEncounterDeck`; docs/phase7-wave6.md §3.64, §4 Q35): `encounterDeck` for a card revealed off an

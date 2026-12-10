@@ -20,7 +20,7 @@ export interface Campaign {
   accent: string;
   /** Text colour on the accent. */
   ink: string;
-  difficulty: number;
+  difficulty?: number;
   blurb: string;
   /** False: greyed out and sealed. */
   open: boolean;
@@ -135,6 +135,53 @@ export const CAMPAIGNS: readonly Campaign[] = [
     open: true,
     villain: "mutagen-formula",
   },
+  {
+    id: "breakout",
+    villain: "breakout",
+    name: "BREAKOUT",
+    number: "01",
+    kicker: "The Wrecking Crew · Scenario 1",
+    tag: "SCENARIO 1",
+    versus: "The Wrecking Crew",
+    scan: `${CARDS}07002.png`,
+    crop: [150, 128, 460, 372],
+    deep: "#171021",
+    mid: "#462954",
+    accent: "#cca65d",
+    ink: "#161020",
+    difficulty: 3,
+    blurb: "Defeat all four members of the Wrecking Crew before they break out of prison.",
+    open: true,
+  },
+  ...(
+    [
+      ["crossbones", "Crossbones", "04058", "Stop Crossbones from stealing weapons from Project P.E.G.A.S.U.S."],
+      [
+        "absorbing-man",
+        "Absorbing Man",
+        "04076",
+        "Track Absorbing Man as he takes on the properties of each environment.",
+      ],
+      ["taskmaster", "Taskmaster", "04093", "Free the captive heroes and defeat Taskmaster."],
+      ["zola", "Zola", "04109", "Fight through Zola’s growing army of experimental minions."],
+      ["red-skull", "Red Skull", "04125", "Clear Red Skull’s side schemes to keep his attacks in check."],
+    ] as const
+  ).map(([id, name, scan, blurb], index): Campaign => ({
+    id,
+    villain: id,
+    name: name.toUpperCase(),
+    number: String(index + 1).padStart(2, "0"),
+    kicker: "The Rise of Red Skull · Standalone scenario",
+    tag: `SCENARIO ${index + 1}`,
+    scan: `${CARDS}${scan}.png`,
+    crop: [150, 128, 460, 372],
+    deep: "#280c12",
+    mid: "#64232b",
+    accent: "#e9ae55",
+    ink: "#24140d",
+    blurb,
+    open: true,
+  })),
 ];
 
 /** Draws the scan's art window to cover the box `x, y, w, h`. */
@@ -246,12 +293,14 @@ export function frontPrint(c: Campaign, art: HTMLImageElement | null): HTMLCanva
   g.font = "700 30px 'Public Sans'";
   g.fillText("1–4 PLAYERS   ·   45–90 MIN   ·   14+", 40, 1248);
   g.textAlign = "right";
-  g.fillText("DIFFICULTY", 856, 1248);
-  for (let i = 0; i < 3; i++) {
-    g.beginPath();
-    g.arc(892 + i * 38, 1238, 13, 0, Math.PI * 2);
-    g.fillStyle = i < c.difficulty ? c.accent : "#3a3029";
-    g.fill();
+  if (c.difficulty !== undefined) {
+    g.fillText("DIFFICULTY", 856, 1248);
+    for (let i = 0; i < 3; i++) {
+      g.beginPath();
+      g.arc(892 + i * 38, 1238, 13, 0, Math.PI * 2);
+      g.fillStyle = i < c.difficulty ? c.accent : "#3a3029";
+      g.fill();
+    }
   }
 
   if (!c.open) {

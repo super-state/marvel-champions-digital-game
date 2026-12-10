@@ -8,6 +8,7 @@ import {
   PLAYER_COOKIE,
   recordOf,
   unlockedFrom,
+  VILLAIN_CHAIN,
   type D1Like,
   type D1Statement,
   type GameRow,
@@ -207,7 +208,7 @@ describe("players on the test site", () => {
     expect(await (await call(env, "/api/me", invite)).json()).toMatchObject({
       saving: false,
       needsName: false,
-      unlocked: ["rhino", "klaw", "ultron"],
+      unlocked: [...VILLAIN_CHAIN],
     });
     expect(await (await post(env, "/api/games", invite, game("rhino", "win"))).json()).toEqual({ saved: false });
     expect((await call(env, "/p/anything")).status).toBe(403);

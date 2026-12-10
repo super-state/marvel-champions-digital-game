@@ -727,9 +727,19 @@ export function setActiveVillain(
   reason: "effect" | "activeVillainDefeated" | "focusedScheme" | "activationOrder" | "noActiveVillain" | "nextInRow",
 ): void {
   const from = ctx.state.activeVillainId;
-  if (from === to || mustVillain(ctx.state, to).defeated) return;
+  if (from === to) return;
+  const next = mustVillain(ctx.state, to);
+  if (next.defeated) return;
+  const previousDeck = villainOf(ctx.state, from)?.encounterDeckId;
   ctx.state = { ...ctx.state, activeVillainId: to };
-  emit(ctx, { type: "activeVillainChanged", from, to, reason });
+  const pile = previousDeck !== next.encounterDeckId ? encounterDeckOf(ctx.state, next.encounterDeckId) : null;
+  emit(ctx, {
+    type: "activeVillainChanged",
+    from,
+    to,
+    reason,
+    ...(pile ? { encounterPile: { count: pile.deck.length, discard: pile.discard } } : {}),
+  });
 }
 
 /** Rewrites a main scheme's state wherever it lives: the central one, or a separate game area's (§3.1). */

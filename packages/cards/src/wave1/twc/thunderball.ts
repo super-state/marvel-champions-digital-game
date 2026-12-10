@@ -204,8 +204,8 @@ export const THUNDERBALL_SET = defineAbilities({
           placeThreat(countOf(query("upgrade", { controller: "you" })), signatureSideSchemeOf(theVillain)),
         ),
       ),
-      surge(),
     ),
+    ifThen(not(exists(query("upgrade", { controller: "you" }))), surge()),
   ),
   "07026.boost": boost(
     ifThen(undefendedAttack, [

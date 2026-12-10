@@ -25,6 +25,11 @@ async function pictureCheck(page: Page): Promise<void> {
     .toBe(true);
 }
 
+/** The deck's size, from the tray's total ("43 cards"). */
+async function deckSize(page: Page): Promise<number> {
+  return Number((await total(page).textContent())?.split(" ")[0] ?? 0);
+}
+
 /**
  * Clicks every card on the open binder page up to `times` times, while the engine still lets a copy in (a card that
  * can't take one more is `aria-disabled`, which Playwright won't click).
@@ -33,6 +38,8 @@ async function clickEveryCard(page: Page, times: number): Promise<void> {
   const cards = page.locator(".binder-card");
   const count = await cards.count();
   for (let i = 0; i < count; i++) {
+    // The pool grows with each box that comes in: stop once the deck is legal rather than run past 50.
+    if ((await deckSize(page)) >= 44) return;
     for (let t = 0; t < times; t++) {
       if ((await cards.nth(i).getAttribute("aria-disabled")) === "true") break;
       await cards.nth(i).click();
@@ -44,6 +51,7 @@ async function clickEveryCard(page: Page, times: number): Promise<void> {
 async function enterEveryCard(page: Page, times: number): Promise<void> {
   const count = await page.locator(".binder-card").count();
   for (let i = 0; i < count; i++) {
+    if ((await deckSize(page)) >= 44) return;
     for (let t = 0; t < times; t++) await page.keyboard.press("Enter");
     await page.keyboard.press("Tab");
   }
@@ -67,7 +75,7 @@ test("build a legal deck by mouse, save it, and open it again", async ({ page })
   await aspects.getByRole("button", { name: /Aggression/ }).click();
   await expect(aspects).not.toHaveAttribute("open", "");
   await expect(page.locator("#deck-aspect")).toContainText("Aggression");
-  await expect(page.locator("#pool-count")).toHaveText("19 cards for Spider-Man · Aggression");
+  await expect(page.locator("#pool-count")).toHaveText("25 cards for Spider-Man · Aggression");
   await pictureCheck(page);
   await clickEveryCard(page, 2);
   await expect(legality(page)).toHaveText(/Legal deck: 4\d cards\./);
@@ -121,7 +129,7 @@ test("build a legal deck by keyboard alone", async ({ page }) => {
   // ] narrows the pool to the next kind (Allies), [ goes back to All; Page Down steps through the costs.
   await page.keyboard.press("BracketRight");
   await expect(page.getByRole("button", { name: "Allies" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator("#pool-count")).toHaveText(/^\d+ of 19 cards match$/);
+  await expect(page.locator("#pool-count")).toHaveText(/^\d+ of \d+ cards match$/);
   await page.keyboard.press("BracketLeft");
   await expect(
     page.getByRole("group", { name: "Kind" }).getByRole("button", { name: "All", exact: true }),
@@ -224,7 +232,7 @@ test("an illegal deck says, in the engine's words, the one thing to fix first", 
   await expect(page.locator("#confirm-more")).toContainText(/The deck has \d+ cards/);
   await page.locator("#confirm-yes").click();
   await expect(page.locator("#builder-notice")).toHaveText(/\(not legal yet\)/);
-  await page.getByRole("button", { name: /Heroes/ }).click();
+  await page.locator("#builder-back").click();
   await expect(page.locator(".deck-option", { hasText: "not legal yet" })).toBeVisible();
 });
 
@@ -281,7 +289,7 @@ test("the list view sets copies straight", async ({ page }) => {
   await page.keyboard.press("v");
   await expect(page.locator("#view-list")).toHaveAttribute("aria-pressed", "true");
   const rows = page.locator(".pool-row");
-  await expect(rows).toHaveCount(19);
+  await expect(rows).toHaveCount(25);
   const fury = rows.filter({ hasText: "Nick Fury" });
   await expect(fury).toContainText("S.H.I.E.L.D., Spy");
   // The copies picker: Haymaker from one copy to three, then none.
@@ -323,7 +331,7 @@ test("save, rename, duplicate and delete a deck", async ({ page }) => {
   await expect(name).toHaveValue("Webs Deluxe copy");
 
   const options = page.locator(".deck-option");
-  await page.getByRole("button", { name: /Heroes/ }).click();
+  await page.locator("#builder-back").click();
   await expect(options).toHaveText([/New deck/, /Starter deck/, /Webs Deluxe copy/, /Webs Deluxe/]);
 
   // Delete asks first; Cancel keeps it, Delete removes it.
@@ -340,7 +348,7 @@ test("save, rename, duplicate and delete a deck", async ({ page }) => {
   // Unsaved changes ask before leaving.
   await options.filter({ hasText: "Webs Deluxe" }).click();
   await page.locator('.binder-card[aria-disabled="false"]').first().click();
-  await page.getByRole("button", { name: /Heroes/ }).click();
+  await page.locator("#builder-back").click();
   await expect(page.locator("#confirm-text")).toHaveText("Leave without saving your changes?");
   await page.locator("#confirm-yes").click();
   await expect(options).toHaveText([/New deck/, /Starter deck/, /Webs Deluxe40 cards/]);
@@ -367,7 +375,7 @@ test.describe("at phone width", () => {
     await page.goto("/battle/decks.html?hero=01001a&deck=new");
     await page.locator("#aspect-close").tap();
     const scroller = page.locator("#binder-cards");
-    await expect(page.locator(".binder-card")).toHaveCount(11);
+    await expect(page.locator(".binder-card")).toHaveCount(14);
     const zoom = (await page.locator(".zoom-btn").nth(1).boundingBox())!;
     const card = (await page.locator(".binder-card").nth(7).boundingBox())!;
     // From a card low in the binder, up to where the second card's magnifier sits, and lift there.
@@ -496,4 +504,21 @@ test("in the card pool left click puts a copy in, right click takes one out, and
     const copies = page.locator(`#tray-groups .deck-card[data-deck-card="${id}"]`);
     await expect(copies.last()).toBeInViewport({ ratio: 0.5 });
   }
+});
+
+test("Spider-Woman can swap one of her two aspects and keep the other in the binder", async ({ page }) => {
+  await page.goto("/battle/decks.html?hero=04031a&deck=starter");
+  // The starter deck is view only: Duplicate makes her own copy to change.
+  await page.getByRole("button", { name: "Duplicate" }).click();
+  await expect(page.locator("#deck-save")).toHaveText("Save");
+  await expect(page.locator("#legality")).toContainText("Legal deck");
+  await expect(page.locator("#deck-aspect")).toContainText("Aggression + Justice");
+  await page.locator("#deck-aspect").click();
+  const tiles = page.locator("#aspect-tiles");
+  await expect(tiles.getByRole("button", { pressed: true })).toHaveCount(2);
+  await tiles.locator('[data-aspect="justice"]').click();
+  await tiles.locator('[data-aspect="leadership"]').click();
+  await expect(page.locator("#deck-aspect")).toContainText("Aggression + Leadership");
+  await expect(page.locator("#pool-filters")).toContainText("Aggression + Leadership");
+  await expect(page.locator("#legality")).not.toContainText("Legal deck:");
 });

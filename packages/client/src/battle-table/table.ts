@@ -511,6 +511,10 @@ export class BattleTable {
     return setCards.call(this, state);
   }
 
+  showEncounterPile(count: number, discard: readonly TableCard[]): void {
+    if (this._state) this.setCards({ ...this._state, encounterCount: count, encounterDiscard: discard });
+  }
+
   showDraw(hand: readonly TableCard[], drawn: string[], deckCount: number, discard?: readonly TableCard[]): void {
     if (this._state)
       this.setCards({ ...this._state, hand, drawn, deckCount, discard: discard ?? this._state.discard, selected: [] });
@@ -823,11 +827,11 @@ export class BattleTable {
     this._stash([...this._deckReveal], "encounterDeck", s);
   }
 
-  /** Cards from the hand go facedown under `host` (Highway Robbery's When Revealed). */
-  tuckUnder(ids: readonly string[], host: string, hand: readonly TableCard[]): void {
+  /** Move cards from the hand or the set-aside reveal row facedown beneath their host. */
+  tuckUnder(ids: readonly string[], host: string, hand: readonly TableCard[], setAside?: readonly TableCard[]): void {
     const s = this._state;
     if (!s) return;
-    const cards = s.hand.filter((card) => ids.includes(card.id));
+    const cards = setAside ?? s.hand.filter((card) => ids.includes(card.id));
     this._stash(cards, { under: host }, { ...s, hand, selected: [] });
   }
   settleStash(...args: Parameters<typeof settleStash>): void {

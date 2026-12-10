@@ -11,7 +11,17 @@ import {
   type GameState,
   type InstanceId,
 } from "@mc/engine";
-import { P1, endTurn, identityOf, inst, patchInstance, settle } from "../../testing/harness.js";
+import {
+  P1,
+  endTurn,
+  firstLegal,
+  identityOf,
+  inst,
+  moveToHand,
+  patchInstance,
+  settle,
+  toHero,
+} from "../../testing/harness.js";
 import { conjure, playOut, rhino } from "../../testing/qa-bench.js";
 import { withActive } from "../../testing/staging.js";
 import { PLAYABLE_DEPS, playableScenario } from "../../playable/index.js";
@@ -204,6 +214,34 @@ describe("wave1Scenario('breakout')", () => {
     // side scheme's threat overtakes it, so it stays on Wrecker here even though Day of Reckoning (3) is now below
     // Thunderstruck (6).
     expect(after.activeVillainId).toBe(villainNamed(after, "Wrecker"));
+  });
+
+  it("updates every side scheme and moves the counter when Great Responsibility replaces the main scheme threat", () => {
+    const start = spiderManVsBreakout();
+    const thunderball = villainOf(start, villainNamed(start, "Thunderball"))!;
+    const staged = patchInstance(start, thunderball.signatureSideSchemeId!, { threat: 7 });
+    const { state, ids } = moveToHand(staged, P1, "01061");
+    const beforeAttack = settle(
+      runTwc(state, toHero(), endTurn()),
+      (s) => {
+        const interrupt = s.pendingChoice?.options.find((o) =>
+          o.optionId.endsWith("01061.great-responsibility-interrupt"),
+        );
+        return interrupt ? [interrupt.optionId] : firstLegal(s);
+      },
+      (s) => s.pendingChoice?.prompt.kind === "declareDefender",
+      TWC_DEPS,
+    );
+    expect(beforeAttack.pendingChoice?.prompt.kind).toBe("declareDefender");
+    expect(beforeAttack.players[0]!.discard).toContain(ids[0]);
+    expect(inst(beforeAttack, state.mainScheme.instanceId).threat).toBe(
+      inst(state, state.mainScheme.instanceId).threat,
+    );
+    for (const villain of state.villains) {
+      const scheme = villain.signatureSideSchemeId!;
+      expect(inst(beforeAttack, scheme).threat).toBe(inst(state, scheme).threat + 1);
+    }
+    expect(beforeAttack.activeVillainId).toBe(thunderball.instanceId);
   });
 
   it("defeating the active villain moves the counter to the next-highest side scheme and routes cards per villain", () => {

@@ -25,7 +25,7 @@ import {
   viewedPile,
 } from "./state.js";
 import { presenting } from "./present.js";
-import { onTable, setDiscardOpen, viewingEncounterDiscard } from "./reading.js";
+import { inspect, onTable, setDiscardOpen, viewingEncounterDiscard } from "./reading.js";
 import { start } from "./deal.js";
 import {
   act,
@@ -51,6 +51,27 @@ export function defenseQuestionDecline(choice: TriggerChoice | null) {
 export let offerIndex = 0;
 let acceptedOffers: string[] = [];
 
+/**
+ * Reactions the player said not to be asked about again this phase: the same card offered over and over in one phase
+ * (Great Responsibility for the main scheme and each of The Wrecking Crew's four side schemes, every villain phase:
+ * five questions; Wrecking Crew test plays, 2026-12-04). From its second ask in a phase the offer carries "Not this
+ * phase"; pressed, it passes now and passes that card's later offers until the phase changes. The engine still asks
+ * each time: the table answers for the player only what they told it to.
+ */
+let quietPhase = "";
+const quietCards = new Set<string>();
+const offeredThisPhase = new Map<string, number>();
+const countedOffers = new WeakMap<TriggerChoice, Set<number>>();
+const phaseKey = () => `${state.round}|${state.turn}`;
+function samePhase() {
+  if (quietPhase === phaseKey()) return;
+  quietPhase = phaseKey();
+  quietCards.clear();
+  offeredThisPhase.clear();
+}
+/** The card's name: what "the same card" means here (two copies of Great Responsibility are one question). */
+const quietName = (cardId: string) => nameOf(cardId);
+
 function syncOffer(choice: TriggerChoice) {
   if (triggerChoice === choice) return;
   setTriggerChoice(choice);
@@ -58,10 +79,14 @@ function syncOffer(choice: TriggerChoice) {
   acceptedOffers = [];
 }
 
-function answerOffer(yes: boolean) {
+function answerOffer(yes: boolean, quiet = false) {
   const choice = triggerChoice;
   if (!choice?.offers || discarding || presenting) return;
   const offer = choice.offers[offerIndex]!;
+  if (quiet) {
+    samePhase();
+    quietCards.add(quietName(offer.cardId));
+  }
   if (yes) acceptedOffers.push(offer.id);
   if (yes && choice.event?.subject)
     setReacting({
@@ -100,7 +125,26 @@ function choiceView(choice: Choice): DockView {
   const tone = state.turn === "enemy" ? "villain" : "hero";
   if (choice.offers?.length) {
     syncOffer(choice);
+    samePhase();
+    // An offer of a card the player said not to ask about again this phase is passed for them.
+    if (quietCards.has(quietName(choice.offers[offerIndex]!.cardId))) {
+      const passing = offerIndex;
+      queueMicrotask(() => {
+        if (triggerChoice === choice && offerIndex === passing) answerOffer(false);
+      });
+      return { tone, asking: false, title: choice.prompt };
+    }
     const offer = choice.offers[offerIndex]!;
+    // The second ask of the same card in one phase, and after: "Not this phase" joins Pass. Each offer is counted once,
+    // however often the bar is painted while it waits.
+    const name = quietName(offer.cardId);
+    const counted = countedOffers.get(choice) ?? new Set<number>();
+    countedOffers.set(choice, counted);
+    if (!counted.has(offerIndex)) {
+      counted.add(offerIndex);
+      offeredThisPhase.set(name, (offeredThisPhase.get(name) ?? 0) + 1);
+    }
+    const repeated = (offeredThisPhase.get(name) ?? 0) > 1;
     const card = nameOf(offer.cardId);
     const interrupt = /^interrupt/i.test(offer.question);
     // "Interrupt with Spider-Sense?": the button names the ability, the eyebrow says what kind of reaction it is.
@@ -117,6 +161,7 @@ function choiceView(choice: Choice): DockView {
       },
       title: offer.effect ? capitalize(offerDoes(offer.effect)) + "?" : offer.question,
       secondary: { label: "Pass", onClick: () => answerOffer(false) },
+      ...(repeated ? { tertiary: { label: "Not this phase", onClick: () => answerOffer(false, true) } } : {}),
       primary: {
         label: ability ? `Use ${ability}` : "Use it",
         icon: interrupt ? "energy" : "response",
@@ -154,21 +199,31 @@ function choiceView(choice: Choice): DockView {
   if (choice.indirect) {
     // Dividing indirect damage: the characters that can take it are lit; each click puts 1 on one, counted on its card.
     const left = choice.indirect.amount - n;
+    const threat = choice.indirect.threat;
+    const icon = threat ? "threat" : "damage";
     return {
-      tone: "villain",
+      tone: threat ? "hero" : "villain",
       asking: true,
       eyebrow: {
-        text: choice.sourceTitle?.replace(/ · When Revealed$/, "") ?? "Indirect damage",
-        icon: "damage",
-        tone: "villain",
+        text: choice.sourceTitle?.replace(/ · When Revealed$/, "") ?? (threat ? "Remove threat" : "Indirect damage"),
+        icon,
+        tone: threat ? "hero" : "villain",
       },
       title: choice.prompt,
-      help: left
-        ? `Click your hero or an ally to put 1 damage on it: ${left} left to place.`
-        : "Click a character again to take its damage back.",
+      help: threat
+        ? "Pick a scheme once for each threat to remove. Pick it again after assigning all points to clear its share."
+        : left
+          ? `Click your hero or an ally to put 1 damage on it: ${left} left to place.`
+          : "Click a character again to take its damage back.",
       primary: {
-        label: left ? `${left} to place` : `Take ${choice.indirect.amount} damage`,
-        icon: "damage",
+        label: threat
+          ? left
+            ? `${left} to assign`
+            : `Remove ${n} threat`
+          : left
+            ? `${left} to place`
+            : `Take ${choice.indirect.amount} damage`,
+        icon,
         disabled: left > 0,
         attention: left === 0,
         onClick: confirmChoice,
@@ -232,6 +287,24 @@ function choiceView(choice: Choice): DockView {
       },
     };
   }
+  // A look (Jessica Drew) shows the top card without taking it. Only acknowledging the look answers the engine.
+  if (choice.max === 0 && choice.canSkip) {
+    return {
+      tone,
+      asking: true,
+      title: choice.prompt,
+      eyebrow: choice.sourceTitle ? { text: choice.sourceTitle, icon: "action", tone } : null,
+      cards: (choice.searched ?? []).map(({ id, card, from }) => ({
+        id,
+        cardId: id,
+        name: card.name,
+        art: card.art,
+        from,
+        onClick: () => inspect(id),
+      })),
+      primary: { label: "Done", icon: "check", attention: true, onClick: () => choose(null) },
+    };
+  }
   const multiple = choice.max > 1;
   // Cards found in a deck or discard pile are laid out as cards in the bar, not buttons with their names.
   const searched = new Map((choice.searched ?? []).map((found) => [found.id, found]));
@@ -251,7 +324,7 @@ function choiceView(choice: Choice): DockView {
   const asked = choice.searched?.length ? searchQuestion(choice.prompt, choice.max) : null;
   const heading = asked?.title ?? (/^choose one[.:]?$/i.test(choice.prompt.trim()) ? "Choose one" : choice.prompt);
   // An either-or spend's second step: the cards that pay it are picked, and Back returns to its two halves.
-  const spending = choice.eitherOr === "spend";
+  const spending = choice.spending === true;
   const paysSpend = model.spendPays([...choicePicks]) !== false;
   const spendMeter = spending ? model.spendMeter([...choicePicks]) : null;
   const order = pickOrder(choice, choicePicks);
@@ -268,7 +341,7 @@ function choiceView(choice: Choice): DockView {
     title: heading,
     need: spendMeter?.need ?? null,
     // Guard keeping the villain out of reach says so under the question (`BattleChoice.guard`).
-    help: choice.guard ? (choice.explanation ?? null) : (asked?.help ?? null),
+    help: choice.targetHelp ?? (choice.guard ? (choice.explanation ?? null) : (asked?.help ?? null)),
     options: listed.map((option) => ({
       id: option.id,
       label: option.label,

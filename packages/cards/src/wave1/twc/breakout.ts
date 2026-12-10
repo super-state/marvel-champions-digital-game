@@ -1,22 +1,16 @@
 import {
-  after,
-  allOf,
   chosen,
   constant,
   defineAbilities,
-  duringVillainPhaseStepOne,
   each,
   encounterSetAside,
-  eventSource,
   firstPlayer,
   forcedResponse,
-  ifThen,
   named,
-  not,
+  on,
   placeThreat,
   putIntoPlay,
   query,
-  refMatches,
   selectCards,
   setActiveVillain,
   setup,
@@ -43,18 +37,11 @@ export const BREAKOUT = defineAbilities({
     setActiveVillain(named("Wrecker")),
   ),
 
-  // Breakout 1B — [star] Forced Response: After step one of the villain phase, place 1 threat on each side scheme.
-  // Move the active counter to the villain whose scheme has the most threat. (If there is a tie, the first player
-  // chooses.) The `duringVillainPhaseStepOne` + "no source card" guard is the `ultron.ts` "Assault on NORAD"
-  // convention (`01138b.assault-on-norad-forced-response`): step one's own threat placement has no source card, so
-  // it (and only it) passes the guard — this ability's own `placeThreat` below is sourced from Breakout itself and
-  // does not retrigger it.
+  // Breakout 1B resolves after step one even when an interrupt replaces the main scheme's threat.
   "07001b.breakout-forced-response": forcedResponse(
-    after.threatPlaced("self"),
-    ifThen(allOf(duringVillainPhaseStepOne, not(refMatches(eventSource, {}))), [
-      placeThreat(1, each(query("sideScheme"))),
-      ...pickVillainBy("highest", firstPlayer),
-      setActiveVillain(pickedVillain),
-    ]),
+    on.villainStepResolved(),
+    placeThreat(1, each(query("sideScheme"))),
+    ...pickVillainBy("highest", firstPlayer),
+    setActiveVillain(pickedVillain),
   ),
 });

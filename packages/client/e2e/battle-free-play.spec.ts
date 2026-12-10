@@ -69,6 +69,53 @@ async function padTo(page: Page, name: RegExp, slot?: string): Promise<void> {
 }
 
 test.describe("battle table: Free Play", () => {
+  test("Red Skull and Crossbones select their printed modules and Spider-Woman can deal her two-aspect starter", async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    await page.goto("/battle/?unlock&room=free-play");
+    await at(page, "free-play");
+    await option(page, "Scenario", "Red Skull").click();
+    const modules = room(page).getByRole("group", { name: "Modules" });
+    await expect(modules.getByRole("button", { pressed: true })).toHaveCount(2);
+    await option(page, "Scenario", "Taskmaster").click();
+    await expect(modules.getByRole("button", { name: /Hydra Patrol/i })).toHaveCount(0);
+    await option(page, "Scenario", "Crossbones").click();
+    await expect(modules.getByRole("button", { pressed: true })).toHaveCount(3);
+    await option(page, "Hero", "Spider-Woman").click();
+    await expect(option(page, "Deck", "Aggression + Justice starter deck")).toHaveAttribute("aria-pressed", "true");
+    await page.reload();
+    await at(page, "free-play");
+    await expect(modules.getByRole("button", { pressed: true })).toHaveCount(3);
+    await option(page, "Modules", /Hydra Assault/).click();
+    await expect(room(page).getByRole("button", { name: "Play vs Crossbones" })).toBeDisabled();
+    await option(page, "Modules", /Hydra Assault/).click();
+    await room(page).getByRole("button", { name: "Play vs Crossbones" }).click();
+    await expect(room(page)).toBeHidden({ timeout: 60_000 });
+    await expect(page).toHaveTitle(/Spider-Woman vs\. Crossbones/);
+  });
+
+  test("Breakout repaints the tray without a module and deals all four villains", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto("/battle/?unlock&room=free-play");
+    await at(page, "free-play");
+    for (const scenario of ["Breakout", "Rhino", "Breakout"]) {
+      await option(page, "Scenario", scenario).click();
+      const module = scenario === "Breakout" ? "No modular set" : "Bomb Scare";
+      await expect(room(page).locator(".free-play-summary")).toHaveText(
+        `Spider-Man vs. ${scenario} · Standard · ${module}`,
+      );
+      expect(errors).toEqual([]);
+    }
+    await room(page).getByRole("button", { name: "Play vs Breakout" }).click();
+    await expect(room(page)).toBeHidden({ timeout: 30_000 });
+    await expect(page.locator("#dock-title")).toHaveText("Keep your hand?", { timeout: 30_000 });
+    for (const villain of ["Wrecker", "Thunderball", "Piledriver", "Bulldozer"])
+      await expect(page.getByRole("button", { name: `Inspect ${villain}`, exact: true })).toBeAttached();
+    expect(errors).toEqual([]);
+  });
+
   test("built by keyboard: Klaw, Legions of Hydra, Expert, then Play deals it", async ({ page }) => {
     test.setTimeout(150_000);
     await page.goto("/battle/?unlock");

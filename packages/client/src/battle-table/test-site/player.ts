@@ -22,7 +22,7 @@ import { packGame, type SavedGame } from "../record/replay-pack.js";
 import { newlyEarned } from "../record/achievements.js";
 import { recordRows } from "../record/board.js";
 import { announceAchievements } from "../record/popup.js";
-import { villainName } from "./players.js";
+import { villainLock, villainName } from "./players.js";
 import { versusLine } from "./versus.js";
 
 export interface Profile {
@@ -35,8 +35,6 @@ export interface Profile {
 }
 
 const VERSION: string | undefined = import.meta.env.VITE_TABLE_VERSION;
-const CHAIN = ["rhino", "klaw", "ultron"] as const;
-const NAMES: Record<string, string> = { rhino: "Rhino", klaw: "Klaw", ultron: "Ultron" };
 
 let profile: Profile | null = null;
 /** The unlocks the shelf was drawn with: when they change, the shelf has to be drawn again. */
@@ -216,11 +214,7 @@ const unlockKey = () => (profile?.saving ? profile.unlocked.join(",") : "all");
 
 /** Why a villain's box is sealed ("Beat Rhino to unlock"), or null when it is open. */
 export function lockReason(villain: string): string | null {
-  if (!profile?.saving || profile.unlocked.includes(villain)) return null;
-  const at = CHAIN.indexOf(villain as (typeof CHAIN)[number]);
-  // Only the Core Set's three unlock one by one; a scenario pack's opens with its box on the road (`road.ts`).
-  if (at < 0) return null;
-  return at > 0 ? `Beat ${NAMES[CHAIN[at - 1]!]} to unlock` : "Locked";
+  return profile?.saving ? villainLock(villain, profile.unlocked) : null;
 }
 
 /** The shelf is being drawn with the unlocks as they are now. */

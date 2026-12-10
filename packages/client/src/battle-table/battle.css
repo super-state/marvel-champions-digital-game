@@ -2323,3 +2323,80 @@ body:has(#read-reveal:focus-visible) #reveal-hint {
   height: 14px;
   filter: drop-shadow(0 0 6px currentColor);
 }
+
+#encounter-piles-open {
+  pointer-events: auto;
+  background: transparent;
+  border: 0;
+  border-left: 1px solid var(--line-strong);
+  color: var(--gold);
+  font: inherit;
+  padding: 2px 0 2px 6px;
+}
+#encounter-piles {
+  width: min(36rem, calc(100% - 24px));
+  max-height: 80dvh;
+  padding: 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  background: var(--glass);
+  color: var(--text);
+  font-family: var(--font-ui);
+  overflow: auto;
+}
+#encounter-piles::backdrop {
+  background: rgb(4 7 12 / 72%);
+}
+#encounter-piles header,
+#encounter-piles .pile-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#encounter-piles h2 {
+  margin: 0;
+}
+#encounter-piles header {
+  margin-bottom: 12px;
+}
+#encounter-piles section {
+  border-top: 1px solid var(--line-strong);
+}
+#encounter-piles .pile-summary {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  padding: 12px 0;
+  cursor: var(--cursor-hand);
+}
+#encounter-piles .pile-summary::before {
+  content: "▸";
+  color: var(--gold);
+}
+#encounter-piles .pile-summary[aria-expanded="true"]::before {
+  content: "▾";
+}
+#encounter-piles .pile-summary strong {
+  flex: 1;
+}
+#encounter-piles .pile-summary span,
+#encounter-piles p {
+  color: var(--text-2);
+}
+#encounter-piles .pile-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+  gap: 10px;
+  padding-bottom: 12px;
+}
+#encounter-piles figure {
+  margin: 0;
+  max-width: 235px;
+}
+#encounter-piles img {
+  display: block;
+  width: 100%;
+  height: auto;
+}

@@ -4,7 +4,8 @@
  * games. Plain rows built from `trophyRoom`; `test-site/player.ts` puts them in its dialog.
  */
 import "./record.css";
-import { trophyRoom, VILLAINS, type Tally } from "./achievements.js";
+import { villainName } from "../test-site/players.js";
+import { trophyRoom, type Tally } from "./achievements.js";
 import type { FinishedGame } from "./game.js";
 
 const REASONS: Record<string, string> = {
@@ -42,7 +43,6 @@ function table(head: string[], rows: (string | HTMLElement)[][], className = "")
 const pct = (t: Tally) => (t.played ? `${Math.round((t.won / t.played) * 100)}%` : "–");
 const when = (ms: number) =>
   new Date(ms).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-const villainName = (id: string) => VILLAINS.find((v) => v.id === id)?.name ?? id;
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** The sheet's sections, from the finished games. `lock` says why a villain is still sealed (the test site's unlocks). */
